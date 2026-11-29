@@ -76,11 +76,7 @@ using json = nlohmann::json;
 static const size_t MAX_CONSOLE = __MAX_CONSOLE__;
 
 int main() {
-    json tests;
-    {
-        std::ifstream in("tests.json");
-        in >> tests;
-    }
+    json tests = codementor::load_json("tests.json");
     std::remove("tests.json");
 
     std::ofstream out("results.ndjson");
@@ -107,7 +103,7 @@ __BODY__
         record["runtime_ms"] =
             std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started)
                 .count();
-        out << record.dump() << "\\n";
+        out << codementor::to_line(record) << "\\n";
         out.flush();
     }
 
@@ -146,7 +142,8 @@ def files(spec: DriverSpec) -> dict[str, str]:
 
 RUNNER = LanguageRunner(
     solution_file="solution.cpp",
-    # `-include` kéo theo precompiled header dựng sẵn trong image (xem docker/cpp.Dockerfile).
+    # `-include` kéo theo precompiled header dựng sẵn trong image (xem docker/cpp.Dockerfile),
+    # còn `codementor_io.o` là phần đọc/ghi JSON đã dịch sẵn.
     # Cờ phải khớp chính xác cờ dùng lúc dựng .gch, nếu không gcc bỏ qua nó trong im lặng.
     compile_cmd=[
         "g++",
@@ -155,6 +152,7 @@ RUNNER = LanguageRunner(
         "-include",
         "/usr/local/include/codementor_pch.hpp",
         "driver.cpp",
+        "/usr/local/lib/codementor_io.o",
         "-o",
         "main",
     ],

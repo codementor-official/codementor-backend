@@ -12,13 +12,13 @@ LANGUAGE_CONFIG = {
         "run_cmd": ["python3", "main.py"],
     },
     "c": {
-        "image": "codementor-runner-cpp:1.0",
+        "image": "codementor-runner-cpp:1.1",
         "filename": "main.c",
         "compile_cmd": ["gcc", "main.c", "-O2", "-o", "main"],
         "run_cmd": ["./main"],
     },
     "cpp": {
-        "image": "codementor-runner-cpp:1.0",
+        "image": "codementor-runner-cpp:1.1",
         "filename": "main.cpp",
         "compile_cmd": ["g++", "main.cpp", "-O2", "-o", "main"],
         "run_cmd": ["./main"],
