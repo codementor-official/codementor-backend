@@ -174,7 +174,7 @@ async def grade(
         passed_tests=sum(1 for verdict in case_verdicts if verdict == ACCEPTED),
         total_tests=len(cases),
         runtime_ms=sum(outcome.runtime_ms for outcome in outcomes),
-        # Đỉnh, không phải tổng. Thường là 0 — xem README §Giới hạn đo lường.
+        # Đỉnh, không phải tổng. 0 khi container thoát trước lần lấy mẫu đầu tiên.
         memory_kb=max((outcome.memory_kb for outcome in outcomes), default=0),
         compile_output=None,
         cases=outcomes,

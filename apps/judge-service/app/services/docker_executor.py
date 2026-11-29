@@ -28,7 +28,7 @@ from app.services.langs import RUNNERS, STARTUP_BUDGET_SEC, DriverSpec
 # actual ceiling, not just a perf knob: at concurrency=20 the shared client
 # started raising raw urllib3 "queue.Full" / AttributeError instead of a
 # clean error, because each in-flight run holds a connection for wait() *and*
-# the resource sampler thread (_sample_peak_resources) holds another for
+# the resource sampler thread (_sample_peak_memory) holds another for
 # concurrent stats() polling -- two connections per submission. Sized with
 # headroom above 2x the highest concurrency this has actually been tested at
 # (50 -> 100 connections needed), not just 2x the semaphore default.
@@ -88,7 +88,6 @@ class RunOutcome:
     timed_out: bool
     time_ms: float
     peak_memory_mb: float | None
-    peak_cpu_percent: float | None
     # Docker's OOM killer sends SIGKILL, which surfaces as exit code 137 — but so does any
     # other SIGKILL, so the exit code alone cannot tell "used too much memory" apart from
     # "was killed". The daemon records the real answer on the container.
@@ -128,18 +127,17 @@ class TestResult:
     compile_output: str
     time_ms: float | None
     peak_memory_mb: float | None = None
-    peak_cpu_percent: float | None = None
 
 
 def _truncate(data: bytes) -> str:
     return data[:MAX_OUTPUT_BYTES].decode("utf-8", errors="replace")
 
 
-RESOURCE_POLL_INTERVAL_SEC = 0.02  # 20ms: containers here often live <300ms
+RESOURCE_POLL_INTERVAL_SEC = 0.05  # containers here often live <300ms
 
 
-def _sample_peak_resources(container: Container, stop_event: threading.Event) -> dict:
-    """Poll `docker stats` in a tight loop for as long as the container lives.
+def _sample_peak_memory(container: Container, stop_event: threading.Event) -> float | None:
+    """Poll `docker stats` for as long as the container lives, return peak memory in MB.
 
     `docker run` doesn't return resource usage after exit (unlike Judge0, which
     gets it for free from isolate/cgroup accounting), and cgroup's own peak
@@ -147,57 +145,28 @@ def _sample_peak_resources(container: Container, stop_event: threading.Event) ->
     process exiting -- reading them after container.wait() returns is already
     too late (verified empirically: the cgroup directory is gone by then).
 
-    KNOWN LIMITATION, verified empirically, not a bug to keep chasing:
-    `container.stats(stream=False)` itself has ~1-2s of latency *inside
-    dockerd* before it returns real numbers (consecutive calls land ~2s apart
-    no matter how tight the polling loop is). Our AC/WA/RE/CE containers
-    typically finish in 200-700ms -- they're gone before the first stats()
-    call even returns, so peak_memory_mb/peak_cpu_percent are None for most
-    submissions. Only long-running ones (TLE, or a deliberately slow
-    submission) live long enough to get a real sample. This is a genuine
-    edge Judge0 doesn't have: isolate reads cgroup accounting synchronously
-    right after the process exits, no polling race at all.
+    `one_shot=True` is what keeps grading fast. Without it dockerd waits for a
+    second CPU sample and each call blocks 1-2s (measured on the production
+    host: 1.0-2.0s against 2ms), so every finished run also waited out the
+    whole `sampler.join` timeout. It is still polling: a very short container
+    can exit between two samples and report None.
     """
-    peak_mem_mb = 0.0
-    peak_cpu_percent = 0.0
+    peak_mb = 0.0
     while not stop_event.is_set():
         try:
-            stats = container.stats(stream=False)
+            stats = container.stats(stream=False, one_shot=True)
         except Exception:
             # container.stats() can raise DockerException, or a JSONDecodeError
             # from requests when the daemon returns an empty body -- this
             # happens transiently right after container creation too (not
-            # just on exit), so skip this sample rather than aborting the
-            # whole loop; stop_event (set right after wait() returns) is
-            # what actually bounds this.
-            time.sleep(RESOURCE_POLL_INTERVAL_SEC)
-            continue
+            # just on exit), so skip this sample rather than aborting the loop.
+            stats = {}
+        usage = (stats.get("memory_stats") or {}).get("usage")
+        if usage:
+            peak_mb = max(peak_mb, usage / (1024 * 1024))
+        stop_event.wait(RESOURCE_POLL_INTERVAL_SEC)
 
-        mem_usage = (stats.get("memory_stats") or {}).get("usage")
-        if mem_usage:
-            peak_mem_mb = max(peak_mem_mb, mem_usage / (1024 * 1024))
-
-        cpu_stats = stats.get("cpu_stats") or {}
-        precpu_stats = stats.get("precpu_stats") or {}
-        cpu_usage = (cpu_stats.get("cpu_usage") or {}).get("total_usage")
-        precpu_usage = (precpu_stats.get("cpu_usage") or {}).get("total_usage")
-        system_usage = cpu_stats.get("system_cpu_usage")
-        presystem_usage = precpu_stats.get("system_cpu_usage")
-        if (cpu_usage is not None and precpu_usage is not None
-                and system_usage and presystem_usage):
-            cpu_delta = cpu_usage - precpu_usage
-            system_delta = system_usage - presystem_usage
-            if system_delta > 0 and cpu_delta >= 0:
-                num_cpus = cpu_stats.get("online_cpus") or 1
-                sample = (cpu_delta / system_delta) * num_cpus * 100
-                peak_cpu_percent = max(peak_cpu_percent, sample)
-
-        time.sleep(RESOURCE_POLL_INTERVAL_SEC)
-
-    return {
-        "peak_memory_mb": round(peak_mem_mb, 2) if peak_mem_mb else None,
-        "peak_cpu_percent": round(peak_cpu_percent, 2) if peak_cpu_percent else None,
-    }
+    return round(peak_mb, 2) if peak_mb else None
 
 
 def _remove_container(container: Container | None) -> None:
@@ -343,7 +312,9 @@ def _run_container(
         stop_sampling = threading.Event()
         sample_result: dict = {}
         sampler = threading.Thread(
-            target=lambda: sample_result.update(_sample_peak_resources(container, stop_sampling)),
+            target=lambda: sample_result.update(
+                peak_memory_mb=_sample_peak_memory(container, stop_sampling)
+            ),
             daemon=True,
         )
         sampler.start()
@@ -362,7 +333,6 @@ def _run_container(
                 timed_out=False,
                 time_ms=elapsed_ms,
                 peak_memory_mb=sample_result.get("peak_memory_mb"),
-                peak_cpu_percent=sample_result.get("peak_cpu_percent"),
                 oom_killed=_was_oom_killed(container),
             )
         except Exception:
@@ -385,7 +355,6 @@ def _run_container(
                 timed_out=True,
                 time_ms=elapsed_ms,
                 peak_memory_mb=sample_result.get("peak_memory_mb"),
-                peak_cpu_percent=sample_result.get("peak_cpu_percent"),
             )
     except Exception as exc:
         raise ExecutionError(f"docker error during run: {exc}") from exc
@@ -545,7 +514,6 @@ def run_against_testcases(
                         compile_output="",
                         time_ms=outcome.time_ms,
                         peak_memory_mb=outcome.peak_memory_mb,
-                        peak_cpu_percent=outcome.peak_cpu_percent,
                     )
                 )
             return results, None
