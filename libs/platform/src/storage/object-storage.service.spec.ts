@@ -23,3 +23,29 @@ describe('ObjectStorageService.isImageUrlFor', () => {
     expect(custom.isImageUrlFor('https://cdn.example.com/img/certificates/templates/a.png', 'certificates/templates')).toBe(true);
   });
 });
+
+describe('ObjectStorageService.presignImageUpload', () => {
+  const env = process.env;
+  beforeAll(() => {
+    process.env = { ...env, AWS_ACCESS_KEY_ID: 'test', AWS_SECRET_ACCESS_KEY: 'test' };
+  });
+  afterAll(() => {
+    process.env = env;
+  });
+
+  it('asks the browser to store the image as immutable, without signing that header', async () => {
+    const result = await storage({ AWS_S3_BUCKET: 'cm' }).presignImageUpload({
+      prefix: 'courses/c1/cover',
+      filename: 'a.webp',
+      contentType: 'image/webp',
+      sizeBytes: 10,
+    });
+    if (result.isFail) throw result.error;
+
+    expect(result.value.headers).toEqual({
+      'Content-Type': 'image/webp',
+      'Cache-Control': 'public, max-age=31536000, immutable',
+    });
+    expect(new URL(result.value.uploadUrl).searchParams.get('X-Amz-SignedHeaders')).not.toContain('cache-control');
+  });
+});

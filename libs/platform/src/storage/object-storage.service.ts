@@ -58,6 +58,8 @@ export const DOCUMENT_CONTENT_TYPES = [
 
 export const IMAGE_CONTENT_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
 
+const IMMUTABLE_CACHE = 'public, max-age=31536000, immutable';
+
 /**
  * Kho đối tượng tương thích S3, cho những thứ quá lớn để nằm trong CSDL.
  *
@@ -285,7 +287,9 @@ export class ObjectStorageService {
     );
     return Result.ok({
       uploadUrl,
-      headers: { 'Content-Type': input.contentType },
+      // Khoá là UUID mới cho mỗi lần tải nên nội dung không bao giờ đổi: cho trình duyệt và
+      // trình tối ưu ảnh giữ một năm. Header không nằm trong chữ ký; S3 lưu nó theo object.
+      headers: { 'Content-Type': input.contentType, 'Cache-Control': IMMUTABLE_CACHE },
       publicUrl: this.publicUrlFor(objectKey),
       objectKey,
       expiresInSeconds: this.expiresInSeconds,
