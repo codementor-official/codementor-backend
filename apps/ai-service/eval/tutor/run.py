@@ -47,6 +47,7 @@ BUDGET_USD = 2.0
 # Giá niêm yết USD / 1 triệu token (2026-10). Đầu ra của gpt-5-nano gồm cả token suy luận.
 PRICES = {
     "gpt-5-nano": (0.05, 0.40),
+    "gpt-5.4-nano": (0.20, 1.25),
     "text-embedding-3-small": (0.02, 0.0),
     jev_module.MODEL: (0.042, 0.0),
 }

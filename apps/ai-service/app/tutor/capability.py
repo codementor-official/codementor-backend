@@ -14,9 +14,9 @@ TUTOR = Capability(
     agent_id="tutor",
     tools=(),
     instructions=INSTRUCTIONS,
-    # Cùng model và mức suy luận với lời gọi JSON cũ: câu trả lời chép nguyên văn từ đoạn đã
-    # tìm sẵn, không có chuỗi gọi tool nào để mà cần model lớn.
-    model=settings.openai_chat_model,
+    # Model nhỏ là đủ: câu trả lời chép nguyên văn từ đoạn đã tìm sẵn, không có chuỗi gọi tool
+    # nào để mà cần model lớn. Chọn model nào xem `ai_tutor_model` trong config.
+    model=settings.ai_tutor_model,
     reasoning_effort="low",
     write_tool="",
     # Giữ khoá hạn mức cũ: người dùng không mất hay được thêm lượt nào vì đổi kiến trúc, và

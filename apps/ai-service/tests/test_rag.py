@@ -58,7 +58,7 @@ def test_internal_http_auth_and_missing_key(monkeypatch):
         headers = {"x-internal-service-token": "test-only-internal-token-123456"}
         result = client.post(path, json=body, headers=headers)
         assert result.status_code == 200
-        assert result.json()["data"]["chatModel"] == "gpt-5-nano"
+        assert result.json()["data"]["chatModel"] == "gpt-5.4-nano"
         assert result.json()["data"]["configured"] is False
         invalid = client.post(path, json={**body, "injected": "secret-text"}, headers=headers)
         assert invalid.status_code == 400

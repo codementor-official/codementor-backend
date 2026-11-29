@@ -19,6 +19,10 @@ class Settings(BaseSettings):
     openai_api_key: SecretStr = SecretStr("")
     openai_embedding_model: str = "text-embedding-3-small"
     openai_chat_model: str = "gpt-5-nano"
+    # Tutor tách riêng: đo 2026-11-29 trên 44 câu có nhãn x 2 lượt, `gpt-5.4-nano` đạt 84/88
+    # (`gpt-5-nano` 83/88), cả câu p50 2,9s thay vì 4,7s, chữ đầu 0,7s thay vì 2,8s, giá mỗi câu
+    # cao hơn khoảng 18%. Đặt `AI_TUTOR_MODEL=gpt-5-nano` để quay lại.
+    ai_tutor_model: str = "gpt-5.4-nano"
     # Jev (TypeSafe) — lớp quyết định của Tutor: chặn câu ngoài phạm vi, lọc đoạn, xét đủ bằng
     # chứng. TUỲ CHỌN: để trống thì Tutor chạy đúng luồng không có Jev, service vẫn khởi động
     # (chỉ một dòng warning). Khác `openai_api_key` — thiếu cái đó thì không trả lời được gì.
