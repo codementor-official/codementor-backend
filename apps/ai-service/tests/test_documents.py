@@ -137,3 +137,17 @@ def test_cosine():
     assert cosine([1, 0], [0, 1]) == 0
     assert cosine([0, 0], [1, 0]) == 0
     assert cosine([1], [1, 0]) == 0
+
+
+def test_tutor_has_its_own_model_without_moving_other_surfaces():
+    config = Settings(_env_file=None)
+    assert config.ai_tutor_model == "gpt-5.4-nano"
+    assert config.openai_chat_model == "gpt-5-nano"
+
+    from app.codey.capability import CODEY
+    from app.config import settings
+    from app.tutor.capability import TUTOR
+
+    assert TUTOR.model == settings.ai_tutor_model
+    assert TUTOR.reasoning_effort == "low"
+    assert CODEY.model == settings.openai_chat_model

@@ -140,7 +140,7 @@ class DocumentIndex:
         return {
             "configured": self.config.configured,
             "embeddingModel": self.config.openai_embedding_model,
-            "chatModel": self.config.openai_chat_model,
+            "chatModel": self.config.ai_tutor_model,
             "supportedTypes": SUPPORTED_TYPES,
             "maxDocuments": MAX_SOURCES,
         }
