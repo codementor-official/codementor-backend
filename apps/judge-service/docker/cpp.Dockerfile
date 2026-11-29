@@ -17,9 +17,14 @@ RUN apt-get update \
 # header: 8–15s một lần khi máy rảnh, và vượt cả trần 30s khi nhiều container chạy song song.
 # Cờ phải TRÙNG với cờ lúc chấm (`g++ -O2 -std=c++17`), nếu không gcc lặng lẽ bỏ qua .gch và
 # ta mất tác dụng mà không có cảnh báo nào.
-RUN printf '#include <nlohmann/json.hpp>\n' > /usr/local/include/codementor_pch.hpp \
-    && g++ -O2 -std=c++17 -x c++-header /usr/local/include/codementor_pch.hpp \
-       -o /usr/local/include/codementor_pch.hpp.gch
+#
+# codementor_io.o chứa phần đọc/ghi JSON dịch sẵn (xem cpp_io.hpp); lệnh chấm link nó vào.
+COPY cpp_io.hpp /usr/local/include/codementor_pch.hpp
+COPY cpp_io.cpp /tmp/cpp_io.cpp
+RUN g++ -O2 -std=c++17 -x c++-header /usr/local/include/codementor_pch.hpp \
+       -o /usr/local/include/codementor_pch.hpp.gch \
+    && g++ -O2 -std=c++17 -I /usr/local/include -c /tmp/cpp_io.cpp -o /usr/local/lib/codementor_io.o \
+    && rm /tmp/cpp_io.cpp
 
 RUN useradd -m -u 1000 runner
 USER runner
