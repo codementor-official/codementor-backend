@@ -218,11 +218,15 @@ export class PrismaEnrollmentRepository implements EnrollmentRepository {
         VALUES (${userId}::uuid, ${courseId}::uuid, ${viaRoadmapId}::uuid, 'active', now(),
                 ${startedOutOfOrder})
         ON CONFLICT (user_id, course_id) DO UPDATE
-          SET status = CASE WHEN course_enrollments.status = 'dropped'
-                            THEN 'active'::enrollment_status
-                            ELSE course_enrollments.status END,
-              completed_at = CASE WHEN course_enrollments.status = 'dropped'
-                                  THEN NULL ELSE course_enrollments.completed_at END,
+          -- Bỏ học một khoá ĐÃ xong rồi ghi danh lại: tiến độ vẫn 100% nên phải về lại
+          -- completed, không kẹt ở "đang học 100%" (rà soát 2026-11-30, D-06). Mốc hoàn
+          -- thành cũ đã bị drop xoá, nên lấy thời điểm ghi danh lại.
+          SET status = CASE WHEN course_enrollments.status <> 'dropped' THEN course_enrollments.status
+                            WHEN course_enrollments.progress_percent >= 100 THEN 'completed'::enrollment_status
+                            ELSE 'active'::enrollment_status END,
+              completed_at = CASE WHEN course_enrollments.status <> 'dropped' THEN course_enrollments.completed_at
+                                  WHEN course_enrollments.progress_percent >= 100 THEN now()
+                                  ELSE NULL END,
               via_roadmap_id = COALESCE(EXCLUDED.via_roadmap_id, course_enrollments.via_roadmap_id),
               -- Một lần bỏ qua là đã bỏ qua: ghi danh lại sau này không xóa dấu đó.
               started_out_of_order = course_enrollments.started_out_of_order

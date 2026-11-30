@@ -1,7 +1,7 @@
 import type { UsageBlocker } from '@codementor/kernel';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { PrismaService, mapDatabaseError } from '@codementor/platform';
+import { PrismaService, containsPattern, mapDatabaseError } from '@codementor/platform';
 import { Exercise } from '../domain/model/exercise';
 import type {
   ExerciseDifficulty,
@@ -109,7 +109,7 @@ export class PrismaExerciseRepository implements ExerciseRepository {
     if (filter.updatedTo) where.push(Prisma.sql`e.updated_at <= ${filter.updatedTo}::timestamptz`);
     if (filter.q) {
       // citext ở slug nhưng title là text, nên vẫn cần ILIKE.
-      const search = '%' + filter.q + '%';
+      const search = containsPattern(filter.q);
       where.push(Prisma.sql`(
         e.title ILIKE ${search}
         OR e.slug::text ILIKE ${search}

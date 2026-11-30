@@ -256,11 +256,14 @@ export class WorkspaceService {
   }
   async rotateInviteCode(userId: string, slug: string) {
     const workspace = await this.requireOwner(userId, slug);
+    return { inviteCode: await this.newInviteCode(workspace.id) };
+  }
+  private async newInviteCode(workspaceId: string): Promise<string> {
     for (let attempt = 0; attempt < 5; attempt += 1) {
       try {
         const inviteCode = randomInviteCode();
-        await this.workspaces.update(workspace.id, { inviteCode });
-        return { inviteCode };
+        await this.workspaces.update(workspaceId, { inviteCode });
+        return inviteCode;
       } catch (error) {
         if (attempt === 4 || !isUniqueViolation(error)) throw error;
       }
@@ -409,6 +412,9 @@ export class WorkspaceService {
     if (!reason) throw new BusinessRuleViolation('Vui lòng nhập lý do xóa thành viên khỏi nhóm');
     await this.workspaces.updateMember(target.id, { status: 'removed' });
     await this.workspaces.refreshMemberCount(workspace.id);
+    // Đổi mã mời: người vừa bị xoá vẫn giữ mã cũ và vào lại được ngay (rà soát 2026-11-30, E-10).
+    // ponytail: mã cũ cũng mất hiệu lực với người khác; chủ nhóm chia sẻ lại mã mới.
+    await this.newInviteCode(workspace.id);
     await this.workspaces.recordActivity(workspace.id, userId, `đã xóa thành viên khỏi nhóm · ${reason}`, 'membership', target.id);
     try {
       await this.events.publish(TOPICS.WORKSPACE_ACTIVITY, {

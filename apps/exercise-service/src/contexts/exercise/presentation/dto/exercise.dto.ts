@@ -94,6 +94,7 @@ export class UpdateExerciseDto {
   @IsOptional()
   @IsInt()
   @Min(0)
+  @Max(10000)
   xpReward?: number;
 
   @ApiPropertyOptional({ nullable: true, minimum: 1 })
@@ -101,6 +102,7 @@ export class UpdateExerciseDto {
   @ValidateIf((_, value) => value !== null)
   @IsInt()
   @Min(1)
+  @Max(1440)
   estimatedMinutes?: number | null;
 
   @ApiPropertyOptional({ minimum: 100, maximum: 60000 })
@@ -167,6 +169,7 @@ class TestCaseDto {
   @IsOptional()
   @IsInt()
   @Min(0)
+  @Max(1000)
   weight?: number;
 }
 

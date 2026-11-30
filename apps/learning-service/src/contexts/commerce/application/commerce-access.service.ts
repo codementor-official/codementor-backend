@@ -292,7 +292,7 @@ export class CommerceAccessService {
     const startsAt = new Date(input.startsAt);
     const endsAt = new Date(input.endsAt);
     if (endsAt <= startsAt)
-      throw new ConflictException('Thời gian kết thúc phải sau thời gian bắt đầu.');
+      throw new BadRequestException('Thời gian kết thúc phải sau thời gian bắt đầu.');
     return this.store.transaction(async (tx) => {
       await lock(tx, `course:${courseId}`);
       const [course] = await tx.$queryRaw<
@@ -308,7 +308,7 @@ export class CommerceAccessService {
       if (course.pending_config_id)
         await tx.$executeRaw`UPDATE courses SET updated_at=now() WHERE id=${courseId}::uuid`;
       const invalidSale = salePriceViolation(input.salePriceVnd, basePrice);
-      if (invalidSale) throw new ConflictException(invalidSale);
+      if (invalidSale) throw new BadRequestException(invalidSale);
       const actorId = requireHumanId(user);
       if (user.role === 'admin' && !course.pending_config_id) {
         await tx.$executeRaw`
@@ -422,7 +422,7 @@ export class CommerceAccessService {
     const startsAt = new Date(input.startsAt);
     const endsAt = new Date(input.endsAt);
     if (endsAt <= startsAt)
-      throw new ConflictException('Thời gian kết thúc phải sau thời gian bắt đầu.');
+      throw new BadRequestException('Thời gian kết thúc phải sau thời gian bắt đầu.');
     const actorId = requireHumanId(user);
     return this.store.transaction(async (tx) => {
       for (const id of [...courseIds].sort()) await lock(tx, `course:${id}`);
@@ -480,7 +480,7 @@ export class CommerceAccessService {
     const startsAt = new Date(input.startsAt);
     const endsAt = new Date(input.endsAt);
     if (endsAt <= startsAt)
-      throw new ConflictException('Thời gian kết thúc phải sau thời gian bắt đầu.');
+      throw new BadRequestException('Thời gian kết thúc phải sau thời gian bắt đầu.');
     const actorId = requireHumanId(user);
     return this.store.transaction(async (tx) => {
       for (const id of [...courseIds].sort()) await lock(tx, `course:${id}`);

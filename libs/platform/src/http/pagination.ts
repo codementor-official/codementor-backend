@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 
 /**
@@ -24,6 +25,9 @@ export class PageQuery {
   limit?: number;
 
   @ApiPropertyOptional({ description: 'Tìm theo tiêu đề, không phân biệt hoa thường' })
+  // Luật đã chốt 2026-10-08: ô tìm kiếm cắt khoảng trắng, rỗng = không lọc. Trước đây "   "
+  // thành `%   %` và trả 0 kết quả (rà soát 2026-11-30, B-13/D-09).
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() || undefined : value))
   @IsOptional()
   @IsString()
   @MaxLength(200)
@@ -56,11 +60,14 @@ export function encodeCursor(updatedAt: Date, id: string): string {
   return Buffer.from(`${updatedAt.toISOString()}|${id}`).toString('base64url');
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function decodeCursor(cursor: string): { updatedAt: Date; id: string } | null {
   try {
     const [iso, id] = Buffer.from(cursor, 'base64url').toString('utf8').split('|');
     const updatedAt = new Date(iso ?? '');
-    if (!id || Number.isNaN(updatedAt.getTime())) return null;
+    // id không phải UUID thì `::uuid` trong SQL nổ thành 500 (rà soát 2026-11-30, D-08).
+    if (!id || !UUID.test(id) || Number.isNaN(updatedAt.getTime())) return null;
     return { updatedAt, id };
   } catch {
     return null;
@@ -83,4 +90,13 @@ export function toPage<T extends { id: string; updatedAt: Date }>(
     items,
     nextCursor: hasMore && last ? encodeCursor(last.updatedAt, last.id) : null,
   };
+}
+
+/**
+ * Mẫu `ILIKE '%…%'` cho chuỗi người dùng gõ: `%`, `_` và `\` là ký tự đại diện của LIKE,
+ * không escape thì gõ "100%" hay "a_b" ra kết quả sai (B-13/D-09). Escape mặc định của
+ * LIKE/ILIKE là `\`.
+ */
+export function containsPattern(q: string): string {
+  return `%${q.trim().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 }

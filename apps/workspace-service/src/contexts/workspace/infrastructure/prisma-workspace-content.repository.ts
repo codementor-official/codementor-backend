@@ -978,8 +978,10 @@ export class PrismaWorkspaceContentRepository implements WorkspaceContentReposit
         status: input.status as assignment_status | undefined,
         review_status: input.reviewStatus as review_status | undefined,
         feedback: input.feedback,
-        reviewed_by: input.reviewedBy,
-        reviewed_at: input.reviewStatus ? new Date() : undefined,
+        // CHECK assignments_reviewed_consistency: pending ⇔ reviewed_at IS NULL. Trước đây đặt
+        // về "Chờ duyệt" vẫn ghi ngày duyệt nên nổ 500 (rà soát 2026-11-30, E-08).
+        reviewed_at: !input.reviewStatus ? undefined : input.reviewStatus === 'pending' ? null : new Date(),
+        reviewed_by: input.reviewStatus === 'pending' ? null : input.reviewedBy,
         started_at: input.status === assignment_status.inprogress ? new Date() : undefined,
       },
     });

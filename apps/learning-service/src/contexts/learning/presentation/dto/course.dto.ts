@@ -17,6 +17,7 @@ import {
   MinLength,
   ValidateIf,
   ValidateNested,
+  Max,
 } from 'class-validator';
 import { IMAGE_CONTENT_TYPES, PageQuery, VIDEO_CONTENT_TYPES } from '@codementor/platform';
 import { LESSON_TYPES } from '../../domain/model/curriculum';
@@ -140,6 +141,7 @@ class LessonDraftDto {
   @ValidateIf((_, value) => value !== null)
   @IsInt()
   @Min(1)
+  @Max(1440)
   durationMinutes?: number | null;
 
   /**

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { PrismaService } from '@codementor/platform';
+import { PrismaService, containsPattern } from '@codementor/platform';
 import {
   DEFAULT_PAGE_LIMIT,
   decodeCursor,
@@ -66,7 +66,7 @@ export class ListUsersUseCase {
       // `citext` cho email/handle nên chúng đã không phân biệt hoa thường; display_name
       // là text thường nên phải hạ chữ tay. Một ô tìm kiếm, ba cột — người quản trị gõ
       // cái họ nhớ chứ không chọn trước là đang tìm theo cột nào.
-      const term = `%${query.q.trim().toLowerCase()}%`;
+      const term = containsPattern(query.q.toLowerCase());
       where.push(
         Prisma.sql`(lower(u.display_name) LIKE ${term} OR u.email::text ILIKE ${term} OR coalesce(u.handle::text, '') ILIKE ${term})`,
       );

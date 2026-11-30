@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { PrismaService, mapDatabaseError } from '@codementor/platform';
+import { PrismaService, containsPattern, mapDatabaseError } from '@codementor/platform';
 import { Article } from '../domain/model/article';
 import type { ContentStatus } from '../domain/model/roadmap';
 import type {
@@ -63,7 +63,7 @@ export class PrismaArticleRepository implements ArticleRepository {
     if (filter.authorId) where.push(Prisma.sql`a.author_id = ${filter.authorId}::uuid`);
     if (filter.tag) where.push(Prisma.sql`t.name = ${filter.tag}`);
     if (filter.q?.trim()) {
-      const term = `%${filter.q.trim().toLowerCase()}%`;
+      const term = containsPattern(filter.q.toLowerCase());
       // Có cả `excerpt`: người đọc tìm theo khái niệm, mà khái niệm thường nằm ở câu tóm
       // tắt chứ không ở tiêu đề — "realtime" mô tả đúng bài WebSocket nhưng không phải là
       // một từ trong tên bài đó.
