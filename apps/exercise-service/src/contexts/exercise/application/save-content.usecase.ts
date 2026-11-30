@@ -37,7 +37,11 @@ export class SaveContentUseCase {
     // gửi duyệt sau khi sửa — không được xoá hết test, bỏ lời giải mẫu… (B-04). Lưu là gộp
     // ($set) nên kiểm trên bản đã gộp.
     if (exercise.status === 'published') {
-      const merged = { ...((await this.contents.findByExerciseId(id)) ?? {}), ...content };
+      // Bỏ key `undefined`: DTO của Nest mang sẵn mọi trường tuỳ chọn với giá trị undefined,
+      // spread thẳng sẽ đè mất dữ liệu cũ (Mongo bỏ qua undefined khi ghi nên chỉ bản gộp ở
+      // đây bị sai, và mọi lần sửa một phần đều bị chặn oan).
+      const changed = Object.fromEntries(Object.entries(content).filter(([, v]) => v !== undefined));
+      const merged = { ...((await this.contents.findByExerciseId(id)) ?? {}), ...changed };
       const valid = validateForSubmission(exercise.kind, merged);
       if (valid.isFail) {
         throw new BusinessRuleViolation(
