@@ -271,6 +271,20 @@ export class PrismaRoadmapRepository implements RoadmapRepository {
     }
   }
 
+  async isEnrolled(userId: string, roadmapId: string): Promise<boolean> {
+    const rows = await this.prisma.$queryRaw<{ ok: number }[]>`
+      SELECT 1 AS ok FROM roadmap_enrollments
+      WHERE user_id = ${userId}::uuid AND roadmap_id = ${roadmapId}::uuid AND status <> 'dropped' LIMIT 1`;
+    return rows.length > 0;
+  }
+
+  async findUnpublishedCourses(courseIds: string[]): Promise<string[]> {
+    if (courseIds.length === 0) return [];
+    const rows = await this.prisma.$queryRaw<{ title: string }[]>`
+      SELECT title FROM courses WHERE id = ANY(${courseIds}::uuid[]) AND status <> 'published'`;
+    return rows.map((r) => r.title);
+  }
+
   async findBlockers(roadmapId: string): Promise<UsageBlocker[]> {
     const [row] = await this.prisma.$queryRaw<{ learners: number }[]>`
       SELECT count(*)::int AS learners FROM roadmap_enrollments WHERE roadmap_id = ${roadmapId}::uuid

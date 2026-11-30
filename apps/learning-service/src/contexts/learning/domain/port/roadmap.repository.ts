@@ -105,6 +105,10 @@ export interface RoadmapRepository {
   delete(id: string): Promise<void>;
   /** Học viên đã ghi danh: xoá lộ trình sẽ xoá theo (CASCADE) ghi danh và tiến độ của họ. */
   findBlockers(roadmapId: string): Promise<UsageBlocker[]>;
+  /** Tiêu đề các khoá trong danh sách mà chưa `published`. */
+  findUnpublishedCourses(courseIds: string[]): Promise<string[]>;
+  /** Đang ghi danh (chưa bỏ học). */
+  isEnrolled(userId: string, roadmapId: string): Promise<boolean>;
 }
 
 export const ROADMAP_REPOSITORY = Symbol('ROADMAP_REPOSITORY');

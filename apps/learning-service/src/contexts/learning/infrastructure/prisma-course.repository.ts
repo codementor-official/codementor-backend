@@ -414,6 +414,14 @@ export class PrismaCourseRepository implements CourseRepository {
     `;
   }
 
+  async findUnpublishedExercises(exerciseIds: string[]): Promise<string[]> {
+    if (exerciseIds.length === 0) return [];
+    const rows = await this.prisma.$queryRaw<{ title: string }[]>`
+      SELECT title FROM exercises
+      WHERE id = ANY(${exerciseIds}::uuid[]) AND status <> 'published'`;
+    return rows.map((r) => r.title);
+  }
+
   async findBlockers(courseId: string): Promise<UsageBlocker[]> {
     // Học viên = ghi danh ∪ quyền truy cập: từ commerce (2026-10-01) mỗi lượt ghi danh, kể
     // cả khoá miễn phí, đều sinh một grant, và grant là FK NO ACTION nên chặn xoá mãi mãi.

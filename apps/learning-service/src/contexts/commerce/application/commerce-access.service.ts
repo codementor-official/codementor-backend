@@ -120,7 +120,9 @@ export class CommerceAccessService {
         ,(c.created_by=${userId}::uuid OR ${admin}) AS can_manage
       FROM courses c LEFT JOIN course_prices p ON p.course_id=c.id
       LEFT JOIN course_promotions pr ON pr.course_id=c.id
-      WHERE c.id=${courseId}::uuid AND (c.status='published' OR c.created_by=${userId}::uuid OR ${admin})`;
+      WHERE c.id=${courseId}::uuid AND (c.status='published' OR c.created_by=${userId}::uuid OR ${admin}
+        OR EXISTS(SELECT 1 FROM course_access_grants g
+          WHERE g.course_id=c.id AND g.user_id=${userId}::uuid AND g.revoked_at IS NULL))`;
     if (!row) throw new NotFoundException('Không tìm thấy khóa học');
     const [proposal] = row.can_manage ? await this.store.db.$queryRaw<PromotionRequestRow[]>`
       SELECT r.id AS request_id,r.action AS request_action,r.sale_price_vnd AS request_sale_price,
@@ -623,6 +625,17 @@ export class CommerceAccessService {
       } else
         await tx.$executeRaw`INSERT INTO course_access_grants(user_id,course_id,source) VALUES (${userId}::uuid,${courseId}::uuid,'free') ON CONFLICT DO NOTHING`;
     });
+  }
+  /**
+   * Học viên còn quyền học (ghi danh hoặc đã mua — từ 2026-10-01 cả hai đều sinh grant).
+   * Người đó vẫn vào được khoá khi khoá rời trạng thái `published` (chờ duyệt lại, hoàn tác,
+   * gỡ xuống): khoá ẩn với người MỚI, không thu hồi chỗ học của người cũ.
+   */
+  async hasAccess(userId: string, courseId: string): Promise<boolean> {
+    const rows = await this.store.db.$queryRaw<{ ok: number }[]>`
+      SELECT 1 AS ok FROM course_access_grants
+      WHERE user_id=${userId}::uuid AND course_id=${courseId}::uuid AND revoked_at IS NULL LIMIT 1`;
+    return rows.length > 0;
   }
   async requireCourse(userId: string, courseId: string) {
     const offer = await this.offer(userId, courseId);
