@@ -168,6 +168,11 @@ export class CourseUseCases {
     input: { filename: string; contentType: (typeof IMAGE_CONTENT_TYPES)[number]; sizeBytes: number },
   ): Promise<PresignedUpload> {
     const course = await this.mustOwn(user, id);
+    // Cùng luật với video bài học: đang chờ duyệt thì không đổi được bìa, nên đừng phát URL
+    // tải lên để lại tệp mồ côi trên S3 (B-15).
+    if (course.isLockedForReview) {
+      throw new BusinessRuleViolation('Khóa học đang chờ duyệt. Hủy gửi duyệt trước khi đổi ảnh bìa.');
+    }
     const signed = await this.storage.presignImageUpload({
       prefix: `courses/${course.id}/cover`,
       ...input,
@@ -316,6 +321,14 @@ export class CourseUseCases {
       // Khoá đang công khai không được rút về rỗng: học viên đang học sẽ mất hết bài (B-04).
       if (!chapters.some((c) => c.lessons.length > 0)) {
         throw new BusinessRuleViolation('Khóa học đang công khai phải còn ít nhất một bài học.');
+      }
+      // Bài kiểu bài code mà chưa chọn bài là một ô trống với học viên (B-16). Khoá nháp thì
+      // studio được lưu tạm như vậy; gửi duyệt đã chặn.
+      const empty = chapters.flatMap((c) => c.lessons).filter((l) => l.type === 'exercise' && !l.exerciseId);
+      if (empty.length > 0) {
+        throw new BusinessRuleViolation(
+          `Khóa học đang công khai nên bài kiểu bài code phải gắn bài: ${empty.map((l) => `“${l.title}”`).join(', ')}.`,
+        );
       }
       const exerciseIds = chapters.flatMap((c) => c.lessons.map((l) => l.exerciseId)).filter((x): x is string => !!x);
       const unpublished = await this.courses.findUnpublishedExercises(exerciseIds);

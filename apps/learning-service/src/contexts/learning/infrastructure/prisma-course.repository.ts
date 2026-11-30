@@ -4,7 +4,7 @@ import { CommerceAccessService } from '../../commerce/application/commerce-acces
 import { lock } from '../../commerce/infrastructure/commerce.store';
 import { randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
-import { PrismaService, mapDatabaseError } from '@codementor/platform';
+import { PrismaService, containsPattern, mapDatabaseError } from '@codementor/platform';
 import { Course } from '../domain/model/course';
 import type { ContentStatus, CurrentLevel, ProgressionMode } from '../domain/model/roadmap';
 import { deriveLessonSources } from '../domain/model/curriculum';
@@ -104,14 +104,14 @@ export class PrismaCourseRepository implements CourseRepository {
     if (filter.q) {
       where.push(
         Prisma.sql`(
-          c.title ILIKE ${'%' + filter.q + '%'}
-          OR c.slug::text ILIKE ${'%' + filter.q + '%'}
-          OR c.description ILIKE ${'%' + filter.q + '%'}
+          c.title ILIKE ${containsPattern(filter.q)}
+          OR c.slug::text ILIKE ${containsPattern(filter.q)}
+          OR c.description ILIKE ${containsPattern(filter.q)}
           OR EXISTS (
             SELECT 1 FROM course_tags search_topic
             JOIN tags search_tag ON search_tag.id = search_topic.tag_id
             WHERE search_topic.course_id = c.id
-              AND search_tag.name ILIKE ${'%' + filter.q + '%'}
+              AND search_tag.name ILIKE ${containsPattern(filter.q)}
           )
         )`,
       );

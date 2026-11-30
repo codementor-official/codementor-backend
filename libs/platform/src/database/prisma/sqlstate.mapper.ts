@@ -19,6 +19,7 @@ const SQLSTATE = {
   CHECK_VIOLATION: '23514',
   RESTRICT_VIOLATION: '23001',
   NOT_NULL_VIOLATION: '23502',
+  NUMERIC_OUT_OF_RANGE: '22003',
 } as const;
 
 /** Trigger chống chu trình raise EXCEPTION với ERRCODE check_violation kèm thông điệp này. */
@@ -92,6 +93,10 @@ export function mapDatabaseError(error: unknown, options: MapOptions = {}): Doma
 
     case SQLSTATE.NOT_NULL_VIOLATION:
       return new InvalidInput('Thiếu trường bắt buộc', { constraint });
+
+    // Số quá lớn cho cột int4 (vd. 2147483648 phút): trước đây lọt thành 500 (B-11).
+    case SQLSTATE.NUMERIC_OUT_OF_RANGE:
+      return new InvalidInput('Giá trị số vượt quá giới hạn cho phép', { sqlstate });
 
     default:
       return undefined; // để filter xử lý như lỗi hệ thống

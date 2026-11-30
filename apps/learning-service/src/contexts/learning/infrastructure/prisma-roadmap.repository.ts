@@ -1,7 +1,7 @@
 import type { UsageBlocker } from '@codementor/kernel';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { PrismaService, mapDatabaseError } from '@codementor/platform';
+import { PrismaService, containsPattern, mapDatabaseError } from '@codementor/platform';
 import { Roadmap } from '../domain/model/roadmap';
 import type {
   ContentStatus,
@@ -91,14 +91,14 @@ export class PrismaRoadmapRepository implements RoadmapRepository {
     if (filter.q) {
       where.push(
         Prisma.sql`(
-          r.title ILIKE ${'%' + filter.q + '%'}
-          OR r.slug::text ILIKE ${'%' + filter.q + '%'}
-          OR r.short_description ILIKE ${'%' + filter.q + '%'}
+          r.title ILIKE ${containsPattern(filter.q)}
+          OR r.slug::text ILIKE ${containsPattern(filter.q)}
+          OR r.short_description ILIKE ${containsPattern(filter.q)}
           OR EXISTS (
             SELECT 1 FROM roadmap_tags search_topic
             JOIN tags search_tag ON search_tag.id = search_topic.tag_id
             WHERE search_topic.roadmap_id = r.id
-              AND search_tag.name ILIKE ${'%' + filter.q + '%'}
+              AND search_tag.name ILIKE ${containsPattern(filter.q)}
           )
         )`,
       );

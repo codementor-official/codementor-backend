@@ -76,10 +76,15 @@ function toOffer(r: OfferRow): TransferOffer {
   };
 }
 
-/** Archived groups keep their slot; trashed documents keep their bytes until purged. */
+/**
+ * Nhóm đã lưu trữ KHÔNG chiếm chỗ: chủ nhóm không thấy, không khôi phục, không xoá được nó,
+ * nên giữ chỗ là mất vĩnh viễn một nhóm (rà soát 2026-11-30, E-09). Tài liệu trong nhóm đó
+ * vẫn tính dung lượng, tài liệu trong thùng rác giữ dung lượng tới khi xoá hẳn. Admin khôi
+ * phục nhóm làm chủ nhóm vượt hạn mức thì cơ chế vượt hạn mức sẵn có xử lý.
+ */
 export async function readUsage(db: Db, ownerId: string): Promise<OwnerUsage> {
   const [row] = await db.$queryRaw<{ owned: bigint; stored: bigint; reserved: bigint }[]>`
-    SELECT (SELECT count(*) FROM study_groups WHERE owner_id = ${ownerId}::uuid) AS owned,
+    SELECT (SELECT count(*) FROM study_groups WHERE owner_id = ${ownerId}::uuid AND status <> 'archived') AS owned,
       (SELECT COALESCE(sum(d.size_bytes), 0) FROM group_documents d JOIN study_groups g ON g.id = d.group_id
         WHERE g.owner_id = ${ownerId}::uuid)::bigint AS stored,
       (SELECT COALESCE(sum(bytes), 0) FROM workspace_storage_reservations
