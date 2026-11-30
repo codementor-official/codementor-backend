@@ -1,3 +1,4 @@
+import type { UsageBlocker } from '@codementor/kernel';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService, mapDatabaseError } from '@codementor/platform';
@@ -268,6 +269,13 @@ export class PrismaRoadmapRepository implements RoadmapRepository {
       // (409), không phải "trỏ tới thứ không tồn tại" (400).
       throw mapDatabaseError(error, { onDelete: true, resource: 'Lộ trình' }) ?? error;
     }
+  }
+
+  async findBlockers(roadmapId: string): Promise<UsageBlocker[]> {
+    const [row] = await this.prisma.$queryRaw<{ learners: number }[]>`
+      SELECT count(*)::int AS learners FROM roadmap_enrollments WHERE roadmap_id = ${roadmapId}::uuid
+    `;
+    return [{ kind: 'learner', label: 'học viên đã ghi danh lộ trình', count: row.learners }];
   }
 
   private toDomain(row: RoadmapRow): Roadmap {

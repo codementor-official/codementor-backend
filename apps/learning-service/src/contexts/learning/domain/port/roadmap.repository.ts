@@ -1,3 +1,4 @@
+import type { UsageBlocker } from '@codementor/kernel';
 import type { ContentStatus, Roadmap } from '../model/roadmap';
 import type { CatalogueTopic, CatalogueTopicSummary } from './catalogue-topic';
 
@@ -102,6 +103,8 @@ export interface RoadmapRepository {
   replaceCourses(roadmapId: string, courses: RoadmapCourseInput[]): Promise<void>;
   save(roadmap: Roadmap): Promise<void>;
   delete(id: string): Promise<void>;
+  /** Học viên đã ghi danh: xoá lộ trình sẽ xoá theo (CASCADE) ghi danh và tiến độ của họ. */
+  findBlockers(roadmapId: string): Promise<UsageBlocker[]>;
 }
 
 export const ROADMAP_REPOSITORY = Symbol('ROADMAP_REPOSITORY');

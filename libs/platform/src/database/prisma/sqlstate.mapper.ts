@@ -81,10 +81,14 @@ export function mapDatabaseError(error: unknown, options: MapOptions = {}): Doma
       }
       return new InvalidInput('Tham chiếu tới bản ghi không tồn tại', { constraint });
 
+    // RESTRICT chỉ bắn ở chiều xoá/đổi khoá, nên luôn là "còn thứ khác đang dùng": cùng 409
+    // với NO ACTION ở trên. Trước đây ra 422, nên cùng một lỗi lúc 409 lúc 422 tuỳ kiểu FK.
+    // Đây là lưới cuối; use case lẽ ra đã chặn trước với câu lỗi nêu rõ từng loại.
     case SQLSTATE.RESTRICT_VIOLATION:
-      return new BusinessRuleViolation('Không thể xoá vì đang được bản ghi khác tham chiếu', {
-        constraint,
-      });
+      return new InUse(
+        `${options.resource ?? 'Bản ghi'} đang được bản ghi khác sử dụng nên không xoá được`,
+        { constraint },
+      );
 
     case SQLSTATE.NOT_NULL_VIOLATION:
       return new InvalidInput('Thiếu trường bắt buộc', { constraint });

@@ -1,3 +1,4 @@
+import type { UsageBlocker } from '@codementor/kernel';
 import type { Course } from '../model/course';
 import type { ChapterDraft, LessonType } from '../model/curriculum';
 import type { CatalogueTopic, CatalogueTopicSummary } from './catalogue-topic';
@@ -123,6 +124,8 @@ export interface CourseRepository extends AuthorNameLookup {
   save(course: Course, pricingReview?: { approve: boolean; actorId: string; reason: string; expectedUpdatedAt: Date }): Promise<void>;
   delete(id: string): Promise<void>;
   findReferencingRoadmaps(courseId: string): Promise<{ id: string; title: string; slug: string }[]>;
+  /** Mọi thứ đang trỏ tới khoá học mà xoá sẽ phá hoặc bị FK chặn. Gồm cả số 0. */
+  findBlockers(courseId: string): Promise<UsageBlocker[]>;
 }
 
 export interface LessonContent {
@@ -163,6 +166,7 @@ export interface LessonContent {
 export interface LessonContentRepository {
   findByLessonId(lessonId: string): Promise<LessonContent | null>;
   upsert(lessonId: string, content: LessonContent): Promise<string>;
+  deleteByLessonIds(lessonIds: string[]): Promise<void>;
 }
 
 export const COURSE_REPOSITORY = Symbol('COURSE_REPOSITORY');

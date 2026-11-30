@@ -187,7 +187,7 @@ export class ExerciseController {
   @Roles('lecturer')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Xoá bài' })
-  @ApiResponse({ status: 409, description: 'Còn chương đang tham chiếu' })
+  @ApiResponse({ status: 409, description: 'Còn khoá học, bài nộp, nhóm, lời giải hoặc bộ đề dùng bài; details.blockers liệt kê' })
   remove(@CurrentUser() user: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.deleteExercise.execute(user, id);
   }

@@ -1,5 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { BusinessRuleViolation, NotAuthorized, NotFound } from '@codementor/kernel';
+import {
+  activeBlockers,
+  BusinessRuleViolation,
+  InUse,
+  NotAuthorized,
+  NotFound,
+} from '@codementor/kernel';
 import { canEditExercise, type AuthenticatedUser } from '@codementor/platform';
 import {
   EXERCISE_CONTENT_REPOSITORY,
@@ -27,7 +33,12 @@ export class DeleteExerciseUseCase {
       );
     }
 
-    // Postgres trước: ON DELETE RESTRICT sẽ chặn nếu còn chương tham chiếu, và lúc đó
+    // Kiểm trước, không trông vào FK: bài học/bài nộp là RESTRICT (chặn nhưng câu lỗi mù),
+    // còn bài tập nhóm/lời giải/bộ đề là CASCADE — để FK lo thì chúng bị xoá âm thầm.
+    const blockers = activeBlockers(await this.exercises.findBlockers(id));
+    if (blockers.length > 0) throw InUse.by('Bài tập', blockers);
+
+    // Postgres trước: nếu có gì lọt qua bước trên (ghi đồng thời), FK vẫn chặn và lúc đó
     // document Mongo vẫn phải còn nguyên. Xoá Mongo trước là tự tay tạo bài rỗng.
     await this.exercises.delete(id);
     await this.contents.deleteByExerciseId(id);

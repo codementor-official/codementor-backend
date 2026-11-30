@@ -1,3 +1,4 @@
+import { BusinessRuleViolation } from '@codementor/kernel';
 import { Injectable } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import type { Connection } from 'mongoose';
@@ -189,7 +190,14 @@ export class PrismaWorkspaceContentRepository implements WorkspaceContentReposit
       where: { id, group_id: groupId, deleted_at: { lte: retentionCutoff } },
       include: { users_group_documents_uploader_idTousers: { select: { display_name: true } } },
     });
-    if (!found) return null;
+    if (!found) {
+      const trashed = await this.prisma.group_documents.findFirst({
+        where: { id, group_id: groupId, deleted_at: { not: null } },
+        select: { deleted_at: true },
+      });
+      assertRetentionPassed(trashed?.deleted_at ?? null);
+      return null;
+    }
     await this.prisma.group_documents.delete({ where: { id } });
     return this.document(found);
   }
@@ -777,22 +785,38 @@ export class PrismaWorkspaceContentRepository implements WorkspaceContentReposit
       where: { id, group_id: groupId, deleted_at: { lte: retentionCutoff } },
       select: { exercise_id: true, exercises: { select: { visibility: true } } },
     });
-    if (!found) return false;
-    const result = await this.prisma.group_exercises.deleteMany({
-      where: { id, group_id: groupId, deleted_at: { lte: retentionCutoff } },
-    });
-    if (result.count > 0 && found.exercises.visibility === exercise_visibility.group) {
-      const references = await this.prisma.group_exercises.count({
-        where: { exercise_id: found.exercise_id },
+    if (!found) {
+      const trashed = await this.prisma.group_exercises.findFirst({
+        where: { id, group_id: groupId, deleted_at: { not: null } },
+        select: { deleted_at: true },
       });
-      if (references === 0) {
-        await this.prisma.exercises.delete({ where: { id: found.exercise_id } });
-        await this.mongo
-          .collection('exercise_contents')
-          .deleteOne({ exerciseId: found.exercise_id });
-      }
+      assertRetentionPassed(trashed?.deleted_at ?? null);
+      return false;
     }
-    return result.count > 0;
+    // Một transaction: trước đây xoá group_exercise xong mới thử xoá bài, bài còn bài nộp
+    // (submissions RESTRICT) thì nổ 500 giữa chừng và để lại bài mồ côi.
+    const { purged, exerciseDeleted } = await this.prisma.$transaction(async (tx) => {
+      const result = await tx.group_exercises.deleteMany({
+        where: { id, group_id: groupId, deleted_at: { lte: retentionCutoff } },
+      });
+      if (result.count === 0 || found.exercises.visibility !== exercise_visibility.group) {
+        return { purged: result.count > 0, exerciseDeleted: false };
+      }
+      // Bài riêng của nhóm chỉ xoá theo khi không còn ai dùng; còn bài nộp thì giữ bài lại
+      // làm lịch sử chấm (bài nộp tham chiếu exercise_id).
+      const [references, submissions] = await Promise.all([
+        tx.group_exercises.count({ where: { exercise_id: found.exercise_id } }),
+        tx.submissions.count({ where: { exercise_id: found.exercise_id } }),
+      ]);
+      if (references > 0 || submissions > 0) return { purged: true, exerciseDeleted: false };
+      await tx.exercises.delete({ where: { id: found.exercise_id } });
+      return { purged: true, exerciseDeleted: true };
+    });
+    // Mongo sau commit: Postgres rollback thì document vẫn phải còn.
+    if (exerciseDeleted) {
+      await this.mongo.collection('exercise_contents').deleteOne({ exerciseId: found.exercise_id });
+    }
+    return purged;
   }
 
   async listAssignments(
@@ -1114,5 +1138,22 @@ function sanitizeExerciseContent(input: Record<string, unknown>) {
   ];
   return Object.fromEntries(
     allowed.flatMap((key) => (input[key] === undefined ? [] : [[key, input[key]]])),
+  );
+}
+
+const RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * Mục còn trong thùng rác chưa đủ 30 ngày: nói đúng lý do (422) thay vì để tầng trên báo
+ * "Không tìm thấy" (404) cho một thứ người dùng đang nhìn thấy trên màn hình.
+ */
+function assertRetentionPassed(deletedAt: Date | null): void {
+  if (!deletedAt) return;
+  const remainingMs = deletedAt.getTime() + RETENTION_MS - Date.now();
+  if (remainingMs <= 0) return;
+  const days = Math.ceil(remainingMs / (24 * 60 * 60 * 1000));
+  throw new BusinessRuleViolation(
+    `Mục trong thùng rác chỉ xoá vĩnh viễn được sau 30 ngày (còn ${days} ngày). Trong thời gian này bạn có thể khôi phục.`,
+    { retentionDays: 30, remainingDays: days },
   );
 }

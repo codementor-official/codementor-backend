@@ -1,3 +1,4 @@
+import type { UsageBlocker } from '@codementor/kernel';
 import { Injectable, ConflictException } from '@nestjs/common';
 import { CommerceAccessService } from '../../commerce/application/commerce-access.service';
 import { lock } from '../../commerce/infrastructure/commerce.store';
@@ -411,6 +412,26 @@ export class PrismaCourseRepository implements CourseRepository {
       JOIN roadmap_courses rc ON rc.roadmap_id = r.id
       WHERE rc.course_id = ${courseId}::uuid
     `;
+  }
+
+  async findBlockers(courseId: string): Promise<UsageBlocker[]> {
+    // Học viên = ghi danh ∪ quyền truy cập: từ commerce (2026-10-01) mỗi lượt ghi danh, kể
+    // cả khoá miễn phí, đều sinh một grant, và grant là FK NO ACTION nên chặn xoá mãi mãi.
+    const [row] = await this.prisma.$queryRaw<{ roadmaps: number; learners: number; orders: number }[]>`
+      SELECT
+        (SELECT count(DISTINCT roadmap_id) FROM roadmap_courses WHERE course_id = ${courseId}::uuid)::int AS roadmaps,
+        (SELECT count(*) FROM (
+           SELECT user_id FROM course_enrollments WHERE course_id = ${courseId}::uuid
+           UNION
+           SELECT user_id FROM course_access_grants WHERE course_id = ${courseId}::uuid
+         ) u)::int AS learners,
+        (SELECT count(*) FROM commerce_orders WHERE course_id = ${courseId}::uuid)::int AS orders
+    `;
+    return [
+      { kind: 'roadmap', label: 'lộ trình đang chứa khoá học', count: row.roadmaps },
+      { kind: 'learner', label: 'học viên đã ghi danh hoặc có quyền học', count: row.learners },
+      { kind: 'order', label: 'đơn hàng', count: row.orders },
+    ];
   }
 
   private toDomain(row: CourseRow): Course {

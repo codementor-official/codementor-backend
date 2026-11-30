@@ -2,7 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { EVENT_BUS, type EventBus } from '@codementor/messaging';
 import { TOPICS } from '@codementor/contracts';
-import { AlreadyExists, NotAuthorized, NotFound } from '@codementor/kernel';
+import { AlreadyExists, BusinessRuleViolation, NotAuthorized, NotFound } from '@codementor/kernel';
 import {
   DEFAULT_PAGE_LIMIT,
   IMAGE_CONTENT_TYPES,
@@ -403,7 +403,9 @@ export class ArticleUseCases {
   async remove(user: AuthenticatedUser, id: string): Promise<void> {
     const article = await this.mustEdit(user, id);
     if (article.publishedAt !== null) {
-      throw new NotAuthorized('xoá bài viết đã từng công khai — hãy dùng lưu trữ');
+      throw new BusinessRuleViolation(
+        'Bài viết đã từng công khai không xoá được. Dùng lưu trữ thay vì xoá.',
+      );
     }
     await this.contents.delete(id);
     await this.articles.delete(id);

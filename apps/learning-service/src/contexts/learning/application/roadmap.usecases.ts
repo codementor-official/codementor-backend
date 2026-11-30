@@ -2,7 +2,15 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { EVENT_BUS, type EventBus } from '@codementor/messaging';
 import { TOPICS } from '@codementor/contracts';
-import { AlreadyExists, BusinessRuleViolation, NotAuthorized, NotFound } from '@codementor/kernel';
+import {
+  activeBlockers,
+  AlreadyExists,
+  BusinessRuleViolation,
+  InUse,
+  NotAuthorized,
+  NotFound,
+  type UsageBlocker,
+} from '@codementor/kernel';
 import {
   DEFAULT_PAGE_LIMIT,
   canEditRoadmap,
@@ -325,7 +333,16 @@ export class RoadmapUseCases {
         'Lộ trình đã công khai không xoá được. Dùng gỡ nội dung thay vì xoá.',
       );
     }
+    // Ghi danh lộ trình là CASCADE: không chặn ở đây thì xoá âm thầm tiến độ của học viên.
+    const blockers = activeBlockers(await this.roadmaps.findBlockers(id));
+    if (blockers.length > 0) throw InUse.by('Lộ trình', blockers);
     await this.roadmaps.delete(id);
+  }
+
+  /** Cho hộp xác nhận xoá: liệt kê trước thứ sẽ chặn, thay vì để người dùng bấm rồi mới lỗi. */
+  async getReferences(user: AuthenticatedUser, id: string): Promise<{ blockers: UsageBlocker[] }> {
+    await this.mustOwn(user, id);
+    return { blockers: activeBlockers(await this.roadmaps.findBlockers(id)) };
   }
 
   /**

@@ -217,10 +217,18 @@ export class RoadmapController {
     return this.roadmaps.restoreMine(user, id);
   }
 
+  @Get(':id/references')
+  @Roles('lecturer')
+  @ApiOperation({ summary: 'Thứ đang chặn xoá lộ trình (học viên đã ghi danh)' })
+  references(@CurrentUser() user: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.roadmaps.getReferences(user, id);
+  }
+
   @Delete(':id')
   @Roles('lecturer')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Xoá lộ trình chưa công khai' })
+  @ApiResponse({ status: 409, description: 'Còn học viên ghi danh; details.blockers liệt kê' })
   remove(@CurrentUser() user: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.roadmaps.remove(user, id);
   }
