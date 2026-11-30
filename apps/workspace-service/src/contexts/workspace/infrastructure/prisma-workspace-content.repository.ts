@@ -357,6 +357,7 @@ export class PrismaWorkspaceContentRepository implements WorkspaceContentReposit
           difficulty: row.exercises.difficulty,
           status: row.exercises.status,
           source: row.exercises.source,
+      visibility: row.exercises.visibility,
           authorId: row.exercises.author_id,
           publicationStatus: row.publication_status,
           deletedAt: row.deleted_at,
@@ -632,6 +633,7 @@ export class PrismaWorkspaceContentRepository implements WorkspaceContentReposit
       difficulty: row.exercises.difficulty,
       status: row.exercises.status,
       source: row.exercises.source,
+      visibility: row.exercises.visibility,
       authorId: row.exercises.author_id,
       publicationStatus: row.publication_status,
       deletedAt: row.deleted_at,
@@ -662,7 +664,9 @@ export class PrismaWorkspaceContentRepository implements WorkspaceContentReposit
   async publicExerciseExists(exerciseId: string) {
     return (
       (await this.prisma.exercises.count({
-        where: { id: exerciseId, status: exercise_status.published },
+        // Chỉ bài của kho chung. Thiếu điều kiện visibility thì gắn được cả bài riêng của
+        // nhóm khác rồi đọc đáp án (rà soát 2026-11-30, E-03).
+        where: { id: exerciseId, status: exercise_status.published, visibility: exercise_visibility.public },
       })) > 0
     );
   }
@@ -998,7 +1002,8 @@ export class PrismaWorkspaceContentRepository implements WorkspaceContentReposit
       uploaderName: row.users_group_documents_uploader_idTousers?.display_name ?? null,
       sizeBytes: row.size_bytes === null ? null : Number(row.size_bytes),
       storageKey: row.storage_key,
-      url: row.url,
+      // Tệp trên S3 chỉ đọc qua URL ký sẵn; `url` chỉ còn cho tài liệu dạng liên kết ngoài (E-07).
+      url: row.storage_key ? null : row.url,
       previewText: row.preview_text,
       status: row.deleted_at ? 'removed' : row.status,
       aiVerdict: row.ai_verdict,
@@ -1020,6 +1025,7 @@ export class PrismaWorkspaceContentRepository implements WorkspaceContentReposit
       difficulty: row.exercises.difficulty,
       status: row.exercises.status,
       source: row.exercises.source,
+      visibility: row.exercises.visibility,
       authorId: row.exercises.author_id,
       publicationStatus: row.publication_status,
       deletedAt: row.deleted_at,

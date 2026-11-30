@@ -343,6 +343,12 @@ export class PrismaEnrollmentRepository implements EnrollmentRepository {
     return rows[0]?.id ?? null;
   }
 
+  async findLessonExerciseId(lessonId: string): Promise<string | null> {
+    const rows = await this.prisma.$queryRaw<{ exerciseId: string | null }[]>`
+      SELECT exercise_id AS "exerciseId" FROM lessons WHERE id = ${lessonId}::uuid`;
+    return rows[0]?.exerciseId ?? null;
+  }
+
   async findCourseIdForLesson(lessonId: string): Promise<string | null> {
     const rows = await this.prisma.$queryRaw<{ courseId: string }[]>`
       SELECT course_id AS "courseId" FROM lessons WHERE id = ${lessonId}::uuid`;

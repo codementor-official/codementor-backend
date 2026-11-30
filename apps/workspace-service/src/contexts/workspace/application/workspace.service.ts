@@ -424,6 +424,8 @@ export class WorkspaceService {
         actorUserId: userId,
         memberUserId: target.userId,
         reason,
+        memberExternalId: await this.workspaces.findUserExternalId(target.userId),
+        workspaceSlug: workspace.slug,
       });
     } catch (error) {
       this.logger.error('Không phát được thông báo xóa thành viên', error as Error);

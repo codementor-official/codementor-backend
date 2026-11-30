@@ -97,9 +97,15 @@ export class ObjectStorageService {
       /^\/+|\/+$/g,
       '',
     );
-    this.documentPrefix = (
-      config.get<string>('AWS_S3_DOCUMENT_PREFIX') ?? 'public/workspace-documents'
-    ).replace(/^\/+|\/+$/g, '');
+    // Tài liệu nhóm luôn nằm dưới `private/`: bucket mở đọc công khai cho `public/*`, nên
+    // tài liệu của nhóm riêng tư để ở đó là ai có link cũng đọc được, kể cả người đã bị xoá
+    // khỏi nhóm (rà soát 2026-11-30, E-07). Đọc lại chỉ qua URL ký sẵn (`presignDownload`).
+    // ponytail: bỏ qua phần `public/` của env thay vì bắt sửa env trên mọi máy.
+    this.documentPrefix = `private/${(
+      config.get<string>('AWS_S3_DOCUMENT_PREFIX') ?? 'workspace-documents'
+    )
+      .replace(/^\/+|\/+$/g, '')
+      .replace(/^(public|private)\//, '')}`;
     this.imagePrefix = (config.get<string>('AWS_S3_IMAGE_PREFIX') ?? 'public/images').replace(
       /^\/+|\/+$/g,
       '',

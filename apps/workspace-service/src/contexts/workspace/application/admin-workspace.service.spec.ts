@@ -19,6 +19,7 @@ describe('AdminWorkspaceService', () => {
       findMember: jest.fn().mockResolvedValue({ id: memberId, userId: 'u-2', role: targetRole }),
       updateMember: jest.fn(),
       refreshMemberCount: jest.fn(),
+      findUserExternalId: jest.fn().mockResolvedValue('kc-member'),
       listAll: jest.fn().mockResolvedValue({ items: [], total: 0 }),
     };
     const events = { publish: jest.fn() };

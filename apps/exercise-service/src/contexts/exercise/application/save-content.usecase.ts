@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { BusinessRuleViolation, NotAuthorized, NotFound } from '@codementor/kernel';
-import { canEditExercise, type AuthenticatedUser } from '@codementor/platform';
+import { canEditExercise, sanitizeRichHtml, type AuthenticatedUser } from '@codementor/platform';
 import { validateForSubmission, type ExerciseContent } from '../domain/model/exercise-content';
 import { assertNotInCourseUnderReview } from './course-review-lock';
 import {
@@ -32,6 +32,10 @@ export class SaveContentUseCase {
       throw new BusinessRuleViolation('Bài đang chờ duyệt. Hủy gửi duyệt trước khi sửa.');
     }
     await assertNotInCourseUnderReview(this.exercises, id);
+    // B-02: thân bài lý thuyết là HTML render thẳng ở trang học viên.
+    if (content.theory?.contentHtml !== undefined) {
+      content = { ...content, theory: { ...content.theory, contentHtml: sanitizeRichHtml(content.theory.contentHtml) } };
+    }
 
     // Bài đang công khai: học viên nhận nội dung mới ngay, nên nó phải vẫn đạt điều kiện
     // gửi duyệt sau khi sửa — không được xoá hết test, bỏ lời giải mẫu… (B-04). Lưu là gộp

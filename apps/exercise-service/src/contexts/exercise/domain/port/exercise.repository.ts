@@ -95,8 +95,10 @@ export interface ExerciseRepository {
   progressSummary(userId: string): Promise<ExerciseProgressSummary>;
   save(exercise: Exercise): Promise<void>;
   delete(id: string): Promise<void>;
+  /** `viewerId` null = thấy hết (admin). */
   findReferencingCourses(
     exerciseId: string,
+    viewerId: string | null,
   ): Promise<{ id: string; title: string; slug: string }[]>;
   /**
    * Mọi thứ đang trỏ tới bài. Có loại FK chặn (bài học, bài nộp), có loại CASCADE sẽ âm thầm

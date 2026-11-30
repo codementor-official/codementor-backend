@@ -11,7 +11,8 @@ import {
   type ExerciseContentRepository,
   type ExerciseRepository,
 } from '../domain/port/exercise.repository';
-import { toExerciseView, type ExerciseView } from './exercise-view';
+import { toExerciseView, toLearnerExerciseContent, type ExerciseView } from './exercise-view';
+import type { ExerciseContent } from '../domain/model/exercise-content';
 
 @Injectable()
 export class ForkExerciseUseCase {
@@ -48,7 +49,10 @@ export class ForkExerciseUseCase {
 
     // Sao chép cả thân bài. Bỏ bước này thì bản fork chỉ là cái vỏ rỗng — và
     // `content_ref` dùng chung document sẽ khiến sửa bản fork đổi luôn bản gốc.
-    const content = await this.contents.findByExerciseId(source.id);
+    // Chỉ chép phần người học vốn đã thấy: test ẩn và lời giải mẫu là tài sản của tác giả gốc,
+    // fork không được là đường đọc chúng (rà soát 2026-11-30, B-10). Bản fork tự viết lại.
+    const original = await this.contents.findByExerciseId(source.id);
+    const content = original ? (toLearnerExerciseContent(original) as ExerciseContent) : null;
     if (content) {
       const contentRef = await this.contents.upsert(fork.value.id, fork.value.kind, content);
       fork.value.attachContent(contentRef);

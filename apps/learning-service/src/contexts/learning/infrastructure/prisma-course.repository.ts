@@ -281,7 +281,8 @@ export class PrismaCourseRepository implements CourseRepository {
           description = EXCLUDED.description,
           position    = EXCLUDED.position,
           is_optional = EXCLUDED.is_optional,
-          updated_at  = now()`);
+          updated_at  = now()
+        WHERE chapters.course_id = EXCLUDED.course_id`);
 
       const orderedLessons: { id: string; skipOrder: boolean }[] = [];
 
@@ -305,7 +306,9 @@ export class PrismaCourseRepository implements CourseRepository {
             is_optional      = EXCLUDED.is_optional,
             position         = EXCLUDED.position,
             exercise_id      = EXCLUDED.exercise_id,
-            updated_at       = now()`);
+            updated_at       = now()
+          -- Lưới cuối cho B-01: id của khoá khác không bao giờ bị ghi đè; use case đã chặn trước.
+          WHERE lessons.course_id = EXCLUDED.course_id`);
       }
 
       orderedChapters.push({ lessons: orderedLessons });
@@ -405,13 +408,25 @@ export class PrismaCourseRepository implements CourseRepository {
 
   async findReferencingRoadmaps(
     courseId: string,
+    viewerId: string | null,
   ): Promise<{ id: string; title: string; slug: string }[]> {
+    // Chỉ liệt kê thứ người xem được phép thấy; nháp của người khác chỉ còn trong số đếm
+    // `findBlockers` (rà soát 2026-11-30, A-15).
     return this.prisma.$queryRaw<{ id: string; title: string; slug: string }[]>`
       SELECT DISTINCT r.id, r.title, r.slug::text AS slug
       FROM roadmaps r
       JOIN roadmap_courses rc ON rc.roadmap_id = r.id
       WHERE rc.course_id = ${courseId}::uuid
+        AND (r.status = 'published' OR ${viewerId}::uuid IS NULL OR r.created_by = ${viewerId}::uuid)
     `;
+  }
+
+  async countForeignCurriculumIds(courseId: string, chapterIds: string[], lessonIds: string[]): Promise<number> {
+    if (chapterIds.length === 0 && lessonIds.length === 0) return 0;
+    const [row] = await this.prisma.$queryRaw<{ n: number }[]>`
+      SELECT ((SELECT count(*) FROM chapters WHERE id = ANY(${chapterIds}::uuid[]) AND course_id <> ${courseId}::uuid)
+            + (SELECT count(*) FROM lessons  WHERE id = ANY(${lessonIds}::uuid[])  AND course_id <> ${courseId}::uuid))::int AS n`;
+    return row.n;
   }
 
   async findUnpublishedExercises(exerciseIds: string[]): Promise<string[]> {

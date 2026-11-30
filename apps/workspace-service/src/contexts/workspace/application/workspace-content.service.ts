@@ -376,7 +376,9 @@ export class WorkspaceContentService {
       )) as Record<string, unknown> | null;
     return {
       ...exercise,
-      content: content ? (canEdit ? content : toLearnerExerciseContent(content)) : null,
+      // Lời giải mẫu và test ẩn chỉ cho người soạn bài của chính nhóm. Bài kho chung thì ai
+      // trong nhóm cũng chỉ thấy bản dành cho người học (E-02).
+      content: content ? (canEdit && exercise.visibility === 'group' ? content : toLearnerExerciseContent(content)) : null,
       isAssignedToMe: Boolean(mine),
       myAssignment: mine
         ? {
@@ -570,6 +572,11 @@ export class WorkspaceContentService {
       dto.content !== undefined ||
       dto.tagIds !== undefined;
     if (hasContentPatch && !canEdit) throw new NotAuthorized('Bạn không có quyền sửa bài tập này');
+    // Bài lấy từ kho chung không thuộc nhóm: sửa ở đây là sửa bài của cả hệ thống (E-01).
+    if (hasContentPatch && existing.visibility !== 'group')
+      throw new BusinessRuleViolation(
+        'Bài này lấy từ kho bài chung nên nhóm chỉ chỉnh được cài đặt giao bài (hạn nộp, số lần nộp, người được giao). Muốn sửa nội dung, hãy tạo bản sao cho nhóm.',
+      );
     if (hasAssignmentPatch && !canAssign)
       throw new NotAuthorized('Bạn không có quyền phân công bài tập');
     if (dto.publicationStatus && !canDeleteAny)

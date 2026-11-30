@@ -164,8 +164,10 @@ export class ExerciseSolutionsController {
     @Param('exerciseId', ParseUUIDPipe) exerciseId: string,
     @Param('solutionId', ParseUUIDPipe) solutionId: string,
   ) {
-    await this.solution(exerciseId, solutionId);
+    const solution = await this.solution(exerciseId, solutionId);
     const userId = requireHumanId(user);
+    // Tự bình chọn lời giải của mình đẩy nó lên đầu bảng xếp hạng (rà soát 2026-11-30, D-13).
+    if (solution.author_id === userId) throw new BadRequestException('Không bình chọn được lời giải của chính bạn');
     await this.prisma.$executeRaw`INSERT INTO exercise_solution_votes (solution_id, user_id)
       VALUES (${solutionId}::uuid, ${userId}::uuid) ON CONFLICT DO NOTHING`;
     return { voted: true };

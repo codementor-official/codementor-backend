@@ -34,3 +34,9 @@ describe('Handle', () => {
     }
   });
 });
+
+describe('Handle — tên dành riêng (D-07)', () => {
+  it('từ chối "admin" bất kể hoa thường', () => {
+    expect(Handle.create('Admin').isFail).toBe(true);
+  });
+});

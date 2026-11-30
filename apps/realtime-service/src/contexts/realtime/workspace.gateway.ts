@@ -40,6 +40,22 @@ export class WorkspaceGateway implements OnGatewayConnection, OnGatewayDisconnec
       this.logger.debug(`workspace socket disconnected: ${data.identity.externalId}`);
   }
 
+  /**
+   * Thành viên vừa bị xoá khỏi nhóm: đẩy mọi socket của họ ra khỏi phòng. Kiểm thành viên chỉ
+   * chạy lúc `workspace:join`, nên thiếu bước này thì người bị xoá vẫn nhận tin nhắn tới khi
+   * tải lại trang (rà soát 2026-11-30, E-06).
+   */
+  async evict(slug: string, externalId: string) {
+    const sockets = await this.server.in(room(slug)).fetchSockets();
+    for (const socket of sockets) {
+      const data = socket.data as WorkspaceSocketData;
+      if (data.identity?.externalId !== externalId) continue;
+      socket.leave(room(slug));
+      data.workspaces?.delete(slug);
+      socket.emit('workspace:removed', { slug });
+    }
+  }
+
   @SubscribeMessage('workspace:join')
   async join(@ConnectedSocket() socket: Socket, @MessageBody() body: { slug?: string }) {
     return this.guard(socket, async (token, data) => {

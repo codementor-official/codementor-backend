@@ -109,6 +109,8 @@ export interface RoadmapRepository {
   findUnpublishedCourses(courseIds: string[]): Promise<string[]>;
   /** Đang ghi danh (chưa bỏ học). */
   isEnrolled(userId: string, roadmapId: string): Promise<boolean>;
+  /** Số khoá trong danh sách vừa chưa công khai vừa không thuộc tác giả này. */
+  countForeignUnpublishedCourses(courseIds: string[], authorId: string | null): Promise<number>;
 }
 
 export const ROADMAP_REPOSITORY = Symbol('ROADMAP_REPOSITORY');

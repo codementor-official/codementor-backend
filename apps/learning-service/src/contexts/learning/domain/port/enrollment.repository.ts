@@ -146,6 +146,8 @@ export interface EnrollmentRepository {
 
   /** Khóa học chứa bài này, để kiểm tra quyền và ghi danh trước khi ghi. */
   findCourseIdForLesson(lessonId: string): Promise<string | null>;
+  /** Bài code gắn vào bài học, hoặc null với bài lý thuyết/video. */
+  findLessonExerciseId(lessonId: string): Promise<string | null>;
 
   /**
    * `sub` của Keycloak → `users.id`.

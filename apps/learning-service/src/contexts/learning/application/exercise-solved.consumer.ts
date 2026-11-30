@@ -43,7 +43,17 @@ export class ExerciseSolvedConsumer implements OnModuleInit {
 
       // Judge nói bài học này thuộc khóa nào, nhưng nó lấy từ payload của client. Đối chiếu
       // lại với CSDL: nếu không khớp thì có người đang cố ghi tiến độ cho khóa khác.
-      const actualCourseId = await this.enrollments.findCourseIdForLesson(lessonId);
+      const [actualCourseId, lessonExerciseId] = await Promise.all([
+        this.enrollments.findCourseIdForLesson(lessonId),
+        this.enrollments.findLessonExerciseId(lessonId),
+      ]);
+      // Giải một bài dễ bất kỳ kèm ?lessonId=… không được tính cho bài học gắn bài khác (D-02).
+      if (lessonExerciseId !== exerciseId) {
+        this.logger.warn(
+          `bỏ qua evt.exercise.solved: bài học ${lessonId} gắn bài ${lessonExerciseId}, không phải ${exerciseId}`,
+        );
+        return;
+      }
       if (actualCourseId !== courseId) {
         this.logger.warn(
           `bỏ qua evt.exercise.solved: bài ${lessonId} thuộc khóa ${actualCourseId}, không phải ${courseId}`,

@@ -271,6 +271,15 @@ export class PrismaRoadmapRepository implements RoadmapRepository {
     }
   }
 
+  async countForeignUnpublishedCourses(courseIds: string[], authorId: string | null): Promise<number> {
+    if (courseIds.length === 0) return 0;
+    const [row] = await this.prisma.$queryRaw<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM courses
+      WHERE id = ANY(${courseIds}::uuid[]) AND status <> 'published'
+        AND created_by IS DISTINCT FROM ${authorId}::uuid`;
+    return row.n;
+  }
+
   async isEnrolled(userId: string, roadmapId: string): Promise<boolean> {
     const rows = await this.prisma.$queryRaw<{ ok: number }[]>`
       SELECT 1 AS ok FROM roadmap_enrollments

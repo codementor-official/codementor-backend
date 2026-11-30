@@ -462,6 +462,9 @@ export interface WorkspaceActivityV1 {
   memberUserId: string | null;
   role?: string | null;
   reason?: string | null;
+  /** Cho realtime-service (không đọc DB) đẩy socket của người bị xoá ra khỏi phòng chat. */
+  memberExternalId?: string | null;
+  workspaceSlug?: string;
 }
 
 /* ------------------------------------------------------------------ Mapping */
