@@ -922,6 +922,8 @@ export class PrismaWorkspaceContentRepository implements WorkspaceContentReposit
       LEFT JOIN group_role_permissions rp ON rp.group_id = g.id AND rp.role = m.role AND rp.permission = 'view_exercise'
       WHERE m.user_id = ${userId}::uuid AND m.status = 'active' AND g.status = 'active'
         AND a.status <> 'done' AND ge.deleted_at IS NULL AND ge.publication_status = 'published'
+        -- Bài gốc đã gỡ thì không chấm được nữa: không đưa vào "cần làm" để học viên mở ra rồi nộp mới biết.
+        AND e.status <> 'archived'
         AND (m.role = 'owner' OR coalesce(mp.allowed, rp.allowed, true))
       ORDER BY ge.due_at ASC NULLS LAST, a.created_at ASC, a.id
       LIMIT 8`;

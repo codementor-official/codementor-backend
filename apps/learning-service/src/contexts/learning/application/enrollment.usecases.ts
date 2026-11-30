@@ -93,11 +93,15 @@ export class EnrollmentUseCases {
   async roadmapProgress(user: AuthenticatedUser, roadmapId: string) {
     const userId = requireHumanId(user);
     const roadmap = await this.roadmaps.findById(roadmapId);
-    if (!roadmap || roadmap.status !== 'published') throw new NotFound('Không tìm thấy lộ trình');
+    if (!roadmap) throw new NotFound('Không tìm thấy lộ trình');
     const [enrollment, courses] = await Promise.all([
       this.enrollments.findRoadmapEnrollment(userId, roadmapId),
       this.enrollments.findRoadmapProgress(userId, roadmapId),
     ]);
+    // Lộ trình rời `published` vẫn mở cho người đang học nó (cùng luật với khoá học).
+    if (roadmap.status !== 'published' && (!enrollment || enrollment.status === 'dropped')) {
+      throw new NotFound('Không tìm thấy lộ trình');
+    }
     return {
       enrollment,
       courses: courses.map((course) => ({

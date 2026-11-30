@@ -156,11 +156,13 @@ export class RoadmapUseCases {
 
   async get(user: AuthenticatedUser, id: string): Promise<RoadmapView & { pricing: RoadmapPricing }> {
     const roadmap = await this.mustFind(id);
-    // Lộ trình chưa công khai chỉ chủ nhân và admin thấy. 404 chứ không 403: trả 403 là
-    // xác nhận nó tồn tại.
+    // Lộ trình chưa công khai chỉ chủ nhân, admin và học viên ĐÃ ghi danh thấy (gỡ xuống thì
+    // ẩn với người mới, không đuổi người đang học). 404 chứ không 403: trả 403 là xác nhận
+    // nó tồn tại.
     if (
       roadmap.status !== 'published' &&
-      !canEditRoadmap(user, { created_by: roadmap.createdBy })
+      !canEditRoadmap(user, { created_by: roadmap.createdBy }) &&
+      !(user.actorType === 'human' && !!user.id && (await this.roadmaps.isEnrolled(user.id, id)))
     ) {
       throw new NotFound('Lộ trình', id);
     }
@@ -229,6 +231,18 @@ export class RoadmapUseCases {
         throw new AlreadyExists('Khóa học trong lộ trình', { courseId: course.courseId });
       }
       seen.add(course.courseId);
+    }
+
+    // Lộ trình đang công khai: khoá nháp thêm vào là một bước bắt buộc mà học viên mở ra 404,
+    // nên lộ trình (và chứng chỉ của nó) không bao giờ hoàn thành được.
+    if (roadmap.status === 'published') {
+      const unpublished = await this.roadmaps.findUnpublishedCourses(courses.map((c) => c.courseId));
+      if (unpublished.length > 0) {
+        throw new BusinessRuleViolation(
+          `Lộ trình đang công khai nên chỉ thêm được khóa học đã công khai. Chưa công khai: ${unpublished.map((t) => `“${t}”`).join(', ')}.`,
+          { courses: unpublished },
+        );
+      }
     }
 
     await this.roadmaps.replaceCourses(id, courses);

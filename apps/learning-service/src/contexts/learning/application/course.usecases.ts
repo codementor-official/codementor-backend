@@ -229,7 +229,11 @@ export class CourseUseCases {
 
   async get(user: AuthenticatedUser, id: string): Promise<CourseView> {
     const course = await this.mustFind(id);
-    if (course.status !== 'published' && !canEditCourse(user, { created_by: course.createdBy })) {
+    if (
+      course.status !== 'published' &&
+      !canEditCourse(user, { created_by: course.createdBy }) &&
+      !(user.actorType === 'human' && !!user.id && (await this.access.hasAccess(user.id, id)))
+    ) {
       throw new NotFound('Khóa học', id);
     }
     const offer = await this.access.offer(requireHumanId(user), id, user.role==='admin');
@@ -304,6 +308,19 @@ export class CourseUseCases {
 
     const valid = validateCurriculum(chapters);
     if (valid.isFail) throw valid.error;
+
+    // Khoá đang công khai: học viên thấy curriculum ngay khi lưu, nên bài code chưa công
+    // khai gắn vào là một ô 404 với họ. Lúc gửi duyệt thì được (duyệt kèm), lúc này thì không.
+    if (course.status === 'published') {
+      const exerciseIds = chapters.flatMap((c) => c.lessons.map((l) => l.exerciseId)).filter((x): x is string => !!x);
+      const unpublished = await this.courses.findUnpublishedExercises(exerciseIds);
+      if (unpublished.length > 0) {
+        throw new BusinessRuleViolation(
+          `Khóa học đang công khai nên không gắn được bài code chưa công khai: ${unpublished.map((t) => `“${t}”`).join(', ')}. Gửi duyệt bài code trước, hoặc gỡ khóa học về nháp.`,
+          { exercises: unpublished },
+        );
+      }
+    }
 
     await this.courses.saveCurriculum(id, chapters);
 

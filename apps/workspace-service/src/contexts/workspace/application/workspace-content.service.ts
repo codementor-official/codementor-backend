@@ -406,6 +406,11 @@ export class WorkspaceContentService {
       (exercise.authorId === userId && this.canAny(detail, ['edit_own_exercise']));
     if (exercise.publicationStatus === 'hidden' && !canEdit)
       throw new NotFound('Bài tập nhóm', id);
+    // Bài gốc bị gỡ: chấm bài chặn ở bước cuối (404 lúc nộp). Báo ngay khi mở, nói đúng lý do.
+    if (exercise.status === 'archived' && !canEdit)
+      throw new BusinessRuleViolation(
+        'Bài code gốc của bài tập này đã bị gỡ khỏi hệ thống nên không làm bài được nữa. Hãy liên hệ chủ nhóm.',
+      );
 
     const content = (await this.mongo
       .collection('exercise_contents')

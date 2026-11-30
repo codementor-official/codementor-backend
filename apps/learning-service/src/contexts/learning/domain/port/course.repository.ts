@@ -126,6 +126,8 @@ export interface CourseRepository extends AuthorNameLookup {
   findReferencingRoadmaps(courseId: string): Promise<{ id: string; title: string; slug: string }[]>;
   /** Mọi thứ đang trỏ tới khoá học mà xoá sẽ phá hoặc bị FK chặn. Gồm cả số 0. */
   findBlockers(courseId: string): Promise<UsageBlocker[]>;
+  /** Tiêu đề các bài code trong danh sách mà chưa `published`. */
+  findUnpublishedExercises(exerciseIds: string[]): Promise<string[]>;
 }
 
 export interface LessonContent {
