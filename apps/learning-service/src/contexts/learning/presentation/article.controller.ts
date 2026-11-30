@@ -160,7 +160,7 @@ export class ArticleController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ModerateArticleDto,
   ) {
-    return this.articles.moderate(user, id, dto.decision, dto.reason ?? null);
+    return this.articles.moderate(user, id, dto.decision, dto.reason ?? null, dto.expectedUpdatedAt);
   }
 
   @Post(':id/request-removal')

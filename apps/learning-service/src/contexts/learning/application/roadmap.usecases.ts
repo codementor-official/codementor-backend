@@ -4,6 +4,7 @@ import { EVENT_BUS, type EventBus } from '@codementor/messaging';
 import { TOPICS } from '@codementor/contracts';
 import {
   activeBlockers,
+  assertSameVersion,
   AlreadyExists,
   BusinessRuleViolation,
   InUse,
@@ -24,7 +25,7 @@ import {
   type Page,
   type PresignedUpload,
 } from '@codementor/platform';
-import { Roadmap } from '../domain/model/roadmap';
+import { MIN_COURSES_TO_SUBMIT, Roadmap } from '../domain/model/roadmap';
 import type { CurrentLevel, RoadmapEdit, RoadmapField } from '../domain/model/roadmap';
 import {
   ROADMAP_REPOSITORY,
@@ -236,6 +237,12 @@ export class RoadmapUseCases {
     // Lộ trình đang công khai: khoá nháp thêm vào là một bước bắt buộc mà học viên mở ra 404,
     // nên lộ trình (và chứng chỉ của nó) không bao giờ hoàn thành được.
     if (roadmap.status === 'published') {
+      // Lộ trình đang công khai phải giữ đủ điều kiện như lúc được duyệt (B-04).
+      if (courses.length < MIN_COURSES_TO_SUBMIT) {
+        throw new BusinessRuleViolation(
+          `Lộ trình đang công khai phải có tối thiểu ${MIN_COURSES_TO_SUBMIT} khóa học (đang gửi ${courses.length}).`,
+        );
+      }
       const unpublished = await this.roadmaps.findUnpublishedCourses(courses.map((c) => c.courseId));
       if (unpublished.length > 0) {
         throw new BusinessRuleViolation(
@@ -368,10 +375,12 @@ export class RoadmapUseCases {
     id: string,
     decision: 'approve' | 'request_changes' | 'reject' | 'archive' | 'restore' | 'revert',
     reason: string | null,
+    expectedUpdatedAt?: string,
   ) {
     if (user.role !== 'admin') throw new NotAuthorized('kiểm duyệt nội dung');
 
     const entity = await this.mustFind(id);
+    assertSameVersion(entity.updatedAt, expectedUpdatedAt);
     const moderated = entity.moderate(decision, reason);
     if (moderated.isFail) throw moderated.error;
 

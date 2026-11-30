@@ -191,7 +191,7 @@ describe('Exercise — ràng buộc metadata khớp CHECK của CSDL', () => {
 describe('validateForSubmission', () => {
   const full = {
     statement: 'đề bài',
-    languages: [{ id: 'py', label: 'Python', referenceSolution: 'x' }],
+    languages: [{ id: 'python', label: 'Python', referenceSolution: 'x' }],
     testCases: [
       { order: 1, input: 'a', expected: 'b', visibility: 'public' as const },
       { order: 2, input: 'c', expected: 'd', visibility: 'hidden' as const },
@@ -206,7 +206,7 @@ describe('validateForSubmission', () => {
   it('thiếu lời giải mẫu thì chặn, và nói rõ ngôn ngữ nào', () => {
     const result = validateForSubmission('code', {
       ...full,
-      languages: [{ id: 'py', label: 'Python' }],
+      languages: [{ id: 'python', label: 'Python' }],
     });
     expect(result.isFail).toBe(true);
     expect(result.error.message).toContain('Python');
@@ -239,7 +239,7 @@ describe('validateForSubmission', () => {
         ],
         returnType: { kind: 'list', of: { kind: 'float' } },
       },
-      languages: [{ id: 'py', label: 'Python', referenceSolution: 'x' }],
+      languages: [{ id: 'python', label: 'Python', referenceSolution: 'x' }],
       testCases: [
         { order: 1, args: [1, -3], expected: [2.0], visibility: 'public' as const },
         { order: 2, args: [1, 2], expected: [], visibility: 'hidden' as const },
@@ -393,5 +393,17 @@ describe('validateForSubmission', () => {
     it('không từ chối được bài chưa gửi duyệt', () => {
       expect(make().moderate('reject', 'Không hợp lệ').isFail).toBe(true);
     });
+  });
+});
+
+describe('validateForSubmission — ngôn ngữ judge chạy được (B-09)', () => {
+  it('chặn ngôn ngữ judge không hỗ trợ', () => {
+    const result = validateForSubmission('code', {
+      statement: 'đề',
+      languages: [{ id: 'brainfuck', label: 'BF', referenceSolution: '+' }],
+      testCases: [1, 2, 3].map((n) => ({ input: String(n), expectedOutput: String(n), visibility: 'public' as const })),
+    } as never);
+    expect(result.isFail).toBe(true);
+    expect(result.isFail && result.error.message).toContain('chưa hỗ trợ: BF');
   });
 });

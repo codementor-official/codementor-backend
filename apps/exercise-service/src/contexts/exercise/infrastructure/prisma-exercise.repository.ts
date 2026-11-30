@@ -288,6 +288,13 @@ export class PrismaExerciseRepository implements ExerciseRepository {
     `;
   }
 
+  async findCourseUnderReview(exerciseId: string): Promise<string | null> {
+    const rows = await this.prisma.$queryRaw<{ title: string }[]>`
+      SELECT c.title FROM courses c JOIN lessons l ON l.course_id = c.id
+      WHERE l.exercise_id = ${exerciseId}::uuid AND c.status = 'pending_review' LIMIT 1`;
+    return rows[0]?.title ?? null;
+  }
+
   async findBlockers(exerciseId: string): Promise<UsageBlocker[]> {
     const [row] = await this.prisma.$queryRaw<
       { courses: number; submissions: number; groups: number; solutions: number; sets: number }[]

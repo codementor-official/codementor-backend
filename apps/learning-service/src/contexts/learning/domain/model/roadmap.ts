@@ -1,4 +1,4 @@
-import { AggregateRoot, BusinessRuleViolation, InvalidInput, Result } from '@codementor/kernel';
+import { AggregateRoot, BusinessRuleViolation, contentStatusLabel, InvalidInput, Result } from '@codementor/kernel';
 
 /** Khớp enum `content_status` sau migration 0018. */
 export type ContentStatus =
@@ -57,7 +57,7 @@ export interface RoadmapEdit {
 const MAX_TITLE = 200;
 /** Cùng trần với khóa học và bài tập. */
 const MAX_TAGS = 8;
-const MIN_COURSES_TO_SUBMIT = 2;
+export const MIN_COURSES_TO_SUBMIT = 2;
 
 /** Chỉ http/https — `javascript:` ở ô ảnh bìa là stored XSS chỗ render. */
 function checkImageUrl(raw: string): InvalidInput | null {
@@ -278,7 +278,7 @@ export class Roadmap extends AggregateRoot<string> {
     const allowed: ContentStatus[] = ['draft', 'changes_requested', 'rejected', 'published'];
     if (!allowed.includes(this.props.status)) {
       return Result.fail(
-        new BusinessRuleViolation(`Không gửi duyệt được từ trạng thái ${this.props.status}`),
+        new BusinessRuleViolation(`Không gửi duyệt được từ trạng thái “${contentStatusLabel(this.props.status)}”`),
       );
     }
 
@@ -320,7 +320,7 @@ export class Roadmap extends AggregateRoot<string> {
       if (!revertible.includes(this.props.status)) {
         return Result.fail(
           new BusinessRuleViolation(
-            `Không hoàn tác được từ trạng thái ${this.props.status} — chỉ hoàn tác được quyết định duyệt, từ chối hoặc yêu cầu sửa`,
+            `Không hoàn tác được từ trạng thái “${contentStatusLabel(this.props.status)}” — chỉ hoàn tác được quyết định duyệt, từ chối hoặc yêu cầu sửa`,
           ),
         );
       }
@@ -359,7 +359,7 @@ export class Roadmap extends AggregateRoot<string> {
     if (decision === 'restore') {
       if (this.props.status !== 'archived') {
         return Result.fail(
-          new BusinessRuleViolation(`Chỉ khôi phục được nội dung đã gỡ (đang ${this.props.status})`),
+          new BusinessRuleViolation(`Chỉ khôi phục được nội dung đã gỡ (đang “${contentStatusLabel(this.props.status)}”)`),
         );
       }
       this.props.status = 'draft';
@@ -387,8 +387,8 @@ export class Roadmap extends AggregateRoot<string> {
       return Result.fail(
         new BusinessRuleViolation(
           decision === 'approve'
-            ? `Lộ trình không ở trạng thái duyệt được (đang ${this.props.status})`
-            : `Lộ trình không ở trạng thái chờ duyệt (đang ${this.props.status})`,
+            ? `Lộ trình không ở trạng thái duyệt được (đang “${contentStatusLabel(this.props.status)}”)`
+            : `Lộ trình không ở trạng thái chờ duyệt (đang “${contentStatusLabel(this.props.status)}”)`,
         ),
       );
     }

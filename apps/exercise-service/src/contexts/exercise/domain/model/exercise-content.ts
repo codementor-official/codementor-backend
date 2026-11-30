@@ -62,6 +62,13 @@ export interface ExerciseContent {
 
 const MIN_TEST_CASES = 3;
 
+/**
+ * Ngôn ngữ judge-service chạy được (`LANGUAGE_CONFIG` ở execution_config.py). Ngôn ngữ ngoài
+ * danh sách vẫn qua gửi duyệt, rồi học viên nộp bài mới nhận 502 (rà soát 2026-11-30, B-09).
+ * ponytail: chép tay từ judge-service; thêm ngôn ngữ ở đó thì thêm ở đây.
+ */
+export const JUDGE_LANGUAGES = ['python', 'c', 'cpp', 'java', 'php', 'javascript', 'typescript', 'go'] as const;
+
 const FUNCTION_NAME_PATTERN = /^[a-z][a-z0-9_]*$/;
 
 /**
@@ -164,6 +171,12 @@ export function validateForSubmission(
         .map((language) => language.label || language.id);
       if (withoutSolution.length > 0) {
         missing.push(`lời giải mẫu cho ${withoutSolution.join(', ')}`);
+      }
+      const unsupported = languages
+        .filter((language) => !(JUDGE_LANGUAGES as readonly string[]).includes(language.id))
+        .map((language) => language.label || language.id);
+      if (unsupported.length > 0) {
+        missing.push(`ngôn ngữ được hệ thống chấm hỗ trợ (chưa hỗ trợ: ${unsupported.join(', ')})`);
       }
     }
 

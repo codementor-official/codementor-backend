@@ -1,7 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { BusinessRuleViolation, NotAuthorized, NotFound } from '@codementor/kernel';
 import { canEditExercise, type AuthenticatedUser } from '@codementor/platform';
-import type { ExerciseContent } from '../domain/model/exercise-content';
+import { validateForSubmission, type ExerciseContent } from '../domain/model/exercise-content';
+import { assertNotInCourseUnderReview } from './course-review-lock';
 import {
   EXERCISE_CONTENT_REPOSITORY,
   EXERCISE_REPOSITORY,
@@ -29,6 +30,21 @@ export class SaveContentUseCase {
     }
     if (exercise.isLockedForReview) {
       throw new BusinessRuleViolation('Bài đang chờ duyệt. Hủy gửi duyệt trước khi sửa.');
+    }
+    await assertNotInCourseUnderReview(this.exercises, id);
+
+    // Bài đang công khai: học viên nhận nội dung mới ngay, nên nó phải vẫn đạt điều kiện
+    // gửi duyệt sau khi sửa — không được xoá hết test, bỏ lời giải mẫu… (B-04). Lưu là gộp
+    // ($set) nên kiểm trên bản đã gộp.
+    if (exercise.status === 'published') {
+      const merged = { ...((await this.contents.findByExerciseId(id)) ?? {}), ...content };
+      const valid = validateForSubmission(exercise.kind, merged);
+      if (valid.isFail) {
+        throw new BusinessRuleViolation(
+          `Bài đang công khai nên phải giữ đủ điều kiện để học viên làm được. ${valid.error.message}`,
+          valid.error.details,
+        );
+      }
     }
 
     // Document trước, `content_ref` sau. Ngược lại sẽ có khoảnh khắc hàng Postgres trỏ

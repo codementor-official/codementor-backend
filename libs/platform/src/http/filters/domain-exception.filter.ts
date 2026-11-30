@@ -12,6 +12,7 @@ import {
   BusinessRuleViolation,
   DomainError,
   InUse,
+  StaleVersion,
   InvalidInput,
   NotAuthorized,
   NotFound,
@@ -23,6 +24,7 @@ const DOMAIN_STATUS: Record<string, HttpStatus> = {
   [new NotFound('').code]: HttpStatus.NOT_FOUND,
   [new AlreadyExists('').code]: HttpStatus.CONFLICT,
   [new InUse('').code]: HttpStatus.CONFLICT,
+  [new StaleVersion('').code]: HttpStatus.CONFLICT,
   [new NotAuthorized('').code]: HttpStatus.FORBIDDEN,
   [new BusinessRuleViolation('').code]: HttpStatus.UNPROCESSABLE_ENTITY,
 };

@@ -4,6 +4,7 @@ import { canEditExercise, type AuthenticatedUser } from '@codementor/platform';
 import type { ExerciseMetadataEdit } from '../domain/model/exercise';
 import { Slug } from '../domain/model/slug';
 import { EXERCISE_REPOSITORY, type ExerciseRepository } from '../domain/port/exercise.repository';
+import { assertNotInCourseUnderReview } from './course-review-lock';
 import { toExerciseView, type ExerciseView } from './exercise-view';
 
 @Injectable()
@@ -32,6 +33,8 @@ export class UpdateExerciseUseCase {
       }
       slug = parsed.value;
     }
+
+    await assertNotInCourseUnderReview(this.exercises, id);
 
     // Aggregate tự chặn khi đang chờ duyệt — quy tắc đó thuộc vòng đời, không thuộc use case.
     const updated = exercise.editMetadata({ ...edit, slug });
