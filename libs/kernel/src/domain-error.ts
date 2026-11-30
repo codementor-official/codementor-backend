@@ -107,3 +107,43 @@ export class QuotaExceeded extends DomainError {
     super(message, details);
   }
 }
+
+/**
+ * Tên trạng thái nội dung để đặt vào câu lỗi cho người đọc. Trước đây câu lỗi in thẳng
+ * `pending_review`, `changes_requested`… ra màn hình (rà soát 2026-11-30, C-12).
+ */
+const CONTENT_STATUS_LABELS: Record<string, string> = {
+  draft: 'bản nháp',
+  pending_review: 'chờ duyệt',
+  changes_requested: 'cần chỉnh sửa',
+  rejected: 'bị từ chối',
+  published: 'đã công khai',
+  archived: 'đã gỡ',
+};
+
+export function contentStatusLabel(status: string): string {
+  return CONTENT_STATUS_LABELS[status] ?? status;
+}
+
+/** Bản ghi đã đổi sau khi người dùng mở nó ra (khoá lạc quan). → HTTP 409 */
+export class StaleVersion extends DomainError {
+  readonly code = 'STALE_VERSION';
+  constructor(message: string, details?: Record<string, unknown>) {
+    super(message, details);
+  }
+}
+
+/**
+ * Người quyết định gửi kèm `updatedAt` của bản họ đã xem; khác bản hiện tại thì dừng.
+ * Không gửi thì bỏ qua (client cũ). Rà soát 2026-11-30, C-02: admin duyệt được một bản
+ * giảng viên vừa sửa và gửi lại mà admin chưa từng mở.
+ */
+export function assertSameVersion(current: Date, expected: string | null | undefined): void {
+  if (!expected) return;
+  if (new Date(expected).getTime() !== current.getTime()) {
+    throw new StaleVersion(
+      'Nội dung vừa được thay đổi sau khi bạn mở nó. Hãy tải lại và xem bản mới trước khi quyết định.',
+      { currentUpdatedAt: current.toISOString(), expectedUpdatedAt: expected },
+    );
+  }
+}

@@ -12,7 +12,7 @@ describe('ModerateExerciseUseCase.approveWithCourse', () => {
   };
   const full = {
     statement: 'đề bài',
-    languages: [{ id: 'py', label: 'Python', referenceSolution: 'x' }],
+    languages: [{ id: 'python', label: 'Python', referenceSolution: 'x' }],
     testCases: [
       { order: 1, input: 'a', expected: 'b', visibility: 'public' },
       { order: 2, input: 'c', expected: 'd', visibility: 'hidden' },
@@ -46,13 +46,23 @@ describe('ModerateExerciseUseCase.approveWithCourse', () => {
     expect(save).toHaveBeenCalledTimes(1);
   });
 
-  it('bài bị trả về cũng được công khai', async () => {
+  it('bài được yêu cầu sửa vẫn được công khai cùng khoá', async () => {
     const exercise = draft();
     exercise.submit();
-    exercise.moderate('reject', 'thiếu');
+    exercise.moderate('request_changes', 'thiếu');
     const { useCase } = build(exercise);
     await useCase.approveWithCourse(admin, 'e1');
     expect(exercise.status).toBe('published');
+  });
+
+  it('bài admin đã TỪ CHỐI thì không tự công khai theo khoá (B-07)', async () => {
+    const exercise = draft();
+    exercise.submit();
+    exercise.moderate('reject', 'sai đề');
+    const { useCase, save } = build(exercise);
+    await expect(useCase.approveWithCourse(admin, 'e1')).rejects.toThrow('đã bị từ chối');
+    expect(exercise.status).toBe('rejected');
+    expect(save).not.toHaveBeenCalled();
   });
 
   it('bài thiếu test case thì từ chối, không lưu', async () => {

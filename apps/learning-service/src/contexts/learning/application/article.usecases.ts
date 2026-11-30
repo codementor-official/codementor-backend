@@ -2,7 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { EVENT_BUS, type EventBus } from '@codementor/messaging';
 import { TOPICS } from '@codementor/contracts';
-import { AlreadyExists, BusinessRuleViolation, NotAuthorized, NotFound } from '@codementor/kernel';
+import { AlreadyExists, BusinessRuleViolation, NotAuthorized, NotFound , assertSameVersion } from '@codementor/kernel';
 import {
   DEFAULT_PAGE_LIMIT,
   IMAGE_CONTENT_TYPES,
@@ -286,10 +286,12 @@ export class ArticleUseCases {
     id: string,
     decision: 'approve' | 'request_changes' | 'reject' | 'archive' | 'restore' | 'revert',
     reason: string | null,
+    expectedUpdatedAt?: string,
   ): Promise<ArticleView> {
     if (user.role !== 'admin') throw new NotAuthorized('kiểm duyệt nội dung');
 
     const article = await this.mustFind(id);
+    assertSameVersion(article.updatedAt, expectedUpdatedAt);
     const moderated = article.moderate(decision, reason);
     if (moderated.isFail) throw moderated.error;
 

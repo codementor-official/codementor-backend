@@ -217,7 +217,7 @@ export class ExerciseController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ModerateDto,
   ) {
-    return this.moderate.execute(user, id, dto.decision, dto.reason ?? null);
+    return this.moderate.execute(user, id, dto.decision, dto.reason ?? null, dto.expectedUpdatedAt);
   }
 
   @Post(':id/approve-with-course')

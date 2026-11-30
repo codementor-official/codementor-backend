@@ -10,6 +10,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  IsISO8601,
 } from 'class-validator';
 import { IMAGE_CONTENT_TYPES, PageQuery } from '@codementor/platform';
 import { DECISIONS } from './moderate.dto';
@@ -158,4 +159,8 @@ export class ModerateArticleDto {
   @IsString()
   @MaxLength(1000)
   reason?: string;
+  @ApiPropertyOptional({ description: '`updatedAt` của bản admin đã xem; khác bản hiện tại thì 409' })
+  @IsOptional()
+  @IsISO8601()
+  expectedUpdatedAt?: string;
 }

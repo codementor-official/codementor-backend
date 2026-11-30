@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { EVENT_BUS, type EventBus } from '@codementor/messaging';
 import { TOPICS } from '@codementor/contracts';
-import { BusinessRuleViolation, NotAuthorized, NotFound } from '@codementor/kernel';
+import { BusinessRuleViolation, NotAuthorized, NotFound , assertSameVersion } from '@codementor/kernel';
 import { ContentAuthorLookup, type AuthenticatedUser } from '@codementor/platform';
 import type { Exercise } from '../domain/model/exercise';
 import {
@@ -46,11 +46,13 @@ export class ModerateExerciseUseCase {
     id: string,
     decision: ModerationDecision,
     reason: string | null,
+    expectedUpdatedAt?: string,
   ): Promise<ExerciseView> {
     if (user.role !== 'admin') throw new NotAuthorized('kiểm duyệt nội dung');
 
     const exercise = await this.exercises.findById(id);
     if (exercise === null) throw new NotFound('Bài tập', id);
+    assertSameVersion(exercise.updatedAt, expectedUpdatedAt);
 
     return this.apply(user, exercise, decision, reason);
   }
@@ -68,6 +70,13 @@ export class ModerateExerciseUseCase {
     if (exercise.status === 'published') return toExerciseView(exercise);
     if (exercise.status === 'archived') {
       throw new BusinessRuleViolation('Bài đã bị gỡ, phải khôi phục trước khi duyệt');
+    }
+    // Admin đã từ chối bài này: duyệt khoá không được lặng lẽ đảo quyết định đó (B-07).
+    // Giảng viên phải sửa và gửi duyệt lại bài, hoặc thay bài khác trong khoá.
+    if (exercise.status === 'rejected') {
+      throw new BusinessRuleViolation(
+        `Bài code “${exercise.title}” đã bị từ chối trước đó. Giảng viên cần sửa và gửi duyệt lại bài, hoặc thay bài khác trong khóa học.`,
+      );
     }
 
     if (exercise.status !== 'pending_review') {

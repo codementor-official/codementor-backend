@@ -103,6 +103,8 @@ export interface ExerciseRepository {
    * xoá theo (bài tập nhóm, lời giải, bộ đề) — cả hai đều phải chặn trước khi xoá.
    */
   findBlockers(exerciseId: string): Promise<UsageBlocker[]>;
+  /** Tiêu đề một khoá học đang chờ duyệt có dùng bài này, hoặc null. */
+  findCourseUnderReview(exerciseId: string): Promise<string | null>;
 }
 
 /**

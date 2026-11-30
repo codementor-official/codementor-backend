@@ -16,6 +16,7 @@ import {
   MinLength,
   ValidateIf,
   ValidateNested,
+  IsISO8601,
 } from 'class-validator';
 
 export const KINDS = ['code', 'theory', 'quiz'] as const;
@@ -396,6 +397,10 @@ export class ModerateDto {
   @IsString()
   @MaxLength(2000)
   reason?: string | null;
+  @ApiPropertyOptional({ description: '`updatedAt` của bản admin đã xem; khác bản hiện tại thì 409' })
+  @IsOptional()
+  @IsISO8601()
+  expectedUpdatedAt?: string;
 }
 
 /** Tác giả tự gỡ bài đang công khai của mình — lý do bắt buộc, admin đọc được vì sao. */

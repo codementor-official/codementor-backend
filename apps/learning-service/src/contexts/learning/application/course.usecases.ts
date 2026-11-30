@@ -5,6 +5,7 @@ import { EVENT_BUS, type EventBus } from '@codementor/messaging';
 import { TOPICS } from '@codementor/contracts';
 import {
   activeBlockers,
+  assertSameVersion,
   AlreadyExists,
   BusinessRuleViolation,
   InUse,
@@ -312,6 +313,10 @@ export class CourseUseCases {
     // Khoá đang công khai: học viên thấy curriculum ngay khi lưu, nên bài code chưa công
     // khai gắn vào là một ô 404 với họ. Lúc gửi duyệt thì được (duyệt kèm), lúc này thì không.
     if (course.status === 'published') {
+      // Khoá đang công khai không được rút về rỗng: học viên đang học sẽ mất hết bài (B-04).
+      if (!chapters.some((c) => c.lessons.length > 0)) {
+        throw new BusinessRuleViolation('Khóa học đang công khai phải còn ít nhất một bài học.');
+      }
       const exerciseIds = chapters.flatMap((c) => c.lessons.map((l) => l.exerciseId)).filter((x): x is string => !!x);
       const unpublished = await this.courses.findUnpublishedExercises(exerciseIds);
       if (unpublished.length > 0) {
@@ -623,10 +628,12 @@ export class CourseUseCases {
     decision: 'approve' | 'request_changes' | 'reject' | 'archive' | 'restore' | 'revert',
     reason: string | null,
     authorization: string,
+    seenUpdatedAt?: string,
   ) {
     if (user.role !== 'admin') throw new NotAuthorized('kiểm duyệt nội dung');
 
     const entity = await this.mustFind(id);
+    assertSameVersion(entity.updatedAt, seenUpdatedAt);
     const expectedUpdatedAt = entity.updatedAt;
     const moderated = entity.moderate(decision, reason);
     if (moderated.isFail) throw moderated.error;

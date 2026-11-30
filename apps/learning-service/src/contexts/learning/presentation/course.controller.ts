@@ -284,7 +284,7 @@ export class CourseController {
     @Body() dto: ModerateDto,
     @Headers('authorization') authorization: string,
   ) {
-    return this.courses.moderate(user, id, dto.decision, dto.reason ?? null, authorization);
+    return this.courses.moderate(user, id, dto.decision, dto.reason ?? null, authorization, dto.expectedUpdatedAt);
   }
 
   @Post(':id/withdraw')

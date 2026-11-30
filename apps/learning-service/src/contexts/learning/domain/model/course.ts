@@ -1,4 +1,4 @@
-import { AggregateRoot, BusinessRuleViolation, InvalidInput, Result } from '@codementor/kernel';
+import { AggregateRoot, BusinessRuleViolation, contentStatusLabel, InvalidInput, Result } from '@codementor/kernel';
 import type { ContentStatus, CurrentLevel, ProgressionMode } from './roadmap';
 
 interface CourseProps {
@@ -277,7 +277,7 @@ export class Course extends AggregateRoot<string> {
     const allowed: ContentStatus[] = ['draft', 'changes_requested', 'rejected', 'published'];
     if (!allowed.includes(this.props.status)) {
       return Result.fail(
-        new BusinessRuleViolation(`Không gửi duyệt được từ trạng thái ${this.props.status}`),
+        new BusinessRuleViolation(`Không gửi duyệt được từ trạng thái “${contentStatusLabel(this.props.status)}”`),
       );
     }
 
@@ -369,7 +369,7 @@ export class Course extends AggregateRoot<string> {
       if (!revertible.includes(this.props.status)) {
         return Result.fail(
           new BusinessRuleViolation(
-            `Không hoàn tác được từ trạng thái ${this.props.status} — chỉ hoàn tác được quyết định duyệt, từ chối hoặc yêu cầu sửa`,
+            `Không hoàn tác được từ trạng thái “${contentStatusLabel(this.props.status)}” — chỉ hoàn tác được quyết định duyệt, từ chối hoặc yêu cầu sửa`,
           ),
         );
       }
@@ -408,7 +408,7 @@ export class Course extends AggregateRoot<string> {
     if (decision === 'restore') {
       if (this.props.status !== 'archived') {
         return Result.fail(
-          new BusinessRuleViolation(`Chỉ khôi phục được nội dung đã gỡ (đang ${this.props.status})`),
+          new BusinessRuleViolation(`Chỉ khôi phục được nội dung đã gỡ (đang “${contentStatusLabel(this.props.status)}”)`),
         );
       }
       this.props.status = 'draft';
@@ -436,8 +436,8 @@ export class Course extends AggregateRoot<string> {
       return Result.fail(
         new BusinessRuleViolation(
           decision === 'approve'
-            ? `Khóa học không ở trạng thái duyệt được (đang ${this.props.status})`
-            : `Khóa học không ở trạng thái chờ duyệt (đang ${this.props.status})`,
+            ? `Khóa học không ở trạng thái duyệt được (đang “${contentStatusLabel(this.props.status)}”)`
+            : `Khóa học không ở trạng thái chờ duyệt (đang “${contentStatusLabel(this.props.status)}”)`,
         ),
       );
     }

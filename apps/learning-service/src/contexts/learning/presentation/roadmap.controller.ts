@@ -181,7 +181,7 @@ export class RoadmapController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ModerateDto,
   ) {
-    return this.roadmaps.moderate(user, id, dto.decision, dto.reason ?? null);
+    return this.roadmaps.moderate(user, id, dto.decision, dto.reason ?? null, dto.expectedUpdatedAt);
   }
 
   @Post(':id/withdraw')

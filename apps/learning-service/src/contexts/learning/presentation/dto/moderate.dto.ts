@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsString, MaxLength, MinLength, ValidateIf } from 'class-validator';
+import { IsIn, IsOptional, IsString, MaxLength, MinLength, ValidateIf, IsISO8601 } from 'class-validator';
 
 /**
  * `revert` là đường LÙI cho một quyết định vừa lỡ tay: đưa nội dung trở lại hàng chờ để
@@ -25,6 +25,10 @@ export class ModerateDto {
   @IsString()
   @MaxLength(2000)
   reason?: string | null;
+  @ApiPropertyOptional({ description: '`updatedAt` của bản admin đã xem; khác bản hiện tại thì 409' })
+  @IsOptional()
+  @IsISO8601()
+  expectedUpdatedAt?: string;
 }
 
 /** Tác giả tự gỡ nội dung đang công khai của mình — lý do bắt buộc, admin đọc được vì sao. */
