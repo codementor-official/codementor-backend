@@ -60,6 +60,30 @@ export class InUse extends DomainError {
   constructor(message: string, details?: Record<string, unknown>) {
     super(message, details);
   }
+
+  /**
+   * Câu lỗi chuẩn khi còn dữ liệu trỏ tới: nêu đủ từng loại và số lượng, để người dùng biết
+   * phải gỡ cái gì. `details.blockers` cho client tự hiển thị lại.
+   */
+  static by(resource: string, blockers: UsageBlocker[]): InUse {
+    const list = blockers.map((b) => `${b.count} ${b.label}`).join(', ');
+    return new InUse(
+      `${resource} không xoá được vì còn ${list}. Nếu không muốn hiển thị nữa, hãy gỡ nội dung (lưu trữ) thay vì xoá.`,
+      { blockers },
+    );
+  }
+}
+
+/** Một loại dữ liệu đang trỏ tới bản ghi sắp xoá. `label` là danh từ tiếng Việt đứng sau số đếm. */
+export interface UsageBlocker {
+  kind: string;
+  label: string;
+  count: number;
+}
+
+/** Bỏ các loại có số đếm 0 — chỉ giữ thứ thật sự đang chặn. */
+export function activeBlockers(blockers: UsageBlocker[]): UsageBlocker[] {
+  return blockers.filter((b) => b.count > 0);
 }
 
 /** Đủ xác thực nhưng không đủ quyền cho hành động này. → HTTP 403 */

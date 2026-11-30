@@ -1,3 +1,4 @@
+import type { UsageBlocker } from '@codementor/kernel';
 import type { Exercise } from '../model/exercise';
 import type { ExerciseContent } from '../model/exercise-content';
 import type { Slug } from '../model/slug';
@@ -97,6 +98,11 @@ export interface ExerciseRepository {
   findReferencingCourses(
     exerciseId: string,
   ): Promise<{ id: string; title: string; slug: string }[]>;
+  /**
+   * Mọi thứ đang trỏ tới bài. Có loại FK chặn (bài học, bài nộp), có loại CASCADE sẽ âm thầm
+   * xoá theo (bài tập nhóm, lời giải, bộ đề) — cả hai đều phải chặn trước khi xoá.
+   */
+  findBlockers(exerciseId: string): Promise<UsageBlocker[]>;
 }
 
 /**

@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { NotFound } from '@codementor/kernel';
+import { activeBlockers, NotFound, type UsageBlocker } from '@codementor/kernel';
 import { canViewExercise, type AuthenticatedUser } from '@codementor/platform';
 import {
   EXERCISE_REPOSITORY,
@@ -12,7 +12,10 @@ export class GetExerciseReferencesUseCase {
     @Inject(EXERCISE_REPOSITORY) private readonly exercises: ExerciseRepository,
   ) {}
 
-  async execute(user: AuthenticatedUser, id: string): Promise<{ courses: { id: string; title: string; slug: string }[] }> {
+  async execute(
+    user: AuthenticatedUser,
+    id: string,
+  ): Promise<{ courses: { id: string; title: string; slug: string }[]; blockers: UsageBlocker[] }> {
     const exercise = await this.exercises.findById(id);
     if (exercise === null) throw new NotFound('Bài tập', id);
 
@@ -20,7 +23,10 @@ export class GetExerciseReferencesUseCase {
       throw new NotFound('Bài tập', id);
     }
 
-    const courses = await this.exercises.findReferencingCourses(id);
-    return { courses };
+    const [courses, blockers] = await Promise.all([
+      this.exercises.findReferencingCourses(id),
+      this.exercises.findBlockers(id),
+    ]);
+    return { courses, blockers: activeBlockers(blockers) };
   }
 }

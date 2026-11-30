@@ -3,7 +3,15 @@ import { CommerceAccessService } from '../../commerce/application/commerce-acces
 import { randomUUID } from 'node:crypto';
 import { EVENT_BUS, type EventBus } from '@codementor/messaging';
 import { TOPICS } from '@codementor/contracts';
-import { AlreadyExists, BusinessRuleViolation, NotAuthorized, NotFound } from '@codementor/kernel';
+import {
+  activeBlockers,
+  AlreadyExists,
+  BusinessRuleViolation,
+  InUse,
+  NotAuthorized,
+  NotFound,
+  type UsageBlocker,
+} from '@codementor/kernel';
 import {
   DEFAULT_PAGE_LIMIT,
   canEditCourse,
@@ -231,14 +239,17 @@ export class CourseUseCases {
   async getReferences(
     user: AuthenticatedUser,
     id: string,
-  ): Promise<{ roadmaps: { id: string; title: string; slug: string }[] }> {
+  ): Promise<{ roadmaps: { id: string; title: string; slug: string }[]; blockers: UsageBlocker[] }> {
     const course = await this.mustFind(id);
     if (course.status !== 'published' && !canEditCourse(user, { created_by: course.createdBy })) {
       throw new NotFound('Khóa học', id);
     }
 
-    const roadmaps = await this.courses.findReferencingRoadmaps(id);
-    return { roadmaps };
+    const [roadmaps, blockers] = await Promise.all([
+      this.courses.findReferencingRoadmaps(id),
+      this.courses.findBlockers(id),
+    ]);
+    return { roadmaps, blockers: activeBlockers(blockers) };
   }
 
   async create(
@@ -576,7 +587,13 @@ export class CourseUseCases {
         'Khóa học đã công khai không xoá được. Dùng gỡ nội dung thay vì xoá.',
       );
     }
+    const blockers = activeBlockers(await this.courses.findBlockers(id));
+    if (blockers.length > 0) throw InUse.by('Khóa học', blockers);
+    // Lấy id bài trước khi xoá (CASCADE mất luôn), xoá Mongo SAU Postgres: Postgres lỗi thì
+    // thân bài vẫn phải còn. Mongo lỗi sau đó chỉ để lại document mồ côi, vô hại.
+    const lessonIds = (await this.courses.findCurriculum(id)).flatMap((c) => c.lessons.map((l) => l.id));
     await this.courses.delete(id);
+    await this.contents.deleteByLessonIds(lessonIds);
   }
 
   /**

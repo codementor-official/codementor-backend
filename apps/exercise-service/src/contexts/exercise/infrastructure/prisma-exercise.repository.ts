@@ -1,3 +1,4 @@
+import type { UsageBlocker } from '@codementor/kernel';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService, mapDatabaseError } from '@codementor/platform';
@@ -285,6 +286,27 @@ export class PrismaExerciseRepository implements ExerciseRepository {
       JOIN lessons l ON l.course_id = c.id
       WHERE l.exercise_id = ${exerciseId}::uuid
     `;
+  }
+
+  async findBlockers(exerciseId: string): Promise<UsageBlocker[]> {
+    const [row] = await this.prisma.$queryRaw<
+      { courses: number; submissions: number; groups: number; solutions: number; sets: number }[]
+    >`
+      SELECT
+        (SELECT count(DISTINCT course_id) FROM lessons WHERE exercise_id = ${exerciseId}::uuid)::int AS courses,
+        (SELECT count(*) FROM submissions WHERE exercise_id = ${exerciseId}::uuid)::int AS submissions,
+        (SELECT count(DISTINCT group_id) FROM group_exercises WHERE exercise_id = ${exerciseId}::uuid)::int AS groups,
+        (SELECT count(*) FROM exercise_solutions WHERE exercise_id = ${exerciseId}::uuid AND deleted_at IS NULL)::int AS solutions,
+        (SELECT count(DISTINCT set_id) FROM exercise_set_items WHERE exercise_id = ${exerciseId}::uuid)::int AS sets
+    `;
+    return [
+      { kind: 'course', label: 'khoá học đang dùng bài', count: row.courses },
+      { kind: 'submission', label: 'bài nộp của học viên', count: row.submissions },
+      // Đếm cả bài tập nhóm đã xoá mềm: FK CASCADE xoá luôn cả chúng và các bài nộp theo nhóm.
+      { kind: 'group', label: 'nhóm học tập đã giao bài', count: row.groups },
+      { kind: 'solution', label: 'lời giải của học viên', count: row.solutions },
+      { kind: 'set', label: 'bộ đề', count: row.sets },
+    ];
   }
 
   private toDomain(row: ExerciseRow): Exercise {

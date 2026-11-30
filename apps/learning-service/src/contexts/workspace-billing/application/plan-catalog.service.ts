@@ -122,7 +122,13 @@ export class PlanCatalogService {
         DELETE FROM workspace_plan_versions WHERE plan_id = ${planId}::uuid AND status = 'draft' RETURNING id, version`;
       if (!removed) throw new NotFound('Bản nháp');
       await audit(tx, 'workspace_plan.draft_discarded', planId, actorId, removed);
-      return { discarded: true };
+      // Gói chưa từng xuất bản thì bản nháp vừa bỏ là tất cả những gì nó có: xoá luôn gói,
+      // nếu không sẽ còn một gói rỗng chiếm mã mà không có đường nào xoá.
+      const planDeleted = await tx.$executeRaw`
+        DELETE FROM workspace_plans p WHERE p.id = ${planId}::uuid
+          AND NOT EXISTS (SELECT 1 FROM workspace_plan_versions v WHERE v.plan_id = p.id)`;
+      if (planDeleted > 0) await audit(tx, 'workspace_plan.deleted', planId, actorId, { reason: 'draft_discarded' });
+      return { discarded: true, planDeleted: planDeleted > 0 };
     });
   }
 

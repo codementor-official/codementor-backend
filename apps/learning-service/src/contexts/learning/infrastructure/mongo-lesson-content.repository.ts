@@ -36,4 +36,8 @@ export class MongoLessonContentRepository implements LessonContentRepository {
     if (!result?._id) throw new Error(`Không ghi được nội dung cho lesson ${lessonId}`);
     return result._id.toString();
   }
+
+  async deleteByLessonIds(lessonIds: string[]): Promise<void> {
+    if (lessonIds.length > 0) await this.collection.deleteMany({ lessonId: { $in: lessonIds } });
+  }
 }
