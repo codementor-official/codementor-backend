@@ -35,6 +35,7 @@ import {
   ArchiveMineDto,
   CreateExerciseDto,
   ModerateDto,
+  SubmitExerciseDto,
   SaveContentDto,
   UpdateExerciseDto,
 } from './dto/exercise.dto';
@@ -203,8 +204,12 @@ export class ExerciseController {
   @Post(':id/submit')
   @Roles('lecturer')
   @ApiOperation({ summary: 'Gửi duyệt' })
-  submit(@CurrentUser() user: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string) {
-    return this.review.submit(user, id);
+  submit(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: SubmitExerciseDto,
+  ) {
+    return this.review.submit(user, id, dto.note);
   }
 
   @Post(':id/moderate')

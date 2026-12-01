@@ -16,7 +16,7 @@ function setup(owns: boolean) {
       total: 1, completed: 1, claimed: 0,
     })),
   };
-  return { store, useCases: new CertificateUseCases(store as never) };
+  return { store, useCases: new CertificateUseCases(store as never, { publish: jest.fn() } as never) };
 }
 
 describe('Course completions', () => {

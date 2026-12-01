@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { EVENT_BUS, type EventBus } from '@codementor/messaging';
 import { TOPICS } from '@codementor/contracts';
-import { NotAuthorized, NotFound } from '@codementor/kernel';
+import { InvalidInput, NotAuthorized, NotFound } from '@codementor/kernel';
 import { canEditExercise, type AuthenticatedUser } from '@codementor/platform';
 import { validateForSubmission } from '../domain/model/exercise-content';
 import {
@@ -26,8 +26,11 @@ export class ReviewTransitionUseCase {
     @Inject(EVENT_BUS) private readonly eventBus: EventBus,
   ) {}
 
-  async submit(user: AuthenticatedUser, id: string): Promise<ExerciseView> {
+  async submit(user: AuthenticatedUser, id: string, note?: string | null): Promise<ExerciseView> {
     const exercise = await this.load(user, id);
+    if (exercise.requiresSubmitNote && !note?.trim()) {
+      throw new InvalidInput('Gửi duyệt lại phải kèm ghi chú cho người duyệt biết bạn đã sửa gì');
+    }
 
     const content = await this.contents.findByExerciseId(id);
     if (content === null) {
@@ -38,7 +41,7 @@ export class ReviewTransitionUseCase {
     const valid = validateForSubmission(exercise.kind, content);
     if (valid.isFail) throw valid.error;
 
-    const submitted = exercise.submit();
+    const submitted = exercise.submit(note);
     if (submitted.isFail) throw submitted.error;
 
     await this.exercises.save(exercise);

@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { EVENT_BUS, type EventBus } from '@codementor/messaging';
+import { EVENT_BUS, recordAdminEdit, type EventBus } from '@codementor/messaging';
 import { TOPICS } from '@codementor/contracts';
 import { AlreadyExists, BusinessRuleViolation, NotAuthorized, NotFound , assertSameVersion } from '@codementor/kernel';
 import {
@@ -204,6 +204,7 @@ export class ArticleUseCases {
     if (edited.isFail) throw edited.error;
 
     await this.articles.save(article);
+    await recordAdminEdit(this.eventBus, user, { kind: 'article', id, title: article.title, ownerId: article.authorId }, 'thông tin', this.logger);
     return this.toView(article);
   }
 
@@ -219,6 +220,7 @@ export class ArticleUseCases {
     const contentRef = await this.contents.save(id, { contentHtml: sanitizeRichHtml(contentHtml) });
     article.attachContent(contentRef);
     await this.articles.save(article);
+    await recordAdminEdit(this.eventBus, user, { kind: 'article', id, title: article.title, ownerId: article.authorId }, 'nội dung', this.logger);
     return this.toView(article);
   }
 

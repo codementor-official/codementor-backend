@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { EVENT_BUS, type EventBus } from '@codementor/messaging';
+import { EVENT_BUS, recordAudit, type EventBus } from '@codementor/messaging';
 import { TOPICS } from '@codementor/contracts';
 import { NotAuthorized } from '@codementor/kernel';
 import { requireHumanId, type AuthenticatedUser } from '@codementor/platform';
@@ -34,6 +34,15 @@ export class PublishAnnouncementUseCase {
       { announcementId, title: input.title, message: input.message },
       { actorUserId: requireHumanId(user) },
     );
+    // Gửi cho mọi người dùng là thao tác có hệ quả lớn nhất của admin; trước đây không để lại
+    // dấu vết nào trong nhật ký (rà soát 2026-11-30, C-08).
+    await recordAudit(this.eventBus, user, {
+      action: 'announcement.published',
+      targetType: 'announcement',
+      targetId: announcementId,
+      summary: `${user.displayName || 'Quản trị viên'} đã gửi thông báo hệ thống “${input.title}”`,
+      metadata: { title: input.title, message: input.message },
+    });
     return { announcementId };
   }
 }

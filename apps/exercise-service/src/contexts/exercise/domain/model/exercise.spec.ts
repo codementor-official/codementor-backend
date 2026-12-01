@@ -407,3 +407,17 @@ describe('validateForSubmission — ngôn ngữ judge chạy được (B-09)', (
     expect(result.isFail && result.error.message).toContain('chưa hỗ trợ: BF');
   });
 });
+
+describe('Exercise — ghi chú gửi duyệt (C-13)', () => {
+  it('lần đầu không bắt ghi chú; gửi lại thì bắt, và ghi chú hiện khi đang chờ duyệt', () => {
+    const exercise = make();
+    exercise.attachContent('ref');
+    expect(exercise.requiresSubmitNote).toBe(false);
+    exercise.submit();
+    exercise.moderate('request_changes', 'thiếu test biên');
+    expect(exercise.requiresSubmitNote).toBe(true);
+    exercise.submit('đã thêm test biên');
+    expect(exercise.status).toBe('pending_review');
+    expect(exercise.submitNote).toBe('đã thêm test biên');
+  });
+});

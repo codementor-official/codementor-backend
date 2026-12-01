@@ -454,6 +454,18 @@ export interface WorkspaceMessageCreatedV1 {
   recipientExternalIds: string[];
 }
 
+/** Một dòng nhật ký kiểm toán, ghi bởi core-service. Ảnh chụp người thao tác lúc đó. */
+export interface AuditRecordedV1 {
+  actorExternalId: string;
+  actorName: string;
+  /** Động từ quá khứ, chấm phân cấp: `certificate.revoked`, `workspace.archived`… */
+  action: string;
+  targetType: string;
+  targetId: string;
+  summary: string;
+  metadata?: Record<string, unknown>;
+}
+
 export interface WorkspaceActivityV1 {
   groupId: string;
   entityId: string;
@@ -523,6 +535,7 @@ export interface TopicPayloadMap {
   [TOPICS.CONTENT_REVIEW_REQUESTED]: ContentReviewRequestedV1;
   [TOPICS.CONTENT_REMOVAL_REQUESTED]: ContentRemovalRequestedV1;
   [TOPICS.CONTENT_MODERATED]: ContentModeratedV1;
+  [TOPICS.AUDIT_RECORDED]: AuditRecordedV1;
 
   [TOPICS.ADMIN_ANNOUNCEMENT_CREATED]: AdminAnnouncementCreatedV1;
   [TOPICS.NOTIFICATION_CREATED]: NotificationCreatedV1;

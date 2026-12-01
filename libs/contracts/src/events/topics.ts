@@ -77,6 +77,11 @@ export const TOPICS = {
    * cho giảng viên "bài của bạn đã được duyệt" — gộp lại thì một trong hai nhóm nhận nhầm.
    */
   CONTENT_MODERATED: 'evt.content.moderated.v1',
+  /**
+   * Một thao tác quản trị cần nằm trong nhật ký kiểm toán. `audit_logs` thuộc core-service,
+   * nên service khác phát sự kiện này thay vì ghi thẳng (rà soát 2026-11-30, C-08).
+   */
+  AUDIT_RECORDED: 'evt.audit.recorded.v1',
 
   // ---- Notification ----
   /** Admin gửi thông báo toàn hệ thống. Không gắn với tài nguyên nghiệp vụ nào. */
@@ -150,6 +155,7 @@ export const PARTITION_KEY: Record<TopicName, string> = {
   [TOPICS.CONTENT_REVIEW_REQUESTED]: 'contentId',
   [TOPICS.CONTENT_REMOVAL_REQUESTED]: 'contentId',
   [TOPICS.CONTENT_MODERATED]: 'contentId',
+  [TOPICS.AUDIT_RECORDED]: 'targetId',
   [TOPICS.ADMIN_ANNOUNCEMENT_CREATED]: 'announcementId',
   [TOPICS.NOTIFICATION_CREATED]: 'notificationId',
   [TOPICS.COMMERCE_UPDATED]: 'recipientExternalId',
