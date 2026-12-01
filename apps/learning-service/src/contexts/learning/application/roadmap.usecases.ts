@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { EVENT_BUS, type EventBus } from '@codementor/messaging';
+import { EVENT_BUS, recordAdminEdit, type EventBus } from '@codementor/messaging';
 import { TOPICS } from '@codementor/contracts';
 import {
   activeBlockers,
@@ -207,6 +207,7 @@ export class RoadmapUseCases {
     if (updated.isFail) throw updated.error;
 
     await this.roadmaps.save(roadmap);
+    await recordAdminEdit(this.eventBus, user, { kind: 'roadmap', id, title: roadmap.title, ownerId: roadmap.createdBy }, 'thông tin', this.logger);
     return toRoadmapView(roadmap, await this.roadmaps.listCourses(id));
   }
 
@@ -265,6 +266,7 @@ export class RoadmapUseCases {
     roadmap.recalculateEstimatedHours(saved.map((course) => course.durationHours));
     await this.roadmaps.save(roadmap);
 
+    await recordAdminEdit(this.eventBus, user, { kind: 'roadmap', id, title: roadmap.title, ownerId: roadmap.createdBy }, 'danh sách khoá học', this.logger);
     return toRoadmapView(roadmap, saved);
   }
 

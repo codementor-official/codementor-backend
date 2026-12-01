@@ -414,3 +414,12 @@ export class ArchiveMineDto {
   @MaxLength(2000)
   reason!: string;
 }
+
+/** Ghi chú gửi người duyệt. Bắt buộc khi gửi LẠI — use case kiểm, vì chỉ nó biết trạng thái. */
+export class SubmitExerciseDto {
+  @ApiPropertyOptional({ description: 'Bắt buộc khi gửi duyệt lại' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  note?: string;
+}

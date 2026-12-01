@@ -1,4 +1,5 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { EVENT_BUS, recordAdminEdit, type EventBus } from '@codementor/messaging';
 import { AlreadyExists, NotAuthorized, NotFound } from '@codementor/kernel';
 import { canEditExercise, type AuthenticatedUser } from '@codementor/platform';
 import type { ExerciseMetadataEdit } from '../domain/model/exercise';
@@ -9,7 +10,12 @@ import { toExerciseView, type ExerciseView } from './exercise-view';
 
 @Injectable()
 export class UpdateExerciseUseCase {
-  constructor(@Inject(EXERCISE_REPOSITORY) private readonly exercises: ExerciseRepository) {}
+  private readonly logger = new Logger(UpdateExerciseUseCase.name);
+
+  constructor(
+    @Inject(EXERCISE_REPOSITORY) private readonly exercises: ExerciseRepository,
+    @Inject(EVENT_BUS) private readonly eventBus: EventBus,
+  ) {}
 
   async execute(
     user: AuthenticatedUser,
@@ -41,6 +47,7 @@ export class UpdateExerciseUseCase {
     if (updated.isFail) throw updated.error;
 
     await this.exercises.save(exercise);
+    await recordAdminEdit(this.eventBus, user, { kind: 'exercise', id, title: exercise.title, ownerId: exercise.authorId }, 'thông tin', this.logger);
     return toExerciseView(exercise);
   }
 }

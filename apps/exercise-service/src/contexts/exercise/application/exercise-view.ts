@@ -35,6 +35,8 @@ export interface ExerciseView {
   tagIds: string[];
   forkedFromId: string | null;
   rejectionReason: string | null;
+  submitNote: string | null;
+  requiresSubmitNote: boolean;
   removalRequested: boolean;
   publishedAt: string | null;
   updatedAt: string;
@@ -60,6 +62,8 @@ export function toExerciseView(exercise: Exercise, content?: ExerciseContent | n
     tagIds: exercise.tagIds,
     forkedFromId: exercise.forkedFromId,
     rejectionReason: exercise.rejectionReason,
+    submitNote: exercise.submitNote,
+    requiresSubmitNote: exercise.requiresSubmitNote,
     removalRequested: exercise.removalRequested,
     publishedAt: exercise.publishedAt?.toISOString() ?? null,
     updatedAt: exercise.updatedAt.toISOString(),

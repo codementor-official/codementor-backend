@@ -267,7 +267,8 @@ export class Exercise extends AggregateRoot<string> {
    * Gửi duyệt. Đi được từ `draft`, và từ hai trạng thái bị trả về — sửa xong gửi lại là
    * luồng bình thường, không phải trường hợp đặc biệt.
    */
-  submit(): Result<true, BusinessRuleViolation> {
+  /** `note`: ghi chú gửi người duyệt — lớp gọi HTTP bắt buộc nó ở lần gửi LẠI (`requiresSubmitNote`). */
+  submit(note?: string | null): Result<true, BusinessRuleViolation> {
     // `published` nằm trong danh sách này để một bài đã lên sóng vẫn sửa được: tác giả lưu
     // bản chỉnh rồi gửi duyệt lại — bản cũ ẩn khỏi danh mục cho tới khi admin duyệt bản
     // mới, không lặng lẽ thay nội dung một bài đang công khai mà không ai xem lại.
@@ -281,10 +282,21 @@ export class Exercise extends AggregateRoot<string> {
       return Result.fail(new BusinessRuleViolation('Bài chưa có nội dung'));
     }
     this.props.status = 'pending_review';
-    // Lý do từ chối cũ thuộc về lần gửi trước; giữ lại sẽ hiển thị sai ở lần này.
-    this.props.rejectionReason = null;
+    // Lý do từ chối cũ thuộc về lần gửi trước. Trong lúc `pending_review` cột này mang GHI
+    // CHÚ CỦA TÁC GIẢ — cùng quy ước với `Course.submit`. Đọc qua `submitNote`.
+    this.props.rejectionReason = note?.trim() || null;
     this.props.updatedAt = new Date();
     return Result.ok(true);
+  }
+
+  /** Gửi LẠI phải nói đã sửa gì; lần đầu từ bản nháp thì không (rà soát 2026-11-30, C-13). */
+  get requiresSubmitNote(): boolean {
+    return this.props.status !== 'draft';
+  }
+
+  /** Ghi chú tác giả gửi kèm lần duyệt này. Chỉ có nghĩa khi đang chờ duyệt. */
+  get submitNote(): string | null {
+    return this.props.status === 'pending_review' ? this.props.rejectionReason : null;
   }
 
   /** Lối thoát khỏi trạng thái bị khoá. Chỉ từ `pending_review`. */

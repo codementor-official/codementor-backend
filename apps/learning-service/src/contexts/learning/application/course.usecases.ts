@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { CommerceAccessService } from '../../commerce/application/commerce-access.service';
 import { randomUUID } from 'node:crypto';
-import { EVENT_BUS, type EventBus } from '@codementor/messaging';
+import { EVENT_BUS, recordAdminEdit, type EventBus } from '@codementor/messaging';
 import { TOPICS } from '@codementor/contracts';
 import {
   activeBlockers,
@@ -295,6 +295,7 @@ export class CourseUseCases {
     if (updated.isFail) throw updated.error;
 
     await this.courses.save(course);
+    await recordAdminEdit(this.eventBus, user, { kind: 'course', id, title: course.title, ownerId: course.createdBy }, 'thông tin', this.logger);
     return toView(course, await this.courses.findCurriculum(id));
   }
 
@@ -376,6 +377,7 @@ export class CourseUseCases {
     // trigger giữ, nên aggregate nạp TRƯỚC lệnh ghi vẫn mang số cũ. Trả nó về là nói
     // với studio rằng khóa học không có chương nào, ngay sau khi vừa lưu hai chương.
     const refreshed = await this.mustFind(id);
+    await recordAdminEdit(this.eventBus, user, { kind: 'course', id, title: refreshed.title, ownerId: refreshed.createdBy }, 'chương trình học', this.logger);
     return toView(refreshed, saved);
   }
 
@@ -418,6 +420,7 @@ export class CourseUseCases {
     if (lesson.contentRef !== contentRef) {
       await this.courses.setLessonContentRef(lessonId, contentRef);
     }
+    await recordAdminEdit(this.eventBus, user, { kind: 'course', id: courseId, title: course.title, ownerId: course.createdBy }, `nội dung bài “${lesson.title}”`, this.logger);
     return content;
   }
 

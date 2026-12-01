@@ -12,7 +12,7 @@ function build() {
   const exercise = { status: 'published', kind: 'code', authorId: 'u1', isLockedForReview: false, attachContent: jest.fn(), slug: { value: 's' }, updatedAt: new Date() };
   const exercises = { findById: jest.fn().mockResolvedValue(exercise), findCourseUnderReview: jest.fn().mockResolvedValue(null), save: jest.fn() };
   const contents = { findByExerciseId: jest.fn().mockResolvedValue(full), upsert: jest.fn().mockResolvedValue('ref') };
-  return { contents, useCase: new SaveContentUseCase(exercises as never, contents as never) };
+  return { contents, useCase: new SaveContentUseCase(exercises as never, contents as never, { publish: jest.fn() } as never) };
 }
 
 describe('SaveContentUseCase — bài đang công khai (B-04)', () => {

@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { EVENT_BUS, recordAudit, type EventBus } from '@codementor/messaging';
 import {
   AlreadyExists,
   BusinessRuleViolation,
@@ -52,7 +53,12 @@ const toView = (row: CertificateRow): CertificateView => ({
 
 @Injectable()
 export class CertificateUseCases {
-  constructor(private readonly store: CertificateStore) {}
+  private readonly logger = new Logger(CertificateUseCases.name);
+
+  constructor(
+    private readonly store: CertificateStore,
+    @Inject(EVENT_BUS) private readonly eventBus: EventBus,
+  ) {}
 
   /**
    * Mục "Chứng chỉ" trên trang khóa học/lộ trình. Luôn kèm bản xem trước — kể cả khi chưa
@@ -182,8 +188,8 @@ export class CertificateUseCases {
   }
 
   /**
-   * Thu hồi để học viên nhận lại (ví dụ in sai tên). Dấu vết nằm ngay trên hàng chứng chỉ
-   * (`revoked_by`, `revoke_reason`): `audit_logs` thuộc core-service, service này không ghi được.
+   * Thu hồi để học viên nhận lại (ví dụ in sai tên). Dấu vết nằm trên hàng chứng chỉ
+   * (`revoked_by`, `revoke_reason`) và trong nhật ký kiểm toán qua `AUDIT_RECORDED` (C-08).
    */
   async revoke(user: AuthenticatedUser, id: string, reason: string): Promise<void> {
     const trimmed = reason.trim();
@@ -191,6 +197,18 @@ export class CertificateUseCases {
     if (!(await this.store.revoke(id, requireHumanId(user), trimmed))) {
       throw new NotFound('Chứng chỉ đang hiệu lực', id);
     }
+    await recordAudit(
+      this.eventBus,
+      user,
+      {
+        action: 'certificate.revoked',
+        targetType: 'certificate',
+        targetId: id,
+        summary: `${user.displayName || 'Quản trị viên'} đã thu hồi một chứng chỉ · ${trimmed}`,
+        metadata: { reason: trimmed },
+      },
+      this.logger,
+    );
   }
 
   private async mustFindSubject(subject: CertificateSubject, id: string) {

@@ -66,6 +66,19 @@ export class ModerationAuditConsumer implements OnModuleInit {
 
   async onModuleInit(): Promise<void> {
     this.consumer.on(TOPICS.CONTENT_MODERATED, (payload) => this.record(payload));
+    // Thao tác quản trị của service khác (chứng chỉ, workspace, admin sửa nội dung) — C-08.
+    this.consumer.on(TOPICS.AUDIT_RECORDED, (payload) =>
+      this.audit.record(
+        { externalId: payload.actorExternalId, email: payload.actorName },
+        {
+          action: payload.action,
+          targetType: payload.targetType,
+          targetId: payload.targetId,
+          summary: payload.summary,
+          metadata: payload.metadata,
+        },
+      ),
+    );
     this.consumer.on(TOPICS.SUBMISSION_EVALUATED, (payload) => this.recordSolvedExercise(payload));
 
     try {

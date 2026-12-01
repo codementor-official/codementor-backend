@@ -3,7 +3,10 @@ import type { AuthenticatedUser } from '@codementor/platform';
 import { AdminWorkspaceService } from './admin-workspace.service';
 
 // Chỉ cần token DI; nạp thật thì kéo theo jwks-rsa (ESM) mà jest không đọc được.
-jest.mock('@codementor/messaging', () => ({ EVENT_BUS: Symbol('EVENT_BUS') }));
+jest.mock('@codementor/messaging', () => ({
+  EVENT_BUS: Symbol('EVENT_BUS'),
+  recordAudit: jest.requireActual('../../../../../../libs/messaging/src/audit').recordAudit,
+}));
 
 describe('AdminWorkspaceService', () => {
   const workspaceId = '20000000-0000-4000-8000-000000000001';

@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { BusinessRuleViolation, NotAuthorized, NotFound } from '@codementor/kernel';
 import { TOPICS } from '@codementor/contracts';
-import { EVENT_BUS, type EventBus } from '@codementor/messaging';
+import { EVENT_BUS, recordAudit, type EventBus } from '@codementor/messaging';
 import type { AuthenticatedUser } from '@codementor/platform';
 import {
   WORKSPACE_REPOSITORY,
@@ -105,6 +105,19 @@ export class AdminWorkspaceService {
       'workspace',
       workspace.id,
     );
+    // Hoạt động nhóm chỉ chủ nhóm thấy; nhật ký kiểm toán là nơi admin tra ai đã làm (C-08).
+    await recordAudit(
+      this.events,
+      user,
+      {
+        action: status === 'archived' ? 'workspace.archived' : 'workspace.restored',
+        targetType: 'workspace',
+        targetId: workspace.id,
+        summary: `${user.displayName || 'Quản trị viên'} đã ${status === 'archived' ? 'lưu trữ' : 'khôi phục'} nhóm “${workspace.name}”${reason?.trim() ? ` · ${reason.trim()}` : ''}`,
+        metadata: { slug: workspace.slug, reason: reason?.trim() || null },
+      },
+      this.logger,
+    );
     return { status };
   }
 
@@ -141,6 +154,18 @@ export class AdminWorkspaceService {
     } catch (error) {
       this.logger.error('Không phát được thông báo xóa thành viên', error as Error);
     }
+    await recordAudit(
+      this.events,
+      user,
+      {
+        action: 'workspace.member_removed',
+        targetType: 'workspace',
+        targetId: workspace.id,
+        summary: `${user.displayName || 'Quản trị viên'} đã xoá một thành viên khỏi nhóm “${workspace.name}” · ${reason}`,
+        metadata: { memberId: target.id, memberUserId: target.userId, reason },
+      },
+      this.logger,
+    );
     return { removed: true };
   }
 

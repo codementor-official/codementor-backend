@@ -1,4 +1,5 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { EVENT_BUS, recordAdminEdit, type EventBus } from '@codementor/messaging';
 import { BusinessRuleViolation, NotAuthorized, NotFound } from '@codementor/kernel';
 import { canEditExercise, sanitizeRichHtml, type AuthenticatedUser } from '@codementor/platform';
 import { validateForSubmission, type ExerciseContent } from '../domain/model/exercise-content';
@@ -16,7 +17,10 @@ export class SaveContentUseCase {
   constructor(
     @Inject(EXERCISE_REPOSITORY) private readonly exercises: ExerciseRepository,
     @Inject(EXERCISE_CONTENT_REPOSITORY) private readonly contents: ExerciseContentRepository,
+    @Inject(EVENT_BUS) private readonly eventBus: EventBus,
   ) {}
+
+  private readonly logger = new Logger(SaveContentUseCase.name);
 
   async execute(
     user: AuthenticatedUser,
@@ -61,6 +65,7 @@ export class SaveContentUseCase {
     const contentRef = await this.contents.upsert(id, exercise.kind, content);
     exercise.attachContent(contentRef);
     await this.exercises.save(exercise);
+    await recordAdminEdit(this.eventBus, user, { kind: 'exercise', id, title: exercise.title, ownerId: exercise.authorId }, 'nội dung', this.logger);
 
     return toExerciseView(exercise, content);
   }
