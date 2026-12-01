@@ -279,12 +279,15 @@ export class PrismaExerciseRepository implements ExerciseRepository {
 
   async findReferencingCourses(
     exerciseId: string,
+    viewerId: string | null,
   ): Promise<{ id: string; title: string; slug: string }[]> {
+    // Nháp của người khác không lộ tiêu đề, chỉ còn trong số đếm `findBlockers` (A-15).
     return this.prisma.$queryRaw<{ id: string; title: string; slug: string }[]>`
       SELECT DISTINCT c.id, c.title, c.slug::text AS slug
       FROM courses c
       JOIN lessons l ON l.course_id = c.id
       WHERE l.exercise_id = ${exerciseId}::uuid
+        AND (c.status = 'published' OR ${viewerId}::uuid IS NULL OR c.created_by = ${viewerId}::uuid)
     `;
   }
 

@@ -123,11 +123,14 @@ export interface CourseRepository extends AuthorNameLookup {
   setLessonContentRef(lessonId: string, contentRef: string): Promise<void>;
   save(course: Course, pricingReview?: { approve: boolean; actorId: string; reason: string; expectedUpdatedAt: Date }): Promise<void>;
   delete(id: string): Promise<void>;
-  findReferencingRoadmaps(courseId: string): Promise<{ id: string; title: string; slug: string }[]>;
+  /** `viewerId` null = thấy hết (admin). */
+  findReferencingRoadmaps(courseId: string, viewerId: string | null): Promise<{ id: string; title: string; slug: string }[]>;
   /** Mọi thứ đang trỏ tới khoá học mà xoá sẽ phá hoặc bị FK chặn. Gồm cả số 0. */
   findBlockers(courseId: string): Promise<UsageBlocker[]>;
   /** Tiêu đề các bài code trong danh sách mà chưa `published`. */
   findUnpublishedExercises(exerciseIds: string[]): Promise<string[]>;
+  /** Số id chương/bài trong danh sách đang thuộc khoá KHÁC. */
+  countForeignCurriculumIds(courseId: string, chapterIds: string[], lessonIds: string[]): Promise<number>;
 }
 
 export interface LessonContent {

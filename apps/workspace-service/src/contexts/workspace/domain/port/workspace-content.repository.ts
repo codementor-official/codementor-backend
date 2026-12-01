@@ -33,6 +33,8 @@ export interface WorkspaceExerciseRecord {
   difficulty: string;
   status: string;
   source: string;
+  /** `group` = bài do chính nhóm soạn; `public` = bài lấy từ kho chung, nhóm chỉ giao. */
+  visibility: string;
   authorId: string | null;
   publicationStatus: string;
   deletedAt: Date | null;

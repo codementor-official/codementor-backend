@@ -138,6 +138,12 @@ export class EnrollmentUseCases {
     lessonId: string,
     input: RecordProgressInput,
   ): Promise<LessonProgressView> {
+    // Bài có bài code chỉ hoàn thành khi giải đạt (evt.exercise.solved → recordForUser).
+    // Cho đường HTTP tự khai "completed" là nhận chứng chỉ mà không giải bài nào
+    // (rà soát 2026-11-30, D-01). Tiến độ đang học (thời gian, vị trí) vẫn ghi được.
+    if (input.status === 'completed' && (await this.enrollments.findLessonExerciseId(lessonId))) {
+      throw new BusinessRuleViolation('Bài code chỉ hoàn thành khi bài nộp đạt toàn bộ test.');
+    }
     return this.recordForUser(requireHumanId(user), lessonId, input);
   }
 

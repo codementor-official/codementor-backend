@@ -20,6 +20,7 @@ export class RealtimeModule implements OnModuleInit {
   constructor(
     private readonly consumer: EventConsumer,
     private readonly gateway: NotificationGateway,
+    private readonly workspaces: WorkspaceGateway,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -27,6 +28,12 @@ export class RealtimeModule implements OnModuleInit {
       // Đẩy là việc "cố gắng hết sức": người dùng offline thì không ai nhận, và điều đó
       // hoàn toàn bình thường — bản ghi đã nằm trong MongoDB, họ sẽ thấy khi đăng nhập.
       this.gateway.broadcast(payload);
+    });
+
+    this.consumer.on(TOPICS.WORKSPACE_ACTIVITY, async (payload) => {
+      if (payload.action === 'member_removed' && payload.memberExternalId && payload.workspaceSlug) {
+        await this.workspaces.evict(payload.workspaceSlug, payload.memberExternalId);
+      }
     });
 
     await this.consumer.start('realtime-service');

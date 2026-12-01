@@ -14,6 +14,7 @@ import {
   type AuthenticatedUser,
   type Page,
   type PresignedUpload,
+  sanitizeRichHtml,
 } from '@codementor/platform';
 import { Article, type ArticleEdit } from '../domain/model/article';
 import {
@@ -214,7 +215,8 @@ export class ArticleUseCases {
   ): Promise<ArticleView> {
     const article = await this.mustEdit(user, id);
 
-    const contentRef = await this.contents.save(id, { contentHtml });
+    // B-02: lọc trước khi lưu, bài viết render bằng dangerouslySetInnerHTML.
+    const contentRef = await this.contents.save(id, { contentHtml: sanitizeRichHtml(contentHtml) });
     article.attachContent(contentRef);
     await this.articles.save(article);
     return this.toView(article);

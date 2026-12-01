@@ -112,7 +112,7 @@ export const envSchema = z.object({
   AWS_SECRET_ACCESS_KEY: z.string().optional(),
   /** Thư mục gốc của video trong bucket. Khoá đối tượng = prefix này + đường của bài. */
   AWS_S3_VIDEO_PREFIX: z.string().default('public/videos'),
-  AWS_S3_DOCUMENT_PREFIX: z.string().default('public/workspace-documents'),
+  AWS_S3_DOCUMENT_PREFIX: z.string().default('workspace-documents'),
   AWS_S3_IMAGE_PREFIX: z.string().default('public/images'),
   /** Đường ĐỌC lại. Bỏ trống = suy từ bucket/region; điền khi có CDN đứng trước. */
   AWS_S3_PUBLIC_URL: z.string().url().optional(),

@@ -234,6 +234,13 @@ export class RoadmapUseCases {
       seen.add(course.courseId);
     }
 
+    // Khoá nháp của giảng viên khác: thêm vào là đọc được tiêu đề nội dung chưa phát hành, và
+    // chủ khoá không xoá được khoá đó nữa (roadmap_courses RESTRICT) — rà soát 2026-11-30, B-06.
+    // Không nêu tên để khỏi lộ chính thứ đang chặn.
+    if (await this.roadmaps.countForeignUnpublishedCourses(courses.map((c) => c.courseId), roadmap.createdBy)) {
+      throw new BusinessRuleViolation('Chỉ thêm được khóa học đã công khai, hoặc khóa học chưa công khai của chính bạn.');
+    }
+
     // Lộ trình đang công khai: khoá nháp thêm vào là một bước bắt buộc mà học viên mở ra 404,
     // nên lộ trình (và chứng chỉ của nó) không bao giờ hoàn thành được.
     if (roadmap.status === 'published') {

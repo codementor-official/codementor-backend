@@ -24,7 +24,7 @@ export class GetExerciseReferencesUseCase {
     }
 
     const [courses, blockers] = await Promise.all([
-      this.exercises.findReferencingCourses(id),
+      this.exercises.findReferencingCourses(id, user.role === 'admin' ? null : (user.id ?? '00000000-0000-0000-0000-000000000000')),
       this.exercises.findBlockers(id),
     ]);
     return { courses, blockers: activeBlockers(blockers) };

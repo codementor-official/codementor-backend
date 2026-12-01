@@ -9,6 +9,7 @@ import {
   AlreadyExists,
   BusinessRuleViolation,
   InUse,
+  InvalidInput,
   NotAuthorized,
   NotFound,
   type UsageBlocker,
@@ -26,6 +27,7 @@ import {
   type AuthenticatedUser,
   type Page,
   type PresignedUpload,
+  sanitizeRichHtml,
 } from '@codementor/platform';
 import { Course } from '../domain/model/course';
 import { EXERCISE_APPROVAL_PORT, type ExerciseApprovalPort } from '../domain/port/exercise-approval.port';
@@ -256,7 +258,7 @@ export class CourseUseCases {
     }
 
     const [roadmaps, blockers] = await Promise.all([
-      this.courses.findReferencingRoadmaps(id),
+      this.courses.findReferencingRoadmaps(id, user.role === 'admin' ? null : (user.id ?? '00000000-0000-0000-0000-000000000000')),
       this.courses.findBlockers(id),
     ]);
     return { roadmaps, blockers: activeBlockers(blockers) };
@@ -314,6 +316,15 @@ export class CourseUseCases {
 
     const valid = validateCurriculum(chapters);
     if (valid.isFail) throw valid.error;
+
+    // Id do client gửi: id của khoá khác thì upsert theo id sẽ ghi đè chương/bài của khoá đó,
+    // kể cả khoá của giảng viên khác (rà soát 2026-11-30, B-01).
+    const foreign = await this.courses.countForeignCurriculumIds(
+      id,
+      chapters.map((c) => c.id).filter((x): x is string => !!x),
+      chapters.flatMap((c) => c.lessons.map((l) => l.id)).filter((x): x is string => !!x),
+    );
+    if (foreign > 0) throw new InvalidInput('Chương hoặc bài học không thuộc khóa học này');
 
     // Khoá đang công khai: học viên thấy curriculum ngay khi lưu, nên bài code chưa công
     // khai gắn vào là một ô 404 với họ. Lúc gửi duyệt thì được (duyệt kèm), lúc này thì không.
@@ -386,6 +397,8 @@ export class CourseUseCases {
       .flatMap((chapter) => chapter.lessons)
       .find((candidate) => candidate.id === lessonId);
     if (!lesson) throw new NotFound('Bài học', lessonId);
+    // B-02: HTML lọc trước khi lưu — trang học viên và trang duyệt của admin render thẳng nó.
+    if (content.contentHtml !== undefined) content = { ...content, contentHtml: sanitizeRichHtml(content.contentHtml) };
 
     /*
      * Thời lượng bài phải chứa nổi video của nó. Cùng một luật cho video tải lên và video

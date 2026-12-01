@@ -8,6 +8,11 @@ import { ValueObject } from '@codementor/kernel';
  */
 export class Handle extends ValueObject<{ value: string }> {
   private static readonly PATTERN = /^[a-z0-9](?:[a-z0-9_-]{1,28}[a-z0-9])$/;
+  /** Tên dễ bị dùng mạo danh hệ thống hoặc đụng đường dẫn (rà soát 2026-11-30, D-07). */
+  private static readonly RESERVED = new Set([
+    'admin', 'administrator', 'root', 'system', 'support', 'help', 'staff', 'moderator', 'mod',
+    'codementor', 'api', 'www', 'mail', 'security', 'official', 'lecturer', 'learner', 'me',
+  ]);
 
   private constructor(value: string) {
     super({ value });
@@ -22,6 +27,9 @@ export class Handle extends ValueObject<{ value: string }> {
           { handle: raw },
         ),
       );
+    }
+    if (Handle.RESERVED.has(normalized)) {
+      return Result.fail(new InvalidInput('Handle này được dành riêng cho hệ thống, hãy chọn tên khác', { handle: raw }));
     }
     return Result.ok(new Handle(normalized));
   }
