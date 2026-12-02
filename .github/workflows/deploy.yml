@@ -24,6 +24,10 @@ jobs:
     timeout-minutes: 30
     environment: production
     steps:
+      # Cần để có scripts/deploy-ec2.sh trên runner (script tự SSH vào EC2 chạy phần dựng).
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - name: Cấu hình SSH
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
