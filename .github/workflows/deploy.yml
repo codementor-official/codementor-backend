@@ -1,0 +1,53 @@
+name: Deploy to EC2
+
+# Chạy sau khi CI trên main xanh. Cũng bấm tay được (workflow_dispatch).
+# Cần environment `production` với secrets: EC2_HOST, EC2_USER, EC2_SSH_KEY.
+# Bật "Required reviewers" ở environment nếu muốn duyệt tay trước khi lên prod.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    steps:
+      - name: Cấu hình SSH
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/deploy.pem
+          chmod 600 ~/.ssh/deploy.pem
+          ssh-keyscan -H "$EC2_HOST" >> ~/.ssh/known_hosts
+
+      # deploy-ec2.sh nằm ở /opt/codementor-backend, nên kéo mã trước rồi chạy bản vừa kéo.
+      # Không chạy migrate-postgres.sh: sổ migration prod lệch, áp từng file bằng tay.
+      - name: Kéo mã và deploy
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          ssh -i ~/.ssh/deploy.pem "$EC2_USER@$EC2_HOST" \
+            "cd /opt/codementor-backend && git fetch origin main && git merge --ff-only $SHA"
+          SSH_KEY=~/.ssh/deploy.pem bash scripts/deploy-ec2.sh "$EC2_USER@$EC2_HOST"
+
+      - name: Smoke test
+        env:
+          API_URL: ${{ vars.API_BASE_URL }}
+        if: env.API_URL != ''
+        run: curl --fail --retry 10 --retry-delay 6 --retry-all-errors -sS "$API_URL/api/v1/health" -o /dev/null
