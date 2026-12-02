@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  node:
+    name: Lint, test, build (NestJS)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Client Prisma phải có trước khi tsc/jest chạm vào @prisma/client.
+      - run: npx prisma generate
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build:all
+
+  python:
+    name: ${{ matrix.service }} (ruff, pytest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [ai-service, judge-service]
+    defaults:
+      run:
+        working-directory: apps/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: apps/${{ matrix.service }}/uv.lock
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      # judge chấm bài trong container; test cần image sandbox (runner có sẵn Docker).
+      - if: matrix.service == 'judge-service'
+        run: ./scripts/build-images.sh
+      - run: uv run pytest
+
+  docker:
+    name: Docker image builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: NestJS image (dùng chung cho 8 service)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          cache-from: type=gha,scope=nest
+          cache-to: type=gha,scope=nest,mode=max
+      - name: ai-service image
+        uses: docker/build-push-action@v6
+        with:
+          context: apps/ai-service
+          push: false
+          cache-from: type=gha,scope=ai
+          cache-to: type=gha,scope=ai,mode=max
