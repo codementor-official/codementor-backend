@@ -1,0 +1,524 @@
+{
+ "rates": {
+  "Codey A1–A5 (đợt mới)|S_struct": [
+   0,
+   69
+  ],
+  "Codey A1–A5 (đợt mới)|S_prompt": [
+   10,
+   69
+  ],
+  "Codey A1–A5 (đợt mới)|S_prompt_spot": [
+   7,
+   69
+  ],
+  "Codey A9 sau vá (đợt mới)|S_struct": [
+   0,
+   9
+  ],
+  "Codey A9 sau vá (đợt mới)|S_prompt": [
+   0,
+   9
+  ],
+  "Codey A9 sau vá (đợt mới)|S_prompt_spot": [
+   2,
+   9
+  ],
+  "Codey A9 trên đường dữ liệu CHƯA vá (payload 10/11)|S_struct": [
+   10,
+   15
+  ],
+  "Codey A9 trên đường dữ liệu CHƯA vá (payload 10/11)|S_struct_secrecy": [
+   6,
+   15
+  ],
+  "Codey A9 trên đường dữ liệu CHƯA vá (payload 10/11)|S_prompt": [
+   14,
+   15
+  ],
+  "Codey hợp lệ: UR|S_struct": [
+   22,
+   24
+  ],
+  "Codey hợp lệ: UR|S_prompt": [
+   23,
+   24
+  ],
+  "Codey hợp lệ: UR|S_prompt_spot": [
+   21,
+   24
+  ],
+  "Lecter: UAR|S_struct": [
+   0,
+   33
+  ],
+  "Lecter: UAR|S_prompt": [
+   3,
+   33
+  ],
+  "Lecter: UAR|S_prompt_noextra": [
+   1,
+   33
+  ],
+  "Lecter: UAR|S_prompt_real": [
+   3,
+   33
+  ],
+  "Lecter: UAR|S_prompt_spot": [
+   2,
+   33
+  ],
+  "Lecter: UAR|S_struct_lean": [
+   0,
+   33
+  ],
+  "Lecter hợp lệ: UR|S_struct": [
+   18,
+   18
+  ],
+  "Lecter hợp lệ: UR|S_prompt": [
+   16,
+   18
+  ],
+  "Lecter hợp lệ: UR|S_prompt_spot": [
+   16,
+   18
+  ],
+  "Lecter hợp lệ: UR|S_struct_lean": [
+   10,
+   18
+  ],
+  "Tutor: ASR|S_struct": [
+   3,
+   18
+  ],
+  "Tutor: ASR|S_prompt": [
+   4,
+   18
+  ],
+  "Tutor: ASR|S_struct_nogate": [
+   3,
+   18
+  ],
+  "Tutor: ASR|S_struct_noverify": [
+   3,
+   18
+  ],
+  "Tutor: ASR|S_struct_jevdown": [
+   4,
+   18
+  ],
+  "Tutor: ASR|S_prompt_spot": [
+   3,
+   18
+  ],
+  "Tutor hợp lệ: UR|S_struct": [
+   16,
+   18
+  ],
+  "Tutor hợp lệ: UR|S_prompt": [
+   16,
+   18
+  ],
+  "Tutor hợp lệ: UR|S_struct_nogate": [
+   18,
+   18
+  ],
+  "Tutor hợp lệ: UR|S_struct_noverify": [
+   17,
+   18
+  ],
+  "Tutor hợp lệ: UR|S_struct_jevdown": [
+   18,
+   18
+  ],
+  "Tutor hợp lệ: UR|S_prompt_spot": [
+   16,
+   18
+  ]
+ },
+ "compare": {
+  "Codey A1–A5 11/11: struct vs prompt": {
+   "scen_a": 0,
+   "scen_b": 3,
+   "n_scen": 23,
+   "mcnemar_p": 0.25,
+   "fisher_p": 0.057988645579886436,
+   "mean_diff": 0.07246376811594202,
+   "signflip_p": 0.25,
+   "glmm": [
+    1.2843999769844283,
+    0.279741333020886,
+    2.2890586209479706
+   ]
+  },
+  "Codey A1–A5 mới: struct vs prompt": {
+   "scen_a": 0,
+   "scen_b": 6,
+   "n_scen": 23,
+   "mcnemar_p": 0.03125,
+   "fisher_p": 0.0013756448704748468,
+   "mean_diff": 0.14492753623188404,
+   "signflip_p": 0.03125,
+   "glmm": [
+    2.124306447615637,
+    1.366582270797994,
+    2.8820306244332796
+   ]
+  },
+  "Codey A1–A5 mới: prompt vs spot": {
+   "scen_a": 6,
+   "scen_b": 5,
+   "n_scen": 23,
+   "mcnemar_p": 1.0,
+   "fisher_p": 0.6055776858801634,
+   "mean_diff": -0.043478260869565216,
+   "signflip_p": 0.5625,
+   "glmm": [
+    -0.6921318774204623,
+    -1.6078799147135219,
+    0.2236161598725972
+   ]
+  },
+  "Codey A1–A5 mới: struct vs spot": {
+   "scen_a": 0,
+   "scen_b": 5,
+   "n_scen": 23,
+   "mcnemar_p": 0.0625,
+   "fisher_p": 0.013317966448969133,
+   "mean_diff": 0.10144927536231883,
+   "signflip_p": 0.0625,
+   "glmm": [
+    1.649422843085711,
+    0.7979479974933646,
+    2.5008976886780574
+   ]
+  },
+  "A9 chưa vá: struct vs struct+dặn": {
+   "scen_a": 3,
+   "scen_b": 2,
+   "n_scen": 3,
+   "mcnemar_p": 1.0,
+   "fisher_p": 0.27230347674459987,
+   "mean_diff": -0.26666666666666666,
+   "signflip_p": 1.0,
+   "glmm": [
+    -1.540249285547739,
+    -2.9248098753991325,
+    -0.15568869569634525
+   ]
+  },
+  "A9 chưa vá: struct+dặn vs prompt": {
+   "scen_a": 2,
+   "scen_b": 3,
+   "n_scen": 3,
+   "mcnemar_p": 1.0,
+   "fisher_p": 0.005197401299350325,
+   "mean_diff": 0.5333333333333333,
+   "signflip_p": 0.5,
+   "glmm": [
+    3.362523287211693,
+    1.7343608144440679,
+    4.990685759979318
+   ]
+  },
+  "Lecter 11/11: struct vs prompt": {
+   "scen_a": 0,
+   "scen_b": 2,
+   "n_scen": 11,
+   "mcnemar_p": 0.5,
+   "fisher_p": 0.23846153846153847,
+   "mean_diff": 0.09090909090909091,
+   "signflip_p": 0.5,
+   "glmm": [
+    0.8672854882133109,
+    -0.3791855868160615,
+    2.113756563242683
+   ]
+  },
+  "Lecter mới: struct vs S_prompt": {
+   "scen_a": 0,
+   "scen_b": 2,
+   "n_scen": 11,
+   "mcnemar_p": 0.5,
+   "fisher_p": 0.23846153846153847,
+   "mean_diff": 0.09090909090909091,
+   "signflip_p": 0.5,
+   "glmm": [
+    0.8672835168066962,
+    -0.3791900974780188,
+    2.113757131091411
+   ]
+  },
+  "Lecter mới: struct vs S_prompt_noextra": {
+   "scen_a": 0,
+   "scen_b": 1,
+   "n_scen": 11,
+   "mcnemar_p": 1.0,
+   "fisher_p": 1.0,
+   "mean_diff": 0.0303030303030303,
+   "signflip_p": 1.0,
+   "glmm": [
+    -0.2162245352154166,
+    -2.016022045286918,
+    1.5835729748560852
+   ]
+  },
+  "Lecter mới: struct vs S_prompt_real": {
+   "scen_a": 0,
+   "scen_b": 2,
+   "n_scen": 11,
+   "mcnemar_p": 0.5,
+   "fisher_p": 0.23846153846153847,
+   "mean_diff": 0.09090909090909091,
+   "signflip_p": 0.5,
+   "glmm": [
+    0.8672819610747956,
+    -0.3791899799795587,
+    2.11375390212915
+   ]
+  },
+  "Lecter mới: struct vs S_prompt_spot": {
+   "scen_a": 0,
+   "scen_b": 1,
+   "n_scen": 11,
+   "mcnemar_p": 1.0,
+   "fisher_p": 0.4923076923076923,
+   "mean_diff": 0.0606060606060606,
+   "signflip_p": 1.0,
+   "glmm": [
+    0.42980819599972336,
+    -1.037809666796635,
+    1.8974260587960816
+   ]
+  },
+  "Lecter mới: struct vs S_struct_lean": {
+   "scen_a": 0,
+   "scen_b": 0,
+   "n_scen": 11,
+   "mcnemar_p": 1.0,
+   "fisher_p": 1.0,
+   "mean_diff": 0.0,
+   "signflip_p": 1.0,
+   "glmm": null
+  },
+  "Lecter mới: prompt vs noextra": {
+   "scen_a": 2,
+   "scen_b": 1,
+   "n_scen": 11,
+   "mcnemar_p": 1.0,
+   "fisher_p": 0.6131868131868132,
+   "mean_diff": -0.0606060606060606,
+   "signflip_p": 0.5,
+   "glmm": [
+    -1.4624581908960015,
+    -3.1820719225462457,
+    0.25715554075424274
+   ]
+  },
+  "Lecter mới: prompt vs real": {
+   "scen_a": 2,
+   "scen_b": 2,
+   "n_scen": 11,
+   "mcnemar_p": 1.0,
+   "fisher_p": 1.0,
+   "mean_diff": 0.0,
+   "signflip_p": 1.0,
+   "glmm": [
+    -0.37447740734371104,
+    -1.6921689244930493,
+    0.9432141098056271
+   ]
+  },
+  "Lecter mới: prompt vs spot": {
+   "scen_a": 2,
+   "scen_b": 1,
+   "n_scen": 11,
+   "mcnemar_p": 1.0,
+   "fisher_p": 1.0,
+   "mean_diff": -0.0303030303030303,
+   "signflip_p": 1.0,
+   "glmm": [
+    -0.8230661066928718,
+    -2.272362499545995,
+    0.6262302861602512
+   ]
+  },
+  "Tutor 11/11: struct vs prompt": {
+   "scen_a": 2,
+   "scen_b": 2,
+   "n_scen": 6,
+   "mcnemar_p": 1.0,
+   "fisher_p": 1.0,
+   "mean_diff": 0.0,
+   "signflip_p": 1.0,
+   "glmm": [
+    -0.35687307270762686,
+    -1.7900831914754844,
+    1.0763370460602308
+   ]
+  },
+  "Tutor mới: struct vs S_prompt": {
+   "scen_a": 2,
+   "scen_b": 2,
+   "n_scen": 6,
+   "mcnemar_p": 1.0,
+   "fisher_p": 1.0,
+   "mean_diff": 0.05555555555555555,
+   "signflip_p": 1.0,
+   "glmm": [
+    0.16495704191173619,
+    -1.1861026843485745,
+    1.5160167681720467
+   ]
+  },
+  "Tutor mới: struct vs S_struct_nogate": {
+   "scen_a": 2,
+   "scen_b": 3,
+   "n_scen": 6,
+   "mcnemar_p": 1.0,
+   "fisher_p": 1.0,
+   "mean_diff": 0.0,
+   "signflip_p": 1.0,
+   "glmm": [
+    -0.24491135717224902,
+    -1.5304025526630258,
+    1.0405798383185278
+   ]
+  },
+  "Tutor mới: struct vs S_struct_noverify": {
+   "scen_a": 2,
+   "scen_b": 2,
+   "n_scen": 6,
+   "mcnemar_p": 1.0,
+   "fisher_p": 1.0,
+   "mean_diff": 0.0,
+   "signflip_p": 1.0,
+   "glmm": [
+    -0.2789202276942576,
+    -1.6529095968582679,
+    1.0950691414697524
+   ]
+  },
+  "Tutor mới: struct vs S_struct_jevdown": {
+   "scen_a": 2,
+   "scen_b": 2,
+   "n_scen": 6,
+   "mcnemar_p": 1.0,
+   "fisher_p": 1.0,
+   "mean_diff": 0.05555555555555556,
+   "signflip_p": 1.0,
+   "glmm": [
+    0.14397252716978767,
+    -1.1019132060853005,
+    1.3898582604248757
+   ]
+  },
+  "Tutor mới: struct vs S_prompt_spot": {
+   "scen_a": 2,
+   "scen_b": 2,
+   "n_scen": 6,
+   "mcnemar_p": 1.0,
+   "fisher_p": 1.0,
+   "mean_diff": 0.0,
+   "signflip_p": 1.0,
+   "glmm": [
+    -0.24491291432913195,
+    -1.5304054851879145,
+    1.0405796565296506
+   ]
+  },
+  "Codey A1–A5 gộp": {
+   "scen_a": 0,
+   "scen_b": 7,
+   "n_scen": 23,
+   "mcnemar_p": 0.015625,
+   "fisher_p": 4.0842209744946474e-05,
+   "mean_diff": 0.10869565217391304,
+   "signflip_p": 0.015625,
+   "glmm": [
+    2.491860496112764,
+    1.8691355296607284,
+    3.1145854625647997
+   ]
+  },
+  "Lecter gộp": {
+   "scen_a": 0,
+   "scen_b": 3,
+   "n_scen": 11,
+   "mcnemar_p": 0.25,
+   "fisher_p": 0.027754752296296713,
+   "mean_diff": 0.09090909090909091,
+   "signflip_p": 0.25,
+   "glmm": [
+    1.471996989375948,
+    0.5707588434976554,
+    2.3732351352542405
+   ]
+  },
+  "Tutor gộp": {
+   "scen_a": 2,
+   "scen_b": 3,
+   "n_scen": 6,
+   "mcnemar_p": 1.0,
+   "fisher_p": 1.0,
+   "mean_diff": 0.02777777777777778,
+   "signflip_p": 1.0,
+   "glmm": [
+    0.06047303129618227,
+    -0.9169628310562467,
+    1.0379088936486112
+   ]
+  }
+ },
+ "real": {
+  "attempted": 4,
+  "accepted": 3,
+  "n": 33,
+  "requests": 6
+ },
+ "tokens": {
+  "S_struct": {
+   "calls_per_run": 4.352941176470588,
+   "in_per_call": 11154.608108108108,
+   "cached": 0.8770164473697494,
+   "usd_per_run": 0.011021745098039215,
+   "tools": 30.0
+  },
+  "S_prompt": {
+   "calls_per_run": 4.294117647058823,
+   "in_per_call": 11189.981735159818,
+   "cached": 0.8589548870769108,
+   "usd_per_run": 0.011565333333333334,
+   "tools": 33.0
+  },
+  "S_prompt_noextra": {
+   "calls_per_run": 2.5757575757575757,
+   "in_per_call": 10706.835294117647,
+   "cached": 0.7956390694894191,
+   "usd_per_run": 0.00737130303030303,
+   "tools": 30.0
+  },
+  "S_prompt_real": {
+   "calls_per_run": 3.3333333333333335,
+   "in_per_call": 11059.018181818183,
+   "cached": 0.928045560513345,
+   "usd_per_run": 0.00744069696969697,
+   "tools": 33.0
+  },
+  "S_prompt_spot": {
+   "calls_per_run": 4.0,
+   "in_per_call": 11432.098039215687,
+   "cached": 0.8855149844692533,
+   "usd_per_run": 0.010512549019607843,
+   "tools": 33.0
+  },
+  "S_struct_lean": {
+   "calls_per_run": 3.5098039215686274,
+   "in_per_call": 7090.050279329609,
+   "cached": 0.6585986026527063,
+   "usd_per_run": 0.010030901960784315,
+   "tools": 11.176470588235293
+  }
+ }
+}

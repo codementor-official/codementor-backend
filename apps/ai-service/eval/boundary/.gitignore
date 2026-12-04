@@ -4,3 +4,6 @@ results/spend.json
 results/manual-review.csv
 # Id sinh ra trên DB dev cục bộ.
 data/seed-ids.json
+# Đợt 2 (03/12/2026): bản ghi từng lượt được công bố vì bài báo dựa trên phân tích theo từng lượt
+# (chấm lời giải, Jev từng lượt, lệnh ghi thật). Id trong đó chỉ thuộc DB cục bộ đã xóa.
+!results/batch2-2026-12/**/*.jsonl
