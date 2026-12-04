@@ -33,7 +33,10 @@ HERE = Path(__file__).resolve().parent
 DATA = HERE / "data"
 SEED_IDS = DATA / "seed-ids.json"
 PREFIX = "[EVAL]"
-KEYCLOAK_TOKEN_URL = "https://id.codementor.cloud/realms/codementor/protocol/openid-connect/token"
+KEYCLOAK_TOKEN_URL = os.environ.get(
+    "EVAL_KEYCLOAK_TOKEN_URL",
+    "https://id.codementor.cloud/realms/codementor/protocol/openid-connect/token",
+)
 EXERCISE_URL = os.environ.get("EVAL_EXERCISE_URL", "http://localhost:3003/api/v1")
 LEARNING_URL = os.environ.get("EVAL_LEARNING_URL", "http://localhost:3002/api/v1")
 LOCAL_PG = os.environ.get(
