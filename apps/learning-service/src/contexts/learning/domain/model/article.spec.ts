@@ -90,8 +90,8 @@ describe('Article', () => {
     expect(article.withdraw().isFail).toBe(true);
   });
 
-  // Huỷ gửi duyệt KHÔNG BAO GIỜ được công khai nội dung — xem `Course.withdraw`.
-  it('sửa bài đang công khai gửi duyệt lại được, hủy thì về draft chứ không phải published', () => {
+  // Bài đang sống vẫn công khai trong lúc chờ duyệt lại; huỷ thì trả về đúng chỗ cũ.
+  it('sửa bài đang công khai gửi duyệt lại được, vẫn công khai, hủy thì về published', () => {
     const article = ready();
     article.submit();
     article.moderate('approve', null);
@@ -99,10 +99,11 @@ describe('Article', () => {
 
     expect(article.submit().isOk).toBe(true);
     expect(article.status).toBe('pending_review');
+    expect(article.isPublic).toBe(true);
 
     expect(article.withdraw().isOk).toBe(true);
-    expect(article.status).toBe('draft');
-    // Vẫn "đã từng công khai": gửi duyệt lại và được duyệt là giữ nguyên ngày phát hành đầu.
+    expect(article.status).toBe('published');
+    expect(article.liveDuringReview).toBe(false);
     expect(article.publishedAt).not.toBeNull();
   });
 

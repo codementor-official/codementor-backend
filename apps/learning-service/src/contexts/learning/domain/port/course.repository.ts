@@ -47,6 +47,8 @@ export interface CourseListItem {
    * vào thông báo sẽ dẫn tới một màn hình không có gì.
    */
   removalRequested: boolean;
+  /** `pending_review` nhưng vẫn công khai: bản đang sống chờ duyệt lại. */
+  liveDuringReview: boolean;
   updatedAt: Date;
 }
 

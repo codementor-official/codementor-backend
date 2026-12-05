@@ -89,6 +89,8 @@ export interface CourseView {
   createdBy: string | null;
   rejectionReason: string | null;
   removalRequested: boolean;
+  /** `pending_review` nhưng vẫn công khai: bản đang sống chờ duyệt lại. */
+  liveDuringReview: boolean;
   /** Ghi chú tác giả gửi kèm lần duyệt đang chờ. Xem `Course.submitNote`. */
   submitNote: string | null;
   /** `true` khi lần gửi duyệt tới sẽ là gửi LẠI, tức là bắt buộc có ghi chú. */
@@ -118,6 +120,7 @@ function toView(course: Course, chapters?: StoredChapter[]): CourseView {
     createdBy: course.createdBy,
     rejectionReason: course.rejectionReason,
     removalRequested: course.removalRequested,
+    liveDuringReview: course.liveDuringReview,
     submitNote: course.submitNote,
     requiresSubmitNote: course.requiresSubmitNote,
     publishedAt: course.publishedAt?.toISOString() ?? null,
@@ -237,15 +240,20 @@ export class CourseUseCases {
 
   async get(user: AuthenticatedUser, id: string): Promise<CourseView> {
     const course = await this.mustFind(id);
+    const manager = canEditCourse(user, { created_by: course.createdBy });
     if (
-      course.status !== 'published' &&
-      !canEditCourse(user, { created_by: course.createdBy }) &&
+      !course.isPublic &&
+      !manager &&
       !(user.actorType === 'human' && !!user.id && (await this.access.hasAccess(user.id, id)))
     ) {
       throw new NotFound('Khóa học', id);
     }
     const offer = await this.access.offer(requireHumanId(user), id, user.role==='admin');
-    return { ...toView(course, await this.courses.findCurriculum(id)), ...offer };
+    const view = toView(course, await this.courses.findCurriculum(id));
+    // Người học không thấy quy trình duyệt: khoá đang sống là `published`, ghi chú của tác giả
+    // và lý do duyệt không rời khỏi studio.
+    if (!manager) Object.assign(view, { status: course.isPublic ? 'published' : course.status, rejectionReason: null, submitNote: null });
+    return { ...view, ...offer };
   }
 
   async getReferences(
@@ -253,7 +261,7 @@ export class CourseUseCases {
     id: string,
   ): Promise<{ roadmaps: { id: string; title: string; slug: string }[]; blockers: UsageBlocker[] }> {
     const course = await this.mustFind(id);
-    if (course.status !== 'published' && !canEditCourse(user, { created_by: course.createdBy })) {
+    if (!course.isPublic && !canEditCourse(user, { created_by: course.createdBy })) {
       throw new NotFound('Khóa học', id);
     }
 
@@ -664,6 +672,8 @@ export class CourseUseCases {
     const entity = await this.mustFind(id);
     assertSameVersion(entity.updatedAt, seenUpdatedAt);
     const expectedUpdatedAt = entity.updatedAt;
+    // Duyệt bản cập nhật của khoá đang sống không phải "có khoá mới" với người học.
+    const wasPublic = entity.isPublic;
     const moderated = entity.moderate(decision, reason);
     if (moderated.isFail) throw moderated.error;
 
@@ -678,7 +688,7 @@ export class CourseUseCases {
     // Phát SAU khi ghi thành công, và chỉ khi khoá học thực sự vừa mở cho người học.
     // `announcePublished` là báo cho NGƯỜI HỌC "có khoá mới"; `announceModerated` ngay
     // dưới đây báo riêng cho TÁC GIẢ, ở mọi quyết định trừ `restore`.
-    if (decision === 'approve') {
+    if (decision === 'approve' && !wasPublic) {
       await this.announcePublished(entity);
     }
     await this.announceModerated(entity, decision, reason, {

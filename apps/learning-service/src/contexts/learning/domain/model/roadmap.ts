@@ -34,6 +34,8 @@ interface RoadmapProps {
   status: ContentStatus;
   createdBy: string | null;
   rejectionReason: string | null;
+  /** Đang chờ duyệt lại một lộ trình đã công khai: học viên vẫn thấy nó. Chỉ `true` khi `pending_review`. */
+  liveDuringReview: boolean;
   publishedAt: Date | null;
   /** Chủ đề tác giả tự gắn (`roadmap_tags`). Chủ đề của khóa học bên trong KHÔNG ở đây. */
   tagIds: string[];
@@ -121,6 +123,7 @@ export class Roadmap extends AggregateRoot<string> {
         status: 'draft',
         createdBy: params.createdBy,
         rejectionReason: null,
+        liveDuringReview: false,
         publishedAt: null,
         tagIds: [],
         updatedAt: new Date(),
@@ -173,6 +176,13 @@ export class Roadmap extends AggregateRoot<string> {
   get publishedAt(): Date | null {
     return this.props.publishedAt;
   }
+  get liveDuringReview(): boolean {
+    return this.props.liveDuringReview;
+  }
+  /** Người học mới thấy được — kể cả khi bản cập nhật đang chờ duyệt lại. Xem `Course.isPublic`. */
+  get isPublic(): boolean {
+    return this.props.status === 'published' || this.props.liveDuringReview;
+  }
   get updatedAt(): Date {
     return this.props.updatedAt;
   }
@@ -182,7 +192,7 @@ export class Roadmap extends AggregateRoot<string> {
   }
 
   get isDeletable(): boolean {
-    return this.props.status !== 'published';
+    return !this.isPublic;
   }
 
   /** Đang chờ admin duyệt yêu cầu xin gỡ — xem chú thích cùng tên ở `Course`. */
@@ -273,8 +283,7 @@ export class Roadmap extends AggregateRoot<string> {
    */
   submit(courses: { status: ContentStatus }[]): Result<true, BusinessRuleViolation> {
     // `published` nằm trong danh sách này để một lộ trình đã đăng vẫn sửa được: tác giả
-    // lưu bản chỉnh rồi gửi duyệt lại — bản cũ ẩn khỏi danh mục cho tới khi admin duyệt
-    // bản mới, không lặng lẽ thay nội dung một lộ trình đang công khai mà không ai xem lại.
+    // lưu bản chỉnh rồi gửi duyệt lại. Lộ trình vẫn công khai trong lúc chờ — xem `Course.submit`.
     const allowed: ContentStatus[] = ['draft', 'changes_requested', 'rejected', 'published'];
     if (!allowed.includes(this.props.status)) {
       return Result.fail(
@@ -300,6 +309,10 @@ export class Roadmap extends AggregateRoot<string> {
       );
     }
 
+    if (this.removalRequested) {
+      return Result.fail(new BusinessRuleViolation('Đang chờ duyệt yêu cầu xin gỡ'));
+    }
+    this.props.liveDuringReview = this.props.status === 'published';
     this.props.status = 'pending_review';
     this.props.rejectionReason = null;
     this.props.updatedAt = new Date();
@@ -326,12 +339,13 @@ export class Roadmap extends AggregateRoot<string> {
       }
       this.props.status = 'pending_review';
       this.props.rejectionReason = null;
+      this.props.liveDuringReview = false;
       this.props.updatedAt = new Date();
       return Result.ok(true);
     }
 
     if (decision === 'archive') {
-      if (this.props.status !== 'published') {
+      if (!this.isPublic) {
         return Result.fail(new BusinessRuleViolation('Chỉ gỡ được nội dung đang công khai'));
       }
       // Bắt buộc nêu lý do, cùng luật với reject/request_changes bên dưới: đây luôn là
@@ -342,6 +356,7 @@ export class Roadmap extends AggregateRoot<string> {
       }
       this.props.status = 'archived';
       this.props.rejectionReason = reason.trim();
+      this.props.liveDuringReview = false;
       this.props.updatedAt = new Date();
       return Result.ok(true);
     }
@@ -395,6 +410,7 @@ export class Roadmap extends AggregateRoot<string> {
 
     if (decision === 'approve') {
       this.props.status = 'published';
+      this.props.liveDuringReview = false;
       this.props.publishedAt ??= new Date();
       this.props.rejectionReason = null;
       this.props.updatedAt = new Date();
@@ -404,7 +420,9 @@ export class Roadmap extends AggregateRoot<string> {
     if (!reason?.trim()) {
       return Result.fail(new InvalidInput('Phải nêu lý do khi từ chối hoặc yêu cầu sửa'));
     }
+    // Từ chối/yêu cầu sửa lộ trình đang sống là ẩn nó — xem `Course.moderate`.
     this.props.status = decision === 'reject' ? 'rejected' : 'changes_requested';
+    this.props.liveDuringReview = false;
     this.props.rejectionReason = reason.trim();
     this.props.updatedAt = new Date();
     return Result.ok(true);
@@ -433,15 +451,14 @@ export class Roadmap extends AggregateRoot<string> {
     return Result.ok(true);
   }
 
-  /**
-   * Huỷ gửi duyệt — LUÔN về `draft`, không bao giờ về `published`.
-   * Cùng lý do đã ghi đầy đủ ở `Course.withdraw`.
-   */
+  /** Huỷ gửi duyệt: lộ trình đang sống trở lại `published`, còn lại về `draft`. Xem `Course.withdraw`. */
   withdraw(): Result<true, BusinessRuleViolation> {
     if (this.props.status !== 'pending_review') {
       return Result.fail(new BusinessRuleViolation('Lộ trình không ở trạng thái chờ duyệt'));
     }
-    this.props.status = 'draft';
+    this.props.status = this.props.liveDuringReview ? 'published' : 'draft';
+    this.props.liveDuringReview = false;
+    this.props.rejectionReason = null;
     this.props.updatedAt = new Date();
     return Result.ok(true);
   }

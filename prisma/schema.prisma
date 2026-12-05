@@ -21,6 +21,7 @@ model articles {
   status       content_status @default(draft)
   content_ref  String?
   published_at DateTime?      @db.Timestamptz(6)
+  review_requested_at DateTime?    @db.Timestamptz(6)
   created_at   DateTime       @default(now()) @db.Timestamptz(6)
   updated_at   DateTime       @default(now()) @db.Timestamptz(6)
   users        users?         @relation(fields: [author_id], references: [id], onUpdate: NoAction)
@@ -168,6 +169,7 @@ model courses {
   enrollment_count                   Int                   @default(0)
   created_by                         String?               @db.Uuid
   published_at                       DateTime?             @db.Timestamptz(6)
+  review_requested_at                DateTime?             @db.Timestamptz(6)
   created_at                         DateTime              @default(now()) @db.Timestamptz(6)
   updated_at                         DateTime              @default(now()) @db.Timestamptz(6)
   rejection_reason                   String?
@@ -648,6 +650,7 @@ model roadmaps {
   popularity_score     Int                    @default(0)
   created_by           String?                @db.Uuid
   published_at         DateTime?              @db.Timestamptz(6)
+  review_requested_at  DateTime?              @db.Timestamptz(6)
   created_at           DateTime               @default(now()) @db.Timestamptz(6)
   updated_at           DateTime               @default(now()) @db.Timestamptz(6)
   rejection_reason     String?

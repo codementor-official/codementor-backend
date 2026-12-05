@@ -19,6 +19,13 @@ import type {
 } from '../domain/port/course.repository';
 import type { CatalogueTopicSummary } from '../domain/port/catalogue-topic';
 
+/**
+ * Khóa học đang công khai mà gửi duyệt lại được lưu là `published` + `review_requested_at`: mọi
+ * truy vấn phía học viên (lọc `status = 'published'`, rải ở nhiều service) vẫn thấy nó. Studio
+ * và hàng chờ duyệt đọc nó là `pending_review` qua biểu thức này.
+ */
+const WORKFLOW_STATUS = Prisma.sql`(CASE WHEN c.review_requested_at IS NULL THEN c.status::text ELSE 'pending_review' END)`;
+
 interface CourseListRow extends Omit<CourseListItem, 'topics'> {
   topics: CourseListItem['topics'] | null;
 }
@@ -37,6 +44,7 @@ interface CourseRow {
   status: string;
   created_by: string | null;
   rejection_reason: string | null;
+  live_during_review: boolean;
   published_at: Date | null;
   total_chapters: number;
   total_lessons: number;
@@ -64,7 +72,8 @@ export class PrismaCourseRepository implements CourseRepository {
     const rows = await this.prisma.$queryRaw<CourseRow[]>`
       SELECT c.id, c.slug::text AS slug, c.title, c.description, c.cover_image_url,
              c.level::text AS level, c.duration_hours, c.instructor_id, c.prerequisite_note,
-             c.progression_mode::text AS progression_mode, c.status::text AS status,
+             c.progression_mode::text AS progression_mode, ${WORKFLOW_STATUS} AS status,
+             (c.review_requested_at IS NOT NULL) AS live_during_review,
              c.created_by, c.rejection_reason, c.published_at, c.total_chapters, c.total_lessons,
              c.updated_at,
              COALESCE(
@@ -86,7 +95,7 @@ export class PrismaCourseRepository implements CourseRepository {
     if (filter.ids) where.push(Prisma.sql`c.id = ANY(${filter.ids}::uuid[])`);
     if (filter.createdBy !== null) where.push(Prisma.sql`c.created_by = ${filter.createdBy}::uuid`);
     if (filter.publishedOnly) where.push(Prisma.sql`c.status = 'published'`);
-    if (filter.pendingOnly) where.push(Prisma.sql`c.status = 'pending_review'`);
+    if (filter.pendingOnly) where.push(Prisma.sql`${WORKFLOW_STATUS} = 'pending_review'`);
     if (filter.excludeDraft && !filter.status) where.push(Prisma.sql`c.status <> 'draft'`);
     if (filter.level) where.push(Prisma.sql`c.level = ${filter.level}::current_level`);
     if (filter.topicIds?.length) {
@@ -96,7 +105,7 @@ export class PrismaCourseRepository implements CourseRepository {
           AND selected_topic.tag_id = ANY (${filter.topicIds}::uuid[])
       )`);
     }
-    if (filter.status) where.push(Prisma.sql`c.status = ${filter.status}::content_status`);
+    if (filter.status) where.push(Prisma.sql`${WORKFLOW_STATUS} = ${filter.status}`);
     if (filter.authorId) where.push(Prisma.sql`c.created_by = ${filter.authorId}::uuid`);
     if (filter.updatedFrom)
       where.push(Prisma.sql`c.updated_at >= ${filter.updatedFrom}::timestamptz`);
@@ -133,7 +142,9 @@ export class PrismaCourseRepository implements CourseRepository {
 
     const rows = await this.prisma.$queryRaw<CourseListRow[]>`
       SELECT c.id, c.slug::text AS slug, c.title, c.description,
-             c.cover_image_url AS "coverImageUrl", c.level::text AS level, c.status::text AS status,
+             c.cover_image_url AS "coverImageUrl", c.level::text AS level,
+             ${filter.publishedOnly ? Prisma.sql`c.status::text` : WORKFLOW_STATUS} AS status,
+             (c.review_requested_at IS NOT NULL) AS "liveDuringReview",
              c.duration_hours AS "durationHours", c.total_chapters AS "totalChapters",
              c.total_lessons AS "totalLessons", c.created_by AS "createdBy",
              COALESCE((
@@ -144,7 +155,7 @@ export class PrismaCourseRepository implements CourseRepository {
                FROM course_tags ct JOIN tags t ON t.id = ct.tag_id
                WHERE ct.course_id = c.id
              ), '[]'::jsonb) AS topics,
-             u.display_name AS "authorName", (c.status = 'published' AND c.rejection_reason IS NOT NULL) AS "removalRequested",
+             u.display_name AS "authorName", (c.status = 'published' AND c.review_requested_at IS NULL AND c.rejection_reason IS NOT NULL) AS "removalRequested",
              c.updated_at AS "updatedAt"
       FROM courses c
       LEFT JOIN users u ON u.id = c.created_by
@@ -157,9 +168,9 @@ export class PrismaCourseRepository implements CourseRepository {
   async adminSummary(): Promise<CourseAdminSummary> {
     const [statuses, [totals]] = await Promise.all([
       this.prisma.$queryRaw<{ status: string; count: number; removal: number }[]>`
-        SELECT status::text AS status, count(*)::int AS count,
-               count(*) FILTER (WHERE rejection_reason IS NOT NULL)::int AS removal
-        FROM courses GROUP BY status`,
+        SELECT ${WORKFLOW_STATUS} AS status, count(*)::int AS count,
+               count(*) FILTER (WHERE c.rejection_reason IS NOT NULL AND c.review_requested_at IS NULL)::int AS removal
+        FROM courses c GROUP BY 1`,
       this.prisma.$queryRaw<{ enrollments: number; avgRating: string | null }[]>`
         SELECT (SELECT count(*)::int FROM course_enrollments WHERE status <> 'dropped') AS enrollments,
                (SELECT round(avg(rating), 2)::text FROM course_reviews) AS "avgRating"`,
@@ -365,12 +376,14 @@ export class PrismaCourseRepository implements CourseRepository {
         await tx.$executeRaw`
         INSERT INTO courses (id, slug, title, description, cover_image_url, level, duration_hours,
                              instructor_id, prerequisite_note, progression_mode, status,
-                             created_by, rejection_reason, published_at)
+                             created_by, rejection_reason, published_at, review_requested_at)
         VALUES (${course.id}::uuid, ${course.slug}::citext, ${course.title}, ${course.description},
                 ${course.coverImageUrl}, ${course.level}::current_level, ${course.durationHours},
                 ${course.instructorId}::uuid, ${course.prerequisiteNote},
-                ${course.progressionMode}::progression_mode, ${course.status}::content_status,
-                ${course.createdBy}::uuid, ${course.rejectionReason}, ${course.publishedAt})
+                ${course.progressionMode}::progression_mode,
+                ${course.liveDuringReview ? 'published' : course.status}::content_status,
+                ${course.createdBy}::uuid, ${course.rejectionReason}, ${course.publishedAt},
+                ${course.liveDuringReview ? new Date() : null}::timestamptz)
         ON CONFLICT (id) DO UPDATE SET
           slug              = EXCLUDED.slug,
           title             = EXCLUDED.title,
@@ -384,6 +397,8 @@ export class PrismaCourseRepository implements CourseRepository {
           status            = EXCLUDED.status,
           rejection_reason  = EXCLUDED.rejection_reason,
           published_at      = EXCLUDED.published_at,
+          review_requested_at = CASE WHEN EXCLUDED.review_requested_at IS NULL THEN NULL
+                                     ELSE COALESCE(courses.review_requested_at, EXCLUDED.review_requested_at) END,
           updated_at        = now()`;
         await tx.$executeRaw`
           DELETE FROM course_tags
@@ -473,6 +488,7 @@ export class PrismaCourseRepository implements CourseRepository {
       status: row.status as ContentStatus,
       createdBy: row.created_by,
       rejectionReason: row.rejection_reason,
+      liveDuringReview: row.live_during_review,
       publishedAt: row.published_at,
       totalChapters: row.total_chapters,
       totalLessons: row.total_lessons,
