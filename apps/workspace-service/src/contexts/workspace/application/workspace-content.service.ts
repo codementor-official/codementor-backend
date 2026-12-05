@@ -197,7 +197,7 @@ export class WorkspaceContentService {
     assertWritable(detail.plan.restriction);
     const prefix = `workspaces/${detail.id}`;
     if (!this.storage.isDocumentKeyFor(dto.storageKey, prefix))
-      throw new BusinessRuleViolation('Tệp không thuộc Workspace này');
+      throw new BusinessRuleViolation('Tệp không thuộc nhóm này');
     // The stored size is the truth; the size in the request body is never trusted.
     const sizeBytes = await this.storage.objectSize(dto.storageKey);
     if (sizeBytes === null) throw new BusinessRuleViolation('Tệp chưa tồn tại trên storage');
@@ -510,7 +510,7 @@ export class WorkspaceContentService {
     assertFeature(detail.plan, 'advanced_assignments');
     const documents = await this.content.approvedDocumentContext(detail.id, dto.documentIds);
     if (!documents.length)
-      throw new BusinessRuleViolation('Workspace chưa có tài liệu đã duyệt để tạo bản nháp');
+      throw new BusinessRuleViolation('Nhóm chưa có tài liệu đã duyệt để tạo bản nháp');
     const context = documents
       .map(
         (item) => `- ${item.title}${item.previewText ? `: ${item.previewText.slice(0, 500)}` : ''}`,
@@ -518,7 +518,7 @@ export class WorkspaceContentService {
       .join('\n');
     return {
       title: dto.prompt.trim().slice(0, 200),
-      summary: `Bản nháp được tạo từ ${documents.length} tài liệu đã duyệt trong Workspace.`,
+      summary: `Bản nháp được tạo từ ${documents.length} tài liệu đã duyệt trong nhóm.`,
       difficulty: dto.difficulty ?? 'medium',
       source: 'ai',
       sourceDocuments: documents.map(({ id, title }) => ({ id, title })),

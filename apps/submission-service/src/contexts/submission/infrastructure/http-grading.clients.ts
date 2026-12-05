@@ -116,7 +116,7 @@ export class HttpWorkspaceAssignmentClient implements WorkspaceAssignmentPort {
         },
       );
     } catch {
-      throw new ServiceUnavailableException('Không kết nối được workspace-service');
+      throw new ServiceUnavailableException('Không kết nối được dịch vụ nhóm');
     }
     if (!response.ok) throw new BadGatewayException(await readError(response));
     return ((await response.json()) as { data: AssignmentSubmissionContext | null }).data;
