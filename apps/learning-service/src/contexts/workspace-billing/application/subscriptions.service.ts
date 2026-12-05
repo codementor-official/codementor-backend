@@ -109,7 +109,7 @@ export class SubscriptionsService implements OnModuleInit {
   async overview(userId: string) {
     const now = new Date();
     const [effective] = await this.store.db.$queryRaw<EffectiveRow[]>`SELECT * FROM workspace_effective_entitlements(${userId}::uuid)`;
-    if (!effective) throw new BusinessRuleViolation('Chưa cấu hình gói Workspace.', { code: 'WORKSPACE_ENTITLEMENT_UNAVAILABLE' });
+    if (!effective) throw new BusinessRuleViolation('Chưa cấu hình gói nhóm.', { code: 'WORKSPACE_ENTITLEMENT_UNAVAILABLE' });
     const open = await this.openSubscription(this.store.db, userId, now);
     const [settings] = await this.store.db.$queryRaw<{
       grace_days: number; renewal_reminder_days: number; overage_notice_days: number; overage_read_only_days: number;
@@ -196,7 +196,7 @@ export class SubscriptionsService implements OnModuleInit {
       JOIN users u ON u.id = o.buyer_id
       LEFT JOIN workspace_subscription_terms t ON t.order_id = o.id
       WHERE o.id = ${id}::uuid AND (${userId}::uuid IS NULL OR o.buyer_id = ${userId}::uuid)`;
-    if (!row) throw new NotFound('Đơn gói Workspace', id);
+    if (!row) throw new NotFound('Đơn gói nhóm', id);
     const [refund] = row.status === 'refunded'
       ? await this.store.db.$queryRaw<{ created_at: Date; details: { effect?: string } }[]>`
           SELECT created_at, details FROM commerce_audit WHERE action = 'workspace_order.refunded' AND entity_id = ${id}::uuid`
@@ -359,7 +359,7 @@ export class SubscriptionsService implements OnModuleInit {
   private async buildQuote(tx: Tx, userId: string, dto: QuoteDto, now: Date) {
     const open = await this.openSubscription(tx, userId, now);
     if (open?.state === 'SUSPENDED')
-      throw new BusinessRuleViolation('Gói Workspace của bạn đang bị tạm ngưng. Vui lòng liên hệ hỗ trợ.', { code: 'WORKSPACE_SUBSCRIPTION_SUSPENDED' });
+      throw new BusinessRuleViolation('Gói nhóm của bạn đang bị tạm ngưng. Vui lòng liên hệ hỗ trợ.', { code: 'WORKSPACE_SUBSCRIPTION_SUSPENDED' });
     if (open && renewable(open.state) && open.row.plan_id === dto.planId && open.row.billing_cycle === dto.billingCycle)
       return this.renewalQuote(open, dto, now);
     const target = await this.saleablePlan(tx, dto.planId);
@@ -462,7 +462,7 @@ export class SubscriptionsService implements OnModuleInit {
       Prisma.sql`SELECT p.*, to_jsonb(v) AS v FROM workspace_plans p JOIN LATERAL (${ON_SALE_VERSION}) v ON true
         WHERE p.id = ${planId}::uuid AND p.status = 'active'`,
     );
-    if (!row) throw new NotFound('Workspace plan', planId);
+    if (!row) throw new NotFound('Gói nhóm', planId);
     const { v, ...plan } = row;
     return { plan: plan as PlanRow, version: { ...v, max_storage_bytes: BigInt(v.max_storage_bytes), max_upload_bytes: BigInt(v.max_upload_bytes) } as VersionRow };
   }
@@ -563,7 +563,7 @@ export class SubscriptionsService implements OnModuleInit {
       await notifyBilling(tx, 'payment_review', order.buyer_id, order.id, 'Thanh toán cần kiểm tra',
         'Chúng tôi đã nhận thanh toán nhưng chưa áp dụng tự động được. Quản trị viên sẽ kiểm tra.',
         `${RESULT_PATH}?order=${order.id}`);
-      await notifyBillingAdmins(tx, order.id, 'Thanh toán gói Workspace cần kiểm tra',
+      await notifyBillingAdmins(tx, order.id, 'Thanh toán gói nhóm cần kiểm tra',
         `Đơn ${order.amount_vnd.toLocaleString('vi-VN')} ₫ đã được trả nhưng chưa áp dụng tự động: ${reviewReason}.`,
         `/workspace-plans?tab=orders&order=${order.id}`);
       return;
@@ -602,8 +602,8 @@ export class SubscriptionsService implements OnModuleInit {
     await audit(tx, `workspace_subscription.${order.kind === 'renewal' ? 'renewed' : order.kind === 'upgrade' ? 'upgraded' : 'activated'}`,
       subscriptionId, order.buyer_id, { orderId: order.id, provider, reference, startsAt, endsAt });
     await notifyBilling(tx, 'subscription_paid', order.buyer_id, order.id,
-      order.kind === 'renewal' ? 'Đã gia hạn gói Workspace' : `Gói ${snapshot.plan.name} đã kích hoạt`,
-      `Gói Workspace ${snapshot.plan.name} có hiệu lực đến ${vnDate(endsAt)}.`,
+      order.kind === 'renewal' ? 'Đã gia hạn gói nhóm' : `Gói ${snapshot.plan.name} đã kích hoạt`,
+      `Gói nhóm ${snapshot.plan.name} có hiệu lực đến ${vnDate(endsAt)}.`,
       '/workspace/billing');
     const [buyer] = await tx.$queryRaw<{ name: string }[]>`SELECT display_name AS name FROM users WHERE id = ${order.buyer_id}::uuid`;
     await notifyBillingAdmins(tx, order.id,
@@ -632,7 +632,7 @@ export class SubscriptionsService implements OnModuleInit {
     const [row] = await this.store.db.$queryRaw<(PaymentRow & { amount_vnd: number; expires_at: Date })[]>`
       SELECT p.*, o.amount_vnd, o.expires_at FROM commerce_payments p JOIN workspace_orders o ON o.id = p.workspace_order_id
       WHERE o.id = ${orderId}::uuid`;
-    if (!row) throw new NotFound('Đơn gói Workspace', orderId);
+    if (!row) throw new NotFound('Đơn gói nhóm', orderId);
     if (row.provider === 'mock' || !row.create_started_at) return;
     const evidence = await this.providers.query(row.provider, {
       id: row.id,

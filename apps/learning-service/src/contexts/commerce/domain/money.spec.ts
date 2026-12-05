@@ -3,8 +3,7 @@ import {
   MIN_PAID_PRICE_VND,
   discountedPrice,
   listPriceViolation,
-  salePriceViolation,
-} from './money';
+  salePriceViolation, scaledSalePrice } from './money';
 
 describe('listPriceViolation', () => {
   it('accepts free and every price VNPAY can charge', () => {
@@ -45,5 +44,14 @@ describe('discountedPrice', () => {
     const sale = discountedPrice(10_000, 60);
     expect(sale).toBe(4_000);
     expect(salePriceViolation(sale, 10_000)).not.toBeNull();
+  });
+});
+
+describe('scaledSalePrice', () => {
+  it('keeps the discount ratio on a new list price, rounded down to 1.000 ₫ without float drift', () => {
+    expect(scaledSalePrice(750000, 1000000, 2000000)).toBe(1500000);
+    expect(scaledSalePrice(700000, 1000000, 3000000)).toBe(2100000);
+    expect(scaledSalePrice(150000, 200000, 333000)).toBe(249000);
+    expect(scaledSalePrice(999999000, 999999999, 999999999)).toBe(999999000);
   });
 });

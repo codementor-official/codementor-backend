@@ -46,7 +46,7 @@ const COPY: Partial<Record<ReminderType, { lead: string; next?: string }>> = {
   ROADMAP_COMPLETED: { lead: 'Chúc mừng! Bạn đã hoàn thành trọn một lộ trình.', next: 'Nhận chứng chỉ lộ trình ở cuối trang lộ trình.' },
   CERTIFICATE_ISSUED: { lead: 'Chứng chỉ của bạn đã được cấp.', next: 'Chia sẻ liên kết xác thực để người khác kiểm tra chứng chỉ.' },
   SYSTEM_ANNOUNCEMENT: { lead: 'CodeMentor có thông báo mới dành cho bạn.' },
-  BILLING_UPDATE: { lead: 'Gói Workspace của bạn vừa có thay đổi.', next: 'Xem chi tiết hoá đơn và thời hạn gói ở trang Gói & thanh toán.' },
+  BILLING_UPDATE: { lead: 'Gói nhóm của bạn vừa có thay đổi.', next: 'Xem chi tiết hoá đơn và thời hạn gói ở trang Gói & thanh toán.' },
 };
 
 export interface EmailKind {

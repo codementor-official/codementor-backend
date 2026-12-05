@@ -29,6 +29,13 @@ export function discountedPrice(base: number, discountPercent: number): number {
   return Math.floor((base * (100 - discountPercent)) / 100_000) * 1_000;
 }
 
+export type PromotionPriceMode = 'keep_percent' | 'keep_price' | 'custom' | 'remove';
+
+/** Giá ưu đãi giữ nguyên tỉ lệ giảm trên giá niêm yết mới. BigInt vì tích vượt 2^53. */
+export function scaledSalePrice(sale: number, base: number, nextBase: number): number {
+  return Number(((BigInt(nextBase) * BigInt(sale)) / BigInt(base) / 1000n) * 1000n);
+}
+
 /** VND integers. Floor instructor share, give the remainder to the platform. */
 export function splitRevenue(amount: number, instructorBps: number) {
   if (

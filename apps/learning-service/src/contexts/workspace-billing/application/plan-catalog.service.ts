@@ -198,7 +198,7 @@ export class PlanCatalogService {
 
   private async requirePlan(tx: Tx, planId: string) {
     const [plan] = await tx.$queryRaw<PlanRow[]>`SELECT * FROM workspace_plans WHERE id = ${planId}::uuid`;
-    if (!plan) throw new NotFound('Gói Workspace', planId);
+    if (!plan) throw new NotFound('Gói nhóm', planId);
     return plan;
   }
 }

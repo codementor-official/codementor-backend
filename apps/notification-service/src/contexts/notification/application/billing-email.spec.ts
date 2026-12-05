@@ -10,7 +10,7 @@ const buyer: Recipient = { id: 'user', external_id: 'subject', email: 'buyer@exa
   learning_enabled: true, preferences: { systemAnnouncements: false } };
 
 const notice = (actionUrl: string) =>
-  NotificationContent.create({ type: 'COMMERCE_UPDATED', title: 'Đã hoàn tiền gói Workspace', message: 'Đã hoàn 95.700 ₫.',
+  NotificationContent.create({ type: 'COMMERCE_UPDATED', title: 'Đã hoàn tiền gói nhóm', message: 'Đã hoàn 95.700 ₫.',
     audienceType: 'USER', audienceKey: 'subject', referenceType: 'COMMERCE', referenceId: 'order',
     actionUrl, actionLabel: 'Xem giao dịch', metadata: { entityId: 'order' } }).value;
 

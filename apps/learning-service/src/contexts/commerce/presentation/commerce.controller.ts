@@ -41,6 +41,7 @@ import {
   PolicyDto,
   PriceDto,
   PromotionDto,
+  PriceReviewDecisionDto,
   BatchPromotionDto,
   ReasonDto,
   RecipientDto,
@@ -79,7 +80,27 @@ export class CommerceController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() b: PriceDto,
   ) {
-    return this.access.setPrice(u, id, b.priceVnd);
+    return this.access.setPrice(u, id, b.priceVnd, b.promotion);
+  }
+  @Post('courses/:id/price/cancel') @Roles('lecturer') cancelPrice(
+    @CurrentUser() u: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.access.cancelPrice(u, id);
+  }
+  @Get('admin/price-reviews') @Roles('admin') priceReviews(@Query('status') status?: string) {
+    // Hàng chờ duyệt chỉ có khay "Đang chờ"; lịch sử nằm ở nhật ký thương mại.
+    return status ? { items: [], nextCursor: null } : this.access.priceReviews();
+  }
+  @Get('admin/price-reviews/:id') @Roles('admin') priceReview(@Param('id', ParseUUIDPipe) id: string) {
+    return this.access.priceReview(id);
+  }
+  @Post('admin/price-reviews/:id/decide') @Roles('admin') decidePriceReview(
+    @CurrentUser() u: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() b: PriceReviewDecisionDto,
+  ) {
+    return this.access.decidePriceReview(u, id, b);
   }
   @Get('promotions') @Roles('lecturer') promotions(@CurrentUser() u: AuthenticatedUser) {
     return this.access.promotions(requireHumanId(u), false);
