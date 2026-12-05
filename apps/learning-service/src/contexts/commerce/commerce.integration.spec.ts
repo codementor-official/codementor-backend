@@ -816,6 +816,9 @@ integration('Commerce transactions (real PostgreSQL)', () => {
     await access.setPromotion(actor(admin, 'admin'), c, campaign(sale));
     return c;
   };
+  // Giá lưu trên khoá đã công khai là nháp; "Gửi duyệt" khoá học (learning) mới đưa nó tới Admin.
+  const send = (c: string) =>
+    db.$executeRaw`UPDATE course_prices SET pending_price_requested_at=now() WHERE course_id=${c}::uuid AND pending_price_vnd IS NOT NULL`;
   const decide = async (c: string, decision: 'approve' | 'reject', reason = 'Kiểm thử') =>
     access.decidePriceReview(actor(admin, 'admin'), c, { decision, reason,
       expectedUpdatedAt: (await access.priceReview(c))!.updatedAt });
@@ -835,6 +838,8 @@ integration('Commerce transactions (real PostgreSQL)', () => {
   ] as const)('price change with %s is reviewed and applied as one configuration', async (mode, salePriceVnd, sale) => {
     const c = await live(1000000, 750000);
     await access.setPrice(actor(instructor), c, 2000000, { mode, salePriceVnd });
+    expect(await access.priceReview(c)).toBeNull();
+    await send(c);
     // Course stays published and sells at the old terms while waiting.
     expect(await access.offer(await user(), c)).toMatchObject({ listPriceVnd: 1000000, priceVnd: 750000 });
     expect(await access.priceReview(c)).toMatchObject({
@@ -851,6 +856,7 @@ integration('Commerce transactions (real PostgreSQL)', () => {
   it('rejecting a price review keeps the public configuration', async () => {
     const c = await live(1000000, 750000);
     await access.setPrice(actor(instructor), c, 2000000, { mode: 'keep_percent' });
+    await send(c);
     await expect(decide(c, 'reject', '  ')).rejects.toThrow('lý do');
     await decide(c, 'reject', 'Giá quá cao');
     expect(await access.offer(instructor, c)).toMatchObject({ listPriceVnd: 1000000, priceVnd: 750000, pendingPriceVnd: null });
@@ -858,8 +864,10 @@ integration('Commerce transactions (real PostgreSQL)', () => {
   it('refuses a decision on a review that changed after the admin opened it', async () => {
     const c = await course();
     await access.setPrice(actor(instructor), c, 300000);
+    await send(c);
     const seen = (await access.priceReview(c))!.updatedAt;
     await access.setPrice(actor(instructor), c, 400000);
+    await send(c);
     await expect(access.decidePriceReview(actor(admin, 'admin'), c, { decision: 'approve', expectedUpdatedAt: seen })).rejects.toThrow('thay đổi');
     await expect(access.decidePriceReview(actor(instructor), c, { decision: 'approve' })).rejects.toThrow();
   });
@@ -874,12 +882,14 @@ integration('Commerce transactions (real PostgreSQL)', () => {
     const c = await live(1000000, 750000);
     await access.setPrice(actor(instructor), c, 2000000, { mode: 'keep_percent' });
     await access.setPrice(actor(instructor), c, 4000000, { mode: 'keep_percent' });
+    await send(c);
     expect(await access.priceReview(c)).toMatchObject({ proposed: { listPriceVnd: 4000000, promotion: { salePriceVnd: 3000000 } } });
   });
   it('a pending promotion proposal follows a later price change instead of becoming unapprovable', async () => {
     const c = await course(1000000);
     await access.setPromotion(actor(instructor), c, campaign(750000));
     await access.setPrice(actor(instructor), c, 2000000, { mode: 'keep_percent' });
+    await send(c);
     await decide(c, 'approve');
     expect((await access.offer(await user(), c)).priceVnd).toBe(1500000);
   });
@@ -894,6 +904,7 @@ integration('Commerce transactions (real PostgreSQL)', () => {
   it('a free price drops the promotion without asking', async () => {
     const c = await live(1000000, 750000);
     await access.setPrice(actor(instructor), c, 0);
+    await send(c);
     expect(await access.priceReview(c)).toMatchObject({ proposed: { listPriceVnd: 0, promotion: null } });
     await decide(c, 'approve');
     expect(await access.offer(instructor, c)).toMatchObject({ priceVnd: 0, salePriceVnd: null });
@@ -907,9 +918,25 @@ integration('Commerce transactions (real PostgreSQL)', () => {
     await access.setPrice(actor(instructor), c, 3000000, { mode: 'custom', salePriceVnd: 1000000 });
     expect(await access.offer(instructor, c)).toMatchObject({ priceVnd: 3000000, promotionRequest: { salePriceVnd: 1000000, status: 'pending' } });
   });
+  it('a saved price on a published course stays a draft until the lecturer sends it', async () => {
+    const c = await course();
+    await access.setPrice(actor(instructor), c, 300000);
+    expect(await access.offer(instructor, c)).toMatchObject({ listPriceVnd: 200000, pendingPriceVnd: 300000 });
+    expect(await access.priceReview(c)).toBeNull();
+    expect((await access.priceReviews()).items.map((item) => item.id)).not.toContain(c);
+    // Gửi khuyến mãi tính trên giá nháp là gửi luôn giá đó.
+    await access.setPromotion(actor(instructor), c, campaign(250000));
+    expect(await access.priceReview(c)).toMatchObject({ proposed: { listPriceVnd: 300000, promotion: { salePriceVnd: 250000 } } });
+  });
+  it('a live course resubmitted for review locks its price like any course under review', async () => {
+    const c = await course();
+    await db.$executeRaw`UPDATE courses SET review_requested_at=now() WHERE id=${c}::uuid`;
+    await expect(access.setPrice(actor(instructor), c, 300000)).rejects.toThrow('chờ duyệt');
+  });
   it('a price proposal on a course under content review is approved with the course only', async () => {
     const c = await course();
     await access.setPrice(actor(instructor), c, 300000);
+    await send(c);
     await db.$executeRaw`UPDATE courses SET status='pending_review' WHERE id=${c}::uuid`;
     expect((await access.priceReviews()).items.map((item) => item.id)).not.toContain(c);
     expect(await access.priceReview(c)).not.toBeNull();
