@@ -7,6 +7,8 @@ import {
   IsDateString,
   IsIn,
   IsInt,
+  MaxLength,
+  ValidateNested,
   IsOptional,
   IsString,
   IsUUID,
@@ -33,9 +35,19 @@ export class CreateOrderDto {
   @IsUUID() courseId!: string;
   @IsIn(['mock', 'vnpay', 'momo']) provider!: 'mock' | 'vnpay' | 'momo';
 }
+export class PromotionChoiceDto {
+  @IsIn(['keep_percent', 'keep_price', 'custom', 'remove']) mode!: 'keep_percent' | 'keep_price' | 'custom' | 'remove';
+  @IsOptional() @IsInt() @Min(5000) @Max(999999999) salePriceVnd?: number;
+}
 export class PriceDto {
   // 0 = miễn phí; khoảng trả phí (5.000 ₫ – dưới 1 tỷ ₫) kiểm ở `listPriceViolation`.
   @IsInt() @Min(0) @Max(999999999) priceVnd!: number;
+  @IsOptional() @ValidateNested() @Type(() => PromotionChoiceDto) promotion?: PromotionChoiceDto;
+}
+export class PriceReviewDecisionDto {
+  @IsIn(['approve', 'reject']) decision!: 'approve' | 'reject';
+  @IsOptional() @IsString() @MaxLength(1000) reason?: string;
+  @IsOptional() @IsDateString() expectedUpdatedAt?: string;
 }
 export class PromotionDto {
   @IsInt() @Min(5000) @Max(999999999) salePriceVnd!: number;

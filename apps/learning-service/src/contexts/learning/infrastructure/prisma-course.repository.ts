@@ -358,7 +358,9 @@ export class PrismaCourseRepository implements CourseRepository {
           const [current] = await tx.$queryRaw<{ updated_at: Date }[]>`SELECT updated_at FROM courses WHERE id=${course.id}::uuid FOR UPDATE`;
           if (!current || current.updated_at.getTime() !== pricingReview.expectedUpdatedAt.getTime())
             throw new ConflictException('Khóa học đã thay đổi trong lúc duyệt. Vui lòng tải lại.');
-          await this.access.reviewPrice(tx, course.id, pricingReview.actorId, pricingReview.approve, pricingReview.reason);
+          // Từ chối khóa là chuyện nội dung: đề xuất giá ở lại hàng chờ "Giá & ưu đãi".
+          if (pricingReview.approve)
+            await this.access.reviewPrice(tx, course.id, pricingReview.actorId, true, pricingReview.reason);
         }
         await tx.$executeRaw`
         INSERT INTO courses (id, slug, title, description, cover_image_url, level, duration_hours,

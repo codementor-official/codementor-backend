@@ -8,8 +8,25 @@ import {
 import { Prisma } from '@prisma/client';
 import { AuthenticatedUser, requireHumanId } from '@codementor/platform';
 import { CommerceStore, lock, audit, type Tx } from '../infrastructure/commerce.store';
-import { notifyCommerce } from '../infrastructure/commerce-notification';
-import { discountedPrice, listPriceViolation, salePriceViolation } from '../domain/money';
+import { notifyAdmins, notifyCommerce } from '../infrastructure/commerce-notification';
+import { discountedPrice, listPriceViolation, salePriceViolation, scaledSalePrice, type PromotionPriceMode } from '../domain/money';
+
+const REVIEW_QUEUE_URL = '/moderation?kind=pricing';
+
+type PriceRow = { price_vnd: number; pending_price_vnd: number | null; version: number };
+type PromotionRow = { sale_price_vnd: number; label: string; starts_at: Date; ends_at: Date; is_active: boolean };
+type PendingRequestRow = {
+  action: 'upsert' | 'remove'; sale_price_vnd: number | null; label: string; starts_at: Date; ends_at: Date;
+  requested_active: boolean | null; base_price_vnd: number | null;
+};
+type Carried = { sale_price_vnd: number; label: string; starts_at: Date; ends_at: Date; active: boolean; base: number; fromRequest: boolean };
+type ReviewRow = {
+  course_id: string; slug: string; title: string; cover_image_url: string | null; course_status: string; created_by: string;
+  author_name: string | null; list_price: number; pending_price: number | null; sale_price: number | null;
+  promotion_label: string | null; promotion_starts_at: Date | null; promotion_ends_at: Date | null; promotion_active: boolean | null;
+  request_id: string | null; request_action: 'upsert' | 'remove' | null; request_sale_price: number | null; request_label: string | null;
+  request_starts_at: Date | null; request_ends_at: Date | null; request_active: boolean | null; review_updated_at: Date;
+};
 
 type PricingRow = {
   course_id: string;
@@ -139,54 +156,236 @@ export class CommerceAccessService {
       currency: 'VND',
     };
   }
-  async setPrice(user: AuthenticatedUser, courseId: string, price: number) {
+  async setPrice(
+    user: AuthenticatedUser,
+    courseId: string,
+    price: number,
+    choice?: { mode: PromotionPriceMode; salePriceVnd?: number },
+  ) {
     const invalid = listPriceViolation(price);
     if (invalid) throw new BadRequestException(invalid);
     return this.store.transaction(async (tx) => {
       await lock(tx, `course:${courseId}`);
-      const [course] = await tx.$queryRaw<
-        { created_by: string; status: string; published_at: Date | null }[]
-      >`SELECT created_by,status::text,published_at FROM courses WHERE id=${courseId}::uuid FOR UPDATE`;
-      if (!course) throw new NotFoundException('Không tìm thấy khóa học');
-      if (course.created_by !== requireHumanId(user) && user.role !== 'admin')
-        throw new ForbiddenException();
-      if (!['draft', 'changes_requested', 'rejected', 'published'].includes(course.status))
-        throw new ConflictException(
-          'Khóa học đang chờ duyệt nên chưa thể sửa giá. Hủy gửi duyệt trước khi chỉnh sửa.',
-        );
+      const course = await this.editableCourse(tx, user, courseId);
+      const actorId = requireHumanId(user);
+      const [row] = await tx.$queryRaw<PriceRow[]>`
+        SELECT price_vnd,pending_price_vnd,version FROM course_prices WHERE course_id=${courseId}::uuid FOR UPDATE`;
+      const published = Boolean(course.published_at) || course.status === 'published';
+      const current = row?.price_vnd ?? 0;
+      const unchanged = { priceVnd: current, pendingPriceVnd: row?.pending_price_vnd ?? null, requiresReview: row?.pending_price_vnd != null };
+      if (published && price === current) {
+        // Nhập lại đúng giá đang bán = rút đề xuất.
+        if (row?.pending_price_vnd == null) return unchanged;
+        await this.discardPendingPrice(tx, courseId, actorId);
+        return { priceVnd: current, pendingPriceVnd: null, requiresReview: false };
+      }
+      if (!choice && row && price === (published ? row.pending_price_vnd : current)) return unchanged;
+
+      const [request] = await tx.$queryRaw<PendingRequestRow[]>`
+        SELECT * FROM course_promotion_requests WHERE course_id=${courseId}::uuid AND status='pending' FOR UPDATE`;
+      const [approved] = await tx.$queryRaw<PromotionRow[]>`
+        SELECT * FROM course_promotions WHERE course_id=${courseId}::uuid`;
+      // Ưu đãi mà giá mới sẽ đụng tới: đề xuất đang chờ, nếu không thì bản đã duyệt còn hạn.
+      const carried: Carried | null = request
+        ? request.action === 'upsert'
+          ? { ...request, sale_price_vnd: request.sale_price_vnd!, base: request.base_price_vnd ?? current, active: Boolean(request.requested_active), fromRequest: true }
+          : null
+        : approved && approved.ends_at > new Date()
+          ? { ...approved, base: current, active: approved.is_active, fromRequest: false }
+          : null;
+      const sale = carried && price > 0 ? this.carriedSale(carried, price, choice) : null;
+      const removal = Boolean(approved) && sale === null && (price === 0 || Boolean(carried) || request?.action === 'remove');
+
       await tx.$executeRaw`UPDATE courses SET updated_at=now() WHERE id=${courseId}::uuid`;
-      if (course.published_at || course.status === 'published') {
-        const [current] = await tx.$queryRaw<{ price_vnd: number }[]>`
-          SELECT price_vnd FROM course_prices WHERE course_id=${courseId}::uuid`;
-        await tx.$executeRaw`
+      await tx.$executeRaw`UPDATE course_promotion_requests SET status='cancelled',
+        review_reason='Giá niêm yết đã thay đổi.',updated_at=now()
+        WHERE course_id=${courseId}::uuid AND status='pending'`;
+
+      if (published) {
+        const [saved] = await tx.$queryRaw<{ pending_config_id: string; version: number }[]>`
           INSERT INTO course_prices(course_id,price_vnd,pending_price_vnd,pending_price_requested_at,pending_config_id)
           VALUES (${courseId}::uuid,0,${price},now(),gen_random_uuid())
           ON CONFLICT(course_id) DO UPDATE SET pending_price_vnd=EXCLUDED.pending_price_vnd,
-            pending_price_requested_at=now(),pending_config_id=gen_random_uuid(),updated_at=now()`;
-        await tx.$executeRaw`UPDATE course_promotion_requests SET status='cancelled',
-          review_reason='Bản đề xuất giá đã thay đổi; vui lòng gửi lại khuyến mãi.',updated_at=now()
-          WHERE course_id=${courseId}::uuid AND status='pending' AND price_config_id IS NOT NULL`;
-        await audit(tx, 'course.price.requested', courseId, requireHumanId(user), {
-          currentPriceVnd: current?.price_vnd ?? 0,
-          requestedPriceVnd: price,
-        });
-        return {
-          priceVnd: current?.price_vnd ?? 0,
-          pendingPriceVnd: price,
-          requiresReview: true,
-        };
+            pending_price_requested_at=now(),pending_config_id=gen_random_uuid(),updated_at=now()
+          RETURNING pending_config_id,version`;
+        if (sale !== null) await this.insertRequest(tx, courseId, actorId, carried!, sale, price, saved.version, saved.pending_config_id);
+        else if (removal) await tx.$executeRaw`
+          INSERT INTO course_promotion_requests(course_id,action,status,requested_by,base_price_version,base_price_vnd,price_config_id)
+          VALUES (${courseId}::uuid,'remove','pending',${actorId}::uuid,${saved.version},${price},${saved.pending_config_id}::uuid)`;
+        await audit(tx, 'course.price.requested', courseId, actorId, { currentPriceVnd: current, requestedPriceVnd: price, promotion: choice ?? null, salePriceVnd: sale });
+        await notifyAdmins(tx, courseId, 'Có đề xuất giá mới', 'Giảng viên đã đề xuất đổi giá một khóa học.', REVIEW_QUEUE_URL);
+        return { priceVnd: current, pendingPriceVnd: price, requiresReview: true };
       }
-      await tx.$executeRaw`INSERT INTO course_prices(course_id,price_vnd) VALUES (${courseId}::uuid,${price})
+
+      const [saved] = await tx.$queryRaw<{ version: number }[]>`
+        INSERT INTO course_prices(course_id,price_vnd) VALUES (${courseId}::uuid,${price})
         ON CONFLICT(course_id) DO UPDATE SET price_vnd=EXCLUDED.price_vnd,
-          pending_price_vnd=NULL,pending_price_requested_at=NULL,pending_config_id=NULL,version=course_prices.version+1,updated_at=now()`;
+          pending_price_vnd=NULL,pending_price_requested_at=NULL,pending_config_id=NULL,version=course_prices.version+1,updated_at=now()
+        RETURNING version`;
+      if (sale !== null && (carried!.fromRequest || choice!.mode === 'custom')) {
+        // Mức giảm gõ tay là một đề xuất mới: vẫn phải qua Admin.
+        if (choice!.mode === 'custom') await tx.$executeRaw`DELETE FROM course_promotions WHERE course_id=${courseId}::uuid`;
+        await this.insertRequest(tx, courseId, actorId, carried!, sale, price, saved.version, null);
+        await notifyAdmins(tx, courseId, 'Có đề xuất khuyến mãi mới', 'Giảng viên đã gửi khuyến mãi cần duyệt.', REVIEW_QUEUE_URL);
+      } else if (sale !== null) {
+        await tx.$executeRaw`UPDATE course_promotions SET sale_price_vnd=${sale},updated_at=now() WHERE course_id=${courseId}::uuid`;
+      } else if (removal) {
+        await tx.$executeRaw`DELETE FROM course_promotions WHERE course_id=${courseId}::uuid`;
+      }
       await tx.$executeRaw`DELETE FROM course_promotions WHERE course_id=${courseId}::uuid
         AND (${price}=0 OR sale_price_vnd>=${price})`;
-      await tx.$executeRaw`UPDATE course_promotion_requests
-        SET status='cancelled',review_reason='Giá niêm yết đã thay đổi; vui lòng gửi lại đề xuất.',updated_at=now()
-        WHERE course_id=${courseId}::uuid AND status='pending'
-          `;
-      await audit(tx, 'course.price', courseId, requireHumanId(user), { priceVnd: price });
+      await audit(tx, 'course.price', courseId, actorId, { priceVnd: price, promotion: choice ?? null, salePriceVnd: sale });
       return { priceVnd: price, pendingPriceVnd: null, requiresReview: false };
+    });
+  }
+
+  async cancelPrice(user: AuthenticatedUser, courseId: string) {
+    return this.store.transaction(async (tx) => {
+      await lock(tx, `course:${courseId}`);
+      await this.editableCourse(tx, user, courseId);
+      await this.discardPendingPrice(tx, courseId, requireHumanId(user));
+      return { cancelled: true };
+    });
+  }
+
+  private async editableCourse(tx: Tx, user: AuthenticatedUser, courseId: string) {
+    const [course] = await tx.$queryRaw<
+      { created_by: string; status: string; published_at: Date | null }[]
+    >`SELECT created_by,status::text,published_at FROM courses WHERE id=${courseId}::uuid FOR UPDATE`;
+    if (!course) throw new NotFoundException('Không tìm thấy khóa học');
+    if (course.created_by !== requireHumanId(user) && user.role !== 'admin')
+      throw new ForbiddenException();
+    if (!['draft', 'changes_requested', 'rejected', 'published'].includes(course.status))
+      throw new ConflictException(
+        'Khóa học đang chờ duyệt nên chưa thể sửa giá. Hủy gửi duyệt trước khi chỉnh sửa.',
+      );
+    return course;
+  }
+
+  private async discardPendingPrice(tx: Tx, courseId: string, actorId: string) {
+    const changed = await tx.$executeRaw`UPDATE course_prices SET pending_price_vnd=NULL,pending_price_requested_at=NULL,
+      pending_config_id=NULL,updated_at=now() WHERE course_id=${courseId}::uuid AND pending_price_vnd IS NOT NULL`;
+    if (!changed) return;
+    await tx.$executeRaw`UPDATE courses SET updated_at=now() WHERE id=${courseId}::uuid`;
+    await tx.$executeRaw`UPDATE course_promotion_requests SET status='cancelled',review_reason='Đã rút đề xuất giá.',updated_at=now()
+      WHERE course_id=${courseId}::uuid AND status='pending' AND price_config_id IS NOT NULL`;
+    await audit(tx, 'course.price.cancelled', courseId, actorId);
+  }
+
+  /** Giá ưu đãi đi cùng giá niêm yết mới, hoặc `null` nếu gỡ. Không bao giờ tự quyết thay giảng viên. */
+  private carriedSale(carried: Carried, price: number, choice?: { mode: PromotionPriceMode; salePriceVnd?: number }) {
+    if (!choice) {
+      if (price === carried.base) return carried.sale_price_vnd;
+      throw new BadRequestException('Khóa học đang có khuyến mãi. Hãy chọn cách xử lý khuyến mãi theo giá mới.');
+    }
+    if (choice.mode === 'remove') return null;
+    const sale = choice.mode === 'keep_price' ? carried.sale_price_vnd
+      : choice.mode === 'keep_percent' ? scaledSalePrice(carried.sale_price_vnd, carried.base, price)
+      : (choice.salePriceVnd ?? 0);
+    const invalid = salePriceViolation(sale, price);
+    if (invalid) throw new BadRequestException(invalid);
+    return sale;
+  }
+
+  private async insertRequest(tx: Tx, courseId: string, actorId: string, carried: Carried, sale: number, price: number, version: number, configId: string | null) {
+    await tx.$executeRaw`INSERT INTO course_promotion_requests(
+        course_id,action,sale_price_vnd,label,starts_at,ends_at,requested_active,status,requested_by,base_price_version,base_price_vnd,price_config_id)
+      VALUES (${courseId}::uuid,'upsert',${sale},${carried.label},${carried.starts_at},${carried.ends_at},${carried.active},'pending',
+        ${actorId}::uuid,${version},${price},${configId}::uuid)`;
+  }
+
+  /** Mọi thứ đang chờ Admin về tiền: giá đề xuất và/hoặc đề xuất khuyến mãi, một dòng mỗi khóa. */
+  private async reviewRows(db: Pick<Tx, '$queryRaw'>, courseId: string | null) {
+    const rows = await db.$queryRaw<ReviewRow[]>`
+      SELECT c.id AS course_id,c.slug::text,c.title,c.cover_image_url,c.status::text AS course_status,c.created_by,
+        u.display_name AS author_name,COALESCE(p.price_vnd,0) AS list_price,p.pending_price_vnd AS pending_price,
+        pr.sale_price_vnd AS sale_price,pr.label AS promotion_label,pr.starts_at AS promotion_starts_at,
+        pr.ends_at AS promotion_ends_at,pr.is_active AS promotion_active,
+        req.id AS request_id,req.action AS request_action,req.sale_price_vnd AS request_sale_price,req.label AS request_label,
+        req.starts_at AS request_starts_at,req.ends_at AS request_ends_at,req.requested_active AS request_active,
+        GREATEST(CASE WHEN p.pending_price_vnd IS NOT NULL THEN p.updated_at END,req.updated_at) AS review_updated_at
+      FROM courses c JOIN course_prices p ON p.course_id=c.id
+      LEFT JOIN course_promotions pr ON pr.course_id=c.id
+      LEFT JOIN course_promotion_requests req ON req.course_id=c.id AND req.status='pending'
+      LEFT JOIN users u ON u.id=c.created_by
+      WHERE (p.pending_price_vnd IS NOT NULL OR req.id IS NOT NULL)
+        AND (${courseId}::uuid IS NULL OR c.id=${courseId}::uuid)
+        -- Giá của khóa đang chờ duyệt nội dung đi cùng lượt duyệt khóa, không đếm hai lần.
+        AND (${courseId}::uuid IS NOT NULL OR p.pending_price_vnd IS NULL OR c.status<>'pending_review')
+      ORDER BY review_updated_at,c.id
+      LIMIT 500`;
+    return rows;
+  }
+
+  async priceReviews() {
+    const rows = await this.reviewRows(this.store.db, null);
+    return {
+      items: rows.map((r) => ({
+        id: r.course_id,
+        slug: r.slug,
+        title: r.title,
+        coverImageUrl: r.cover_image_url,
+        status: 'pending_review',
+        updatedAt: r.review_updated_at.toISOString(),
+        authorName: r.author_name,
+        listPriceVnd: r.list_price,
+        pendingPriceVnd: r.pending_price,
+        removalRequested: false,
+      })),
+      nextCursor: null,
+    };
+  }
+
+  async priceReview(courseId: string) {
+    const [r] = await this.reviewRows(this.store.db, courseId);
+    if (!r) return null;
+    const approved = r.sale_price === null ? null : {
+      salePriceVnd: r.sale_price, label: r.promotion_label!, startsAt: r.promotion_starts_at!.toISOString(),
+      endsAt: r.promotion_ends_at!.toISOString(), isActive: Boolean(r.promotion_active),
+    };
+    const nextList = r.pending_price ?? r.list_price;
+    const proposed = !r.request_id
+      ? approved && approved.salePriceVnd < nextList ? approved : null
+      : r.request_action === 'remove' ? null : {
+        salePriceVnd: r.request_sale_price!, label: r.request_label!, startsAt: r.request_starts_at!.toISOString(),
+        endsAt: r.request_ends_at!.toISOString(), isActive: Boolean(r.request_active),
+      };
+    return {
+      courseId: r.course_id,
+      title: r.title,
+      courseStatus: r.course_status,
+      updatedAt: r.review_updated_at.toISOString(),
+      current: { listPriceVnd: r.list_price, promotion: approved },
+      proposed: { listPriceVnd: nextList, promotion: proposed },
+    };
+  }
+
+  async decidePriceReview(
+    user: AuthenticatedUser,
+    courseId: string,
+    input: { decision: 'approve' | 'reject'; reason?: string; expectedUpdatedAt?: string },
+  ) {
+    if (user.role !== 'admin') throw new ForbiddenException();
+    const adminId = requireHumanId(user);
+    const approve = input.decision === 'approve';
+    const reason = input.reason?.trim() || (approve ? 'Đã duyệt' : '');
+    if (!reason) throw new BadRequestException('Phải nêu lý do khi từ chối.');
+    return this.store.transaction(async (tx) => {
+      await lock(tx, `course:${courseId}`);
+      const [row] = await this.reviewRows(tx, courseId);
+      if (!row) throw new ConflictException('Đề xuất này đã được xử lý.');
+      if (input.expectedUpdatedAt && new Date(input.expectedUpdatedAt).getTime() !== row.review_updated_at.getTime())
+        throw new ConflictException('Đề xuất đã thay đổi sau khi bạn mở. Vui lòng tải lại.');
+      if (row.pending_price !== null) {
+        if (row.course_status === 'pending_review')
+          throw new ConflictException('Giá này được duyệt cùng nội dung khóa học đang chờ duyệt.');
+        await this.reviewPrice(tx, courseId, adminId, approve, reason);
+        await notifyCommerce(tx, row.created_by, courseId,
+          approve ? 'Giá khóa học đã được duyệt' : 'Đề xuất giá chưa được duyệt',
+          approve ? `Giá mới của khóa “${row.title}” đã được áp dụng.` : `Khóa “${row.title}”: ${reason}`,
+          `/courses/${courseId}/studio?tab=metadata`);
+      } else await this.decideRequest(tx, adminId, row.request_id!, approve, reason);
+      return { id: courseId, status: approve ? 'approved' : 'rejected' };
     });
   }
 
@@ -346,7 +545,7 @@ export class CommerceAccessService {
           request.id,
           'Có đề xuất khuyến mãi mới',
           `Giảng viên đã gửi khuyến mãi cho khóa học cần duyệt.`,
-          '/promotions',
+          REVIEW_QUEUE_URL,
         );
       }
       return { submittedForReview: true, requestId: request.id, status: 'pending' };
@@ -399,7 +598,7 @@ export class CommerceAccessService {
           request.id,
           'Có đề xuất gỡ khuyến mãi',
           'Giảng viên đã gửi yêu cầu gỡ khuyến mãi khóa học.',
-          '/promotions',
+          REVIEW_QUEUE_URL,
         );
       }
       return { submittedForReview: true, requestId: request.id, status: 'pending' };
@@ -533,7 +732,7 @@ export class CommerceAccessService {
           requests[0],
           'Có chương trình khuyến mãi mới',
           `Giảng viên đã gửi ${courses.length} khóa học trong một chương trình cần duyệt.`,
-          '/promotions',
+          REVIEW_QUEUE_URL,
         );
       }
       return { submitted: courses.length, requestIds: requests };
@@ -552,62 +751,67 @@ export class CommerceAccessService {
       const [identity] = await tx.$queryRaw<{ course_id: string }[]>`SELECT course_id FROM course_promotion_requests WHERE id=${requestId}::uuid`;
       if (!identity) throw new NotFoundException('Không tìm thấy đề xuất khuyến mãi');
       await lock(tx, `course:${identity.course_id}`);
-      const [request] = await tx.$queryRaw<{
-        id: string;
-        course_id: string;
-        action: 'upsert' | 'remove';
-        sale_price_vnd: number | null;
-        label: string | null;
-        starts_at: Date | null;
-        ends_at: Date | null;
-        requested_active: boolean | null;
-        requested_by: string;
-        status: string;
-        price_config_id: string | null;
-        base_price_version: number;
-      }[]>`SELECT * FROM course_promotion_requests WHERE id=${requestId}::uuid FOR UPDATE`;
-      if (!request) throw new NotFoundException('Không tìm thấy đề xuất khuyến mãi');
-      if (request.status !== 'pending')
-        throw new ConflictException('Đề xuất này đã được xử lý.');
-      if (request.price_config_id) {
-        if (approve) throw new ConflictException('Khuyến mãi thuộc đề xuất đổi giá. Duyệt khóa học để áp dụng cả giá và khuyến mãi cùng lúc.');
-        await this.reviewPrice(tx, request.course_id, adminId, false, reason);
-        return { id: request.id, status: 'rejected' };
-      }
-      const [current] = await tx.$queryRaw<{ version: number; pending_price_vnd: number | null }[]>`
-        SELECT version,pending_price_vnd FROM course_prices WHERE course_id=${request.course_id}::uuid FOR UPDATE`;
-      if (approve && (!current || current.version !== request.base_price_version || current.pending_price_vnd !== null))
-        throw new ConflictException('Giá đã đổi hoặc đang chờ duyệt; vui lòng gửi lại đề xuất khuyến mãi.');
-      if (approve && request.action === 'upsert') {
-        const [price] = await tx.$queryRaw<{ price_vnd: number }[]>`
-          SELECT price_vnd FROM course_prices WHERE course_id=${request.course_id}::uuid`;
-        if (!price || !request.sale_price_vnd || request.sale_price_vnd >= price.price_vnd)
-          throw new ConflictException('Giá đề xuất không còn hợp lệ so với giá niêm yết.');
-        await tx.$executeRaw`
-          INSERT INTO course_promotions(course_id,sale_price_vnd,label,starts_at,ends_at,is_active,created_by)
-          VALUES (${request.course_id}::uuid,${request.sale_price_vnd},${request.label},${request.starts_at},${request.ends_at},${Boolean(request.requested_active)},${request.requested_by}::uuid)
-          ON CONFLICT(course_id) DO UPDATE SET sale_price_vnd=EXCLUDED.sale_price_vnd,
-            label=EXCLUDED.label,starts_at=EXCLUDED.starts_at,ends_at=EXCLUDED.ends_at,
-            is_active=EXCLUDED.is_active,updated_at=now()`;
-      }
-      if (approve && request.action === 'remove') {
-        await tx.$executeRaw`DELETE FROM course_promotions WHERE course_id=${request.course_id}::uuid`;
-      }
-      await tx.$executeRaw`UPDATE course_promotion_requests SET
-        status=${approve ? 'approved' : 'rejected'},reviewed_by=${adminId}::uuid,
-        review_reason=${reason.trim()},reviewed_at=now(),updated_at=now()
-        WHERE id=${requestId}::uuid`;
-      await audit(tx, approve ? 'course.promotion.request.approved' : 'course.promotion.request.rejected', requestId, adminId, { reason });
-      await notifyCommerce(
-        tx,
-        request.requested_by,
-        request.id,
-        approve ? 'Khuyến mãi đã được duyệt' : 'Khuyến mãi cần chỉnh sửa',
-        approve ? 'Đề xuất khuyến mãi của bạn đã được duyệt và sẽ áp dụng theo lịch.' : `Đề xuất chưa được duyệt: ${reason.trim()}`,
-        `/courses/${request.course_id}/studio?tab=metadata`,
-      );
-      return { id: request.id, status: approve ? 'approved' : 'rejected' };
+      return this.decideRequest(tx, adminId, requestId, approve, reason);
     });
+  }
+
+  /** Gọi khi đã giữ khóa `course:<id>`. */
+  private async decideRequest(tx: Tx, adminId: string, requestId: string, approve: boolean, reason: string) {
+    const [request] = await tx.$queryRaw<{
+      id: string;
+      course_id: string;
+      action: 'upsert' | 'remove';
+      sale_price_vnd: number | null;
+      label: string | null;
+      starts_at: Date | null;
+      ends_at: Date | null;
+      requested_active: boolean | null;
+      requested_by: string;
+      status: string;
+      price_config_id: string | null;
+      base_price_version: number;
+    }[]>`SELECT * FROM course_promotion_requests WHERE id=${requestId}::uuid FOR UPDATE`;
+    if (!request) throw new NotFoundException('Không tìm thấy đề xuất khuyến mãi');
+    if (request.status !== 'pending')
+      throw new ConflictException('Đề xuất này đã được xử lý.');
+    if (request.price_config_id) {
+      if (approve) throw new ConflictException('Khuyến mãi thuộc đề xuất đổi giá. Duyệt khóa học để áp dụng cả giá và khuyến mãi cùng lúc.');
+      await this.reviewPrice(tx, request.course_id, adminId, false, reason);
+      return { id: request.id, status: 'rejected' };
+    }
+    const [current] = await tx.$queryRaw<{ version: number; pending_price_vnd: number | null }[]>`
+      SELECT version,pending_price_vnd FROM course_prices WHERE course_id=${request.course_id}::uuid FOR UPDATE`;
+    if (approve && (!current || current.version !== request.base_price_version || current.pending_price_vnd !== null))
+      throw new ConflictException('Giá đã đổi hoặc đang chờ duyệt; vui lòng gửi lại đề xuất khuyến mãi.');
+    if (approve && request.action === 'upsert') {
+      const [price] = await tx.$queryRaw<{ price_vnd: number }[]>`
+        SELECT price_vnd FROM course_prices WHERE course_id=${request.course_id}::uuid`;
+      if (!price || !request.sale_price_vnd || request.sale_price_vnd >= price.price_vnd)
+        throw new ConflictException('Giá đề xuất không còn hợp lệ so với giá niêm yết.');
+      await tx.$executeRaw`
+        INSERT INTO course_promotions(course_id,sale_price_vnd,label,starts_at,ends_at,is_active,created_by)
+        VALUES (${request.course_id}::uuid,${request.sale_price_vnd},${request.label},${request.starts_at},${request.ends_at},${Boolean(request.requested_active)},${request.requested_by}::uuid)
+        ON CONFLICT(course_id) DO UPDATE SET sale_price_vnd=EXCLUDED.sale_price_vnd,
+          label=EXCLUDED.label,starts_at=EXCLUDED.starts_at,ends_at=EXCLUDED.ends_at,
+          is_active=EXCLUDED.is_active,updated_at=now()`;
+    }
+    if (approve && request.action === 'remove') {
+      await tx.$executeRaw`DELETE FROM course_promotions WHERE course_id=${request.course_id}::uuid`;
+    }
+    await tx.$executeRaw`UPDATE course_promotion_requests SET
+      status=${approve ? 'approved' : 'rejected'},reviewed_by=${adminId}::uuid,
+      review_reason=${reason.trim()},reviewed_at=now(),updated_at=now()
+      WHERE id=${requestId}::uuid`;
+    await audit(tx, approve ? 'course.promotion.request.approved' : 'course.promotion.request.rejected', requestId, adminId, { reason });
+    await notifyCommerce(
+      tx,
+      request.requested_by,
+      request.id,
+      approve ? 'Khuyến mãi đã được duyệt' : 'Khuyến mãi cần chỉnh sửa',
+      approve ? 'Đề xuất khuyến mãi của bạn đã được duyệt và sẽ áp dụng theo lịch.' : `Đề xuất chưa được duyệt: ${reason.trim()}`,
+      `/courses/${request.course_id}/studio?tab=metadata`,
+    );
+    return { id: request.id, status: approve ? 'approved' : 'rejected' };
   }
   async grantFreeOrRequirePurchase(userId: string, courseId: string) {
     await this.store.transaction(async (tx) => {
