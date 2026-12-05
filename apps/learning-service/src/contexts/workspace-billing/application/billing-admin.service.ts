@@ -224,7 +224,7 @@ export class BillingAdminService {
       await lock(tx, `ws-billing:${userId}`);
       const [sub] = await tx.$queryRaw<SubscriptionRow[]>`
         SELECT * FROM workspace_subscriptions WHERE user_id = ${userId}::uuid AND ended_at IS NULL FOR UPDATE`;
-      if (!sub) throw new NotFound('Gói Workspace đang mở');
+      if (!sub) throw new NotFound('Gói nhóm đang mở');
       if (!!sub.suspended_at === suspend)
         throw new BusinessRuleViolation(suspend ? 'Gói đã bị tạm ngưng.' : 'Gói không ở trạng thái tạm ngưng.');
       await tx.$executeRaw`UPDATE workspace_subscriptions SET
@@ -325,7 +325,7 @@ export class BillingAdminService {
         WHERE a.entity_id = ${id}::uuid OR (a.details->>'orderId') = ${id}
         ORDER BY a.created_at`,
     ]);
-    if (!row) throw new NotFound('Đơn gói Workspace', id);
+    if (!row) throw new NotFound('Đơn gói nhóm', id);
     const [term] = await db.$queryRaw<{ starts_at: Date; ends_at: Date }[]>`
       SELECT starts_at, ends_at FROM workspace_subscription_terms WHERE order_id = ${id}::uuid`;
     const refund = row.status === 'paid' || row.status === 'review' ? await this.refundQuote(db, row) : null;
@@ -363,7 +363,7 @@ export class BillingAdminService {
   async refundOrder(actorId: string, orderId: string, dto: RefundDto) {
     return this.store.transaction(async (tx) => {
       const [frozen] = await tx.$queryRaw<OrderRow[]>`SELECT * FROM workspace_orders WHERE id = ${orderId}::uuid`;
-      if (!frozen) throw new NotFound('Đơn gói Workspace', orderId);
+      if (!frozen) throw new NotFound('Đơn gói nhóm', orderId);
       await lock(tx, `ws-billing:${frozen.buyer_id}`);
       const [order] = await tx.$queryRaw<OrderRow[]>`SELECT * FROM workspace_orders WHERE id = ${orderId}::uuid FOR UPDATE`;
       if (order.status !== 'paid' && order.status !== 'review')
@@ -404,7 +404,7 @@ export class BillingAdminService {
         drop_future_term: ' Kỳ đã trả trước được huỷ; kỳ hiện tại vẫn giữ nguyên đến hết hạn.',
         money_only: '',
       }[effect];
-      await notifyBilling(tx, 'refund', order.buyer_id, orderId, 'Đã hoàn tiền gói Workspace',
+      await notifyBilling(tx, 'refund', order.buyer_id, orderId, 'Đã hoàn tiền gói nhóm',
         `Đã hoàn ${amount.toLocaleString('vi-VN')} ₫${amount < order.amount_vnd ? ` cho phần thời gian chưa dùng (đã thanh toán ${order.amount_vnd.toLocaleString('vi-VN')} ₫)` : ''} của gói ${order.quote.plan.name}.${consequence}`,
         `/workspace/billing/checkout/result?order=${orderId}`);
       return { refunded: true, amountVnd: amount, effect, endedSubscription };
