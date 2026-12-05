@@ -71,7 +71,7 @@ export function uploadProblem(e: OwnerEntitlements, u: OwnerUsage, sizeBytes: nu
   if (used + sizeBytes <= e.maxStorageBytes) return null;
   return {
     code: QUOTA_CODES.storage,
-    message: `Workspace đã dùng ${formatBytes(used)} / ${formatBytes(e.maxStorageBytes)}; tệp này cần thêm ${formatBytes(sizeBytes)}.`,
+    message: `Dung lượng nhóm đã dùng ${formatBytes(used)} / ${formatBytes(e.maxStorageBytes)}; tệp này cần thêm ${formatBytes(sizeBytes)}.`,
     details: { limit: e.maxStorageBytes, used, requested: sizeBytes, available: Math.max(0, e.maxStorageBytes - used), plan: e.planName },
   };
 }

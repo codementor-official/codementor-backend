@@ -136,7 +136,7 @@ export class BillingJobs implements OnModuleInit, OnModuleDestroy {
         AND a.details->>'stage' = CASE WHEN now() >= hidden_at THEN 'hidden' WHEN now() >= read_only_at THEN 'read_only' ELSE 'notice' END)
       LIMIT 100`;
     const text: Record<string, (r: (typeof due)[number]) => [string, string]> = {
-      notice: (r) => ['Workspace đang vượt hạn mức gói', `Nâng cấp gói hoặc dọn dẹp trước ${vnDate(r.read_only_at)}; sau ngày này các nhóm vượt hạn mức chuyển sang chỉ đọc.`],
+      notice: (r) => ['Nhóm của bạn đang vượt hạn mức gói', `Nâng cấp gói hoặc dọn dẹp trước ${vnDate(r.read_only_at)}; sau ngày này các nhóm vượt hạn mức chuyển sang chỉ đọc.`],
       read_only: (r) => ['Một số nhóm đã chuyển sang chỉ đọc', `Thành viên vẫn xem được tài liệu nhưng không thêm nội dung mới. Từ ${vnDate(r.hidden_at)} các nhóm này sẽ tạm ẩn với thành viên.`],
       hidden: () => ['Một số nhóm đã tạm ẩn với thành viên', 'Dữ liệu vẫn được giữ nguyên. Nâng cấp gói hoặc dọn dẹp để mở lại ngay.'],
     };

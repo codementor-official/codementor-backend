@@ -20,7 +20,7 @@ const CATEGORY: Record<EmailCategory, { label: string; why: string }> = {
   assignment: { label: 'Bài tập', why: 'Bạn đang bật “Email bài tập” trong cài đặt tài khoản.' },
   deadline: { label: 'Nhắc hạn nộp', why: 'Bạn đang bật “Nhắc hạn nộp qua email” trong cài đặt tài khoản.' },
   learning: { label: 'Học tập', why: 'Bạn đang bật “Email học tập” trong cài đặt tài khoản.' },
-  workspace: { label: 'Nhóm học tập', why: 'Bạn đang bật “Email cập nhật Workspace” trong cài đặt tài khoản.' },
+  workspace: { label: 'Nhóm học tập', why: 'Bạn đang bật “Email cập nhật nhóm” trong cài đặt tài khoản.' },
   system: { label: 'Thông báo hệ thống', why: 'Bạn đang bật “Email thông báo hệ thống” trong cài đặt tài khoản.' },
   billing: { label: 'Gói & thanh toán', why: 'Email về thanh toán, hoàn tiền và thời hạn gói luôn được gửi cho chủ tài khoản.' },
 };

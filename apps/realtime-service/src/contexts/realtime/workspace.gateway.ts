@@ -169,8 +169,8 @@ function room(slug: string) {
 }
 
 function workspaceSlug(value: string | undefined) {
-  const slug = required(value, 'Thiếu Workspace slug').trim().toLowerCase();
-  if (!/^[a-z0-9][a-z0-9-]{1,119}$/.test(slug)) throw new Error('Workspace slug không hợp lệ');
+  const slug = required(value, 'Thiếu mã nhóm').trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9-]{1,119}$/.test(slug)) throw new Error('Mã nhóm không hợp lệ');
   return slug;
 }
 

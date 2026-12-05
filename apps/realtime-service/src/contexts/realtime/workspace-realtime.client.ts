@@ -60,7 +60,7 @@ export class WorkspaceRealtimeClient {
     if (!response.ok) {
       const message = Array.isArray(payload?.message)
         ? payload.message.join(', ')
-        : payload?.message || 'Workspace service không phản hồi';
+        : payload?.message || 'Dịch vụ nhóm không phản hồi';
       throw new Error(message);
     }
     return payload && 'data' in payload ? payload.data : payload;

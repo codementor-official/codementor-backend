@@ -40,6 +40,8 @@ eval = [
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+# Script chạy một lần của đợt thí nghiệm, giữ nguyên như lúc ra số liệu trong bài báo.
+extend-exclude = ["eval/boundary/rerun"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
