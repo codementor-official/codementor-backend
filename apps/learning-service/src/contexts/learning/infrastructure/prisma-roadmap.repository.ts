@@ -38,10 +38,18 @@ interface RoadmapRow {
   status: string;
   created_by: string | null;
   rejection_reason: string | null;
+  live_during_review: boolean;
   published_at: Date | null;
   tag_ids?: string[] | null;
   updated_at: Date;
 }
+
+/**
+ * Lộ trình đang công khai mà gửi duyệt lại được lưu là `published` + `review_requested_at`: mọi
+ * truy vấn phía học viên (lọc `status = 'published'`, rải ở nhiều service) vẫn thấy nó. Studio
+ * và hàng chờ duyệt đọc nó là `pending_review` qua biểu thức này.
+ */
+const WORKFLOW_STATUS = Prisma.sql`(CASE WHEN r.review_requested_at IS NULL THEN r.status::text ELSE 'pending_review' END)`;
 
 @Injectable()
 export class PrismaRoadmapRepository implements RoadmapRepository {
@@ -52,7 +60,8 @@ export class PrismaRoadmapRepository implements RoadmapRepository {
       SELECT r.id, r.slug::text AS slug, r.title, r.short_description, r.description,
              r.field::text AS field, r.level::text AS level, r.cover_image_url, r.estimated_hours,
              r.progression_mode::text AS progression_mode, r.prerequisite_note,
-             r.status::text AS status, r.created_by, r.rejection_reason, r.published_at,
+             ${WORKFLOW_STATUS} AS status, (r.review_requested_at IS NOT NULL) AS live_during_review,
+             r.created_by, r.rejection_reason, r.published_at,
              r.updated_at,
              COALESCE(
                (SELECT array_agg(rt.tag_id::text ORDER BY rt.tag_id)
@@ -72,7 +81,7 @@ export class PrismaRoadmapRepository implements RoadmapRepository {
     const where: Prisma.Sql[] = [];
     if (filter.createdBy !== null) where.push(Prisma.sql`r.created_by = ${filter.createdBy}::uuid`);
     if (filter.publishedOnly) where.push(Prisma.sql`r.status = 'published'`);
-    if (filter.pendingOnly) where.push(Prisma.sql`r.status = 'pending_review'`);
+    if (filter.pendingOnly) where.push(Prisma.sql`${WORKFLOW_STATUS} = 'pending_review'`);
     if (filter.excludeDraft && !filter.status) where.push(Prisma.sql`r.status <> 'draft'`);
     if (filter.field) where.push(Prisma.sql`r.field = ${filter.field}::roadmap_field`);
     if (filter.level) where.push(Prisma.sql`r.level = ${filter.level}::current_level`);
@@ -83,7 +92,7 @@ export class PrismaRoadmapRepository implements RoadmapRepository {
           AND selected_topic.tag_id = ANY (${filter.topicIds}::uuid[])
       )`);
     }
-    if (filter.status) where.push(Prisma.sql`r.status = ${filter.status}::content_status`);
+    if (filter.status) where.push(Prisma.sql`${WORKFLOW_STATUS} = ${filter.status}`);
     if (filter.authorId) where.push(Prisma.sql`r.created_by = ${filter.authorId}::uuid`);
     if (filter.updatedFrom)
       where.push(Prisma.sql`r.updated_at >= ${filter.updatedFrom}::timestamptz`);
@@ -122,7 +131,9 @@ export class PrismaRoadmapRepository implements RoadmapRepository {
       SELECT r.id, r.slug::text AS slug, r.title,
              r.short_description AS "shortDescription", r.cover_image_url AS "coverImageUrl",
              r.field::text AS field, r.level::text AS level,
-             r.status::text AS status, r.estimated_hours AS "estimatedHours",
+             ${filter.publishedOnly ? Prisma.sql`r.status::text` : WORKFLOW_STATUS} AS status,
+             (r.review_requested_at IS NOT NULL) AS "liveDuringReview",
+             r.estimated_hours AS "estimatedHours",
              (SELECT count(*)::int FROM roadmap_courses rc WHERE rc.roadmap_id = r.id) AS "courseCount",
              COALESCE((
                SELECT jsonb_agg(
@@ -133,7 +144,7 @@ export class PrismaRoadmapRepository implements RoadmapRepository {
                WHERE rt.roadmap_id = r.id
              ), '[]'::jsonb) AS topics,
              r.created_by AS "createdBy", u.display_name AS "authorName",
-             (r.status = 'published' AND r.rejection_reason IS NOT NULL) AS "removalRequested", r.updated_at AS "updatedAt"
+             (r.status = 'published' AND r.review_requested_at IS NULL AND r.rejection_reason IS NOT NULL) AS "removalRequested", r.updated_at AS "updatedAt"
       FROM roadmaps r
       LEFT JOIN users u ON u.id = r.created_by
       ${clause}
@@ -145,9 +156,9 @@ export class PrismaRoadmapRepository implements RoadmapRepository {
   async adminSummary(): Promise<RoadmapAdminSummary> {
     const [statuses, [totals]] = await Promise.all([
       this.prisma.$queryRaw<{ status: string; count: number; removal: number }[]>`
-        SELECT status::text AS status, count(*)::int AS count,
-               count(*) FILTER (WHERE rejection_reason IS NOT NULL)::int AS removal
-        FROM roadmaps GROUP BY status`,
+        SELECT ${WORKFLOW_STATUS} AS status, count(*)::int AS count,
+               count(*) FILTER (WHERE r.rejection_reason IS NOT NULL AND r.review_requested_at IS NULL)::int AS removal
+        FROM roadmaps r GROUP BY 1`,
       this.prisma.$queryRaw<{ enrollments: number }[]>`
         SELECT count(*)::int AS enrollments FROM roadmap_enrollments WHERE status <> 'dropped'`,
     ]);
@@ -224,13 +235,14 @@ export class PrismaRoadmapRepository implements RoadmapRepository {
         this.prisma.$executeRaw`
         INSERT INTO roadmaps (id, slug, title, short_description, description, field, level,
                               cover_image_url, estimated_hours, progression_mode, prerequisite_note,
-                              status, created_by, rejection_reason, published_at)
+                              status, created_by, rejection_reason, published_at, review_requested_at)
         VALUES (${roadmap.id}::uuid, ${roadmap.slug}::citext, ${roadmap.title},
                 ${roadmap.shortDescription}, ${roadmap.description}, ${roadmap.field}::roadmap_field,
                 ${roadmap.level}::current_level, ${roadmap.coverImageUrl}, ${roadmap.estimatedHours},
                 ${roadmap.progressionMode}::progression_mode, ${roadmap.prerequisiteNote},
-                ${roadmap.status}::content_status, ${roadmap.createdBy}::uuid,
-                ${roadmap.rejectionReason}, ${roadmap.publishedAt})
+                ${roadmap.liveDuringReview ? 'published' : roadmap.status}::content_status, ${roadmap.createdBy}::uuid,
+                ${roadmap.rejectionReason}, ${roadmap.publishedAt},
+                ${roadmap.liveDuringReview ? new Date() : null}::timestamptz)
         ON CONFLICT (id) DO UPDATE SET
           slug              = EXCLUDED.slug,
           title             = EXCLUDED.title,
@@ -245,6 +257,8 @@ export class PrismaRoadmapRepository implements RoadmapRepository {
           status            = EXCLUDED.status,
           rejection_reason  = EXCLUDED.rejection_reason,
           published_at      = EXCLUDED.published_at,
+          review_requested_at = CASE WHEN EXCLUDED.review_requested_at IS NULL THEN NULL
+                                     ELSE COALESCE(roadmaps.review_requested_at, EXCLUDED.review_requested_at) END,
           updated_at        = now()`,
         this.prisma.$executeRaw`
           DELETE FROM roadmap_tags
@@ -317,6 +331,7 @@ export class PrismaRoadmapRepository implements RoadmapRepository {
       status: row.status as ContentStatus,
       createdBy: row.created_by,
       rejectionReason: row.rejection_reason,
+      liveDuringReview: row.live_during_review,
       publishedAt: row.published_at,
       updatedAt: row.updated_at,
     });

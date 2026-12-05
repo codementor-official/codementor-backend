@@ -309,6 +309,8 @@ export class Exercise extends AggregateRoot<string> {
       return Result.fail(new BusinessRuleViolation('Bài không ở trạng thái chờ duyệt'));
     }
     this.props.status = 'draft';
+    // Ghi chú gửi duyệt nằm ở ô này; để lại thì studio đọc nó thành "lý do bị trả về".
+    this.props.rejectionReason = null;
     this.props.updatedAt = new Date();
     return Result.ok(true);
   }

@@ -269,13 +269,51 @@ describe('validateCurriculum', () => {
       expect(course.submitNote).toBeNull();
     });
 
-    // Huỷ gửi duyệt KHÔNG BAO GIỜ được công khai nội dung — xem `Course.withdraw`.
-    it('hủy gửi duyệt lại thì về draft, không phải published', () => {
+    it('khoá đang sống gửi duyệt lại vẫn công khai trong lúc chờ', () => {
       const course = published();
-      course.submit(submittable, 'Đã sửa lại chương 2');
+      course.submit(submittable, 'Đổi giá');
+      expect(course.status).toBe('pending_review');
+      expect(course.liveDuringReview).toBe(true);
+      expect(course.isPublic).toBe(true);
+      expect(course.isDeletable).toBe(false);
+    });
+
+    // Huỷ lượt duyệt lại trả khoá về đúng chỗ cũ, và ghi chú gửi không thành "lý do bị trả về".
+    it('hủy gửi duyệt lại thì về published và xoá ghi chú gửi', () => {
+      const course = published();
+      course.submit(submittable, 'Đổi giá');
+      expect(course.withdraw().isOk).toBe(true);
+      expect(course.status).toBe('published');
+      expect(course.liveDuringReview).toBe(false);
+      expect(course.rejectionReason).toBeNull();
+      expect(course.removalRequested).toBe(false);
+    });
+
+    it('hủy gửi duyệt sau khi bị trả về thì về draft, không giữ ghi chú gửi', () => {
+      const course = published();
+      course.submit(submittable, 'Sửa chương 2');
+      course.moderate('request_changes', 'Thiếu ví dụ');
+      expect(course.isPublic).toBe(false);
+      course.submit(submittable, 'Đã thêm ví dụ');
+      expect(course.liveDuringReview).toBe(false);
       expect(course.withdraw().isOk).toBe(true);
       expect(course.status).toBe('draft');
-      expect(course.publishedAt).not.toBeNull();
+      expect(course.rejectionReason).toBeNull();
+    });
+
+    it('duyệt bản cập nhật thì hết chờ, vẫn công khai', () => {
+      const course = published();
+      course.submit(submittable, 'Sửa chương 2');
+      expect(course.moderate('approve', null).isOk).toBe(true);
+      expect(course.status).toBe('published');
+      expect(course.liveDuringReview).toBe(false);
+    });
+
+    it('đang chờ duyệt yêu cầu xin gỡ thì không gửi duyệt lại được', () => {
+      const course = published();
+      course.requestRemoval('Không dạy nữa');
+      expect(course.submit(submittable, 'Sửa').isFail).toBe(true);
+      expect(course.removalRequested).toBe(true);
     });
 
     // Đường sinh ra bug gốc: `publishedAt` sống sót qua archive → restore, nên suy trạng

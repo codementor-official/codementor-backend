@@ -22,10 +22,18 @@ interface ArticleRow {
   status: string;
   content_ref: string | null;
   rejection_reason: string | null;
+  live_during_review: boolean;
   published_at: Date | null;
   created_at: Date;
   updated_at: Date;
 }
+
+/**
+ * Bài viết đang công khai mà gửi duyệt lại được lưu là `published` + `review_requested_at`: mọi
+ * truy vấn phía người đọc (lọc `status = 'published'`, rải ở nhiều service) vẫn thấy nó. Studio
+ * và hàng chờ duyệt đọc nó là `pending_review` qua biểu thức này.
+ */
+const WORKFLOW_STATUS = Prisma.sql`(CASE WHEN a.review_requested_at IS NULL THEN a.status::text ELSE 'pending_review' END)`;
 
 @Injectable()
 export class PrismaArticleRepository implements ArticleRepository {
@@ -34,18 +42,20 @@ export class PrismaArticleRepository implements ArticleRepository {
   async findById(id: string): Promise<Article | null> {
     const rows = await this.prisma.$queryRaw<ArticleRow[]>`
       SELECT id, slug::text AS slug, title, excerpt, takeaway, cover_image_url, author_id, tag_id,
-             read_minutes, status::text AS status, content_ref, rejection_reason,
+             read_minutes, ${WORKFLOW_STATUS} AS status, (review_requested_at IS NOT NULL) AS live_during_review,
+             content_ref, rejection_reason,
              published_at, created_at, updated_at
-      FROM articles WHERE id = ${id}::uuid LIMIT 1`;
+      FROM articles a WHERE id = ${id}::uuid LIMIT 1`;
     return rows[0] ? toEntity(rows[0]) : null;
   }
 
   async findBySlug(slug: string): Promise<Article | null> {
     const rows = await this.prisma.$queryRaw<ArticleRow[]>`
       SELECT id, slug::text AS slug, title, excerpt, takeaway, cover_image_url, author_id, tag_id,
-             read_minutes, status::text AS status, content_ref, rejection_reason,
+             read_minutes, ${WORKFLOW_STATUS} AS status, (review_requested_at IS NOT NULL) AS live_during_review,
+             content_ref, rejection_reason,
              published_at, created_at, updated_at
-      FROM articles WHERE slug = ${slug}::citext LIMIT 1`;
+      FROM articles a WHERE slug = ${slug}::citext LIMIT 1`;
     return rows[0] ? toEntity(rows[0]) : null;
   }
 
@@ -58,8 +68,8 @@ export class PrismaArticleRepository implements ArticleRepository {
   async list(filter: ArticleListFilter): Promise<ArticleListItem[]> {
     const where: Prisma.Sql[] = [];
     if (filter.publishedOnly) where.push(Prisma.sql`a.status = 'published'`);
-    if (filter.pendingOnly) where.push(Prisma.sql`a.status = 'pending_review'`);
-    if (filter.status) where.push(Prisma.sql`a.status = ${filter.status}::content_status`);
+    if (filter.pendingOnly) where.push(Prisma.sql`${WORKFLOW_STATUS} = 'pending_review'`);
+    if (filter.status) where.push(Prisma.sql`${WORKFLOW_STATUS} = ${filter.status}`);
     if (filter.authorId) where.push(Prisma.sql`a.author_id = ${filter.authorId}::uuid`);
     if (filter.tag) where.push(Prisma.sql`t.name = ${filter.tag}`);
     if (filter.q?.trim()) {
@@ -80,10 +90,12 @@ export class PrismaArticleRepository implements ArticleRepository {
       where.length > 0 ? Prisma.sql`WHERE ${Prisma.join(where, ' AND ')}` : Prisma.empty;
 
     return this.prisma.$queryRaw<ArticleListItem[]>`
-      SELECT a.id, a.slug::text AS slug, a.title, a.excerpt, a.status::text AS status,
+      SELECT a.id, a.slug::text AS slug, a.title, a.excerpt,
+             ${filter.publishedOnly ? Prisma.sql`a.status::text` : WORKFLOW_STATUS} AS status,
+             (a.review_requested_at IS NOT NULL) AS "liveDuringReview",
              a.cover_image_url AS "coverImageUrl",
              a.read_minutes AS "readMinutes", a.author_id AS "authorId",
-             u.display_name AS "authorName", (a.status = 'published' AND a.rejection_reason IS NOT NULL) AS "removalRequested",
+             u.display_name AS "authorName", (a.status = 'published' AND a.review_requested_at IS NULL AND a.rejection_reason IS NOT NULL) AS "removalRequested",
              t.name AS "tagName",
              a.published_at AS "publishedAt", a.created_at AS "createdAt",
              a.updated_at AS "updatedAt", a.rejection_reason AS "rejectionReason"
@@ -97,7 +109,7 @@ export class PrismaArticleRepository implements ArticleRepository {
 
   async pendingCount(): Promise<number> {
     const rows = await this.prisma.$queryRaw<{ count: bigint }[]>`
-      SELECT count(*) AS count FROM articles WHERE status = 'pending_review'`;
+      SELECT count(*) AS count FROM articles a WHERE ${WORKFLOW_STATUS} = 'pending_review'`;
     return Number(rows[0]?.count ?? 0);
   }
 
@@ -130,13 +142,14 @@ export class PrismaArticleRepository implements ArticleRepository {
       await this.prisma.$executeRaw`
         INSERT INTO articles (id, slug, title, excerpt, takeaway, cover_image_url, author_id, tag_id,
                               read_minutes, status, content_ref, rejection_reason,
-                              published_at, created_at, updated_at)
+                              published_at, created_at, updated_at, review_requested_at)
         VALUES (${article.id}::uuid, ${article.slug}::citext, ${article.title},
                 ${article.excerpt}, ${article.takeaway}, ${article.coverImageUrl},
                 ${article.authorId}::uuid, ${article.tagId}::uuid,
-                ${article.readMinutes}, ${article.status}::content_status,
+                ${article.readMinutes}, ${article.liveDuringReview ? 'published' : article.status}::content_status,
                 ${article.contentRef}, ${article.rejectionReason}, ${article.publishedAt},
-                ${article.createdAt}, ${article.updatedAt})
+                ${article.createdAt}, ${article.updatedAt},
+                ${article.liveDuringReview ? new Date() : null}::timestamptz)
         ON CONFLICT (id) DO UPDATE SET
           slug = EXCLUDED.slug, title = EXCLUDED.title, excerpt = EXCLUDED.excerpt,
           takeaway = EXCLUDED.takeaway, cover_image_url = EXCLUDED.cover_image_url,
@@ -144,6 +157,8 @@ export class PrismaArticleRepository implements ArticleRepository {
           read_minutes = EXCLUDED.read_minutes, status = EXCLUDED.status,
           content_ref = EXCLUDED.content_ref, rejection_reason = EXCLUDED.rejection_reason,
           published_at = EXCLUDED.published_at,
+          review_requested_at = CASE WHEN EXCLUDED.review_requested_at IS NULL THEN NULL
+                                     ELSE COALESCE(articles.review_requested_at, EXCLUDED.review_requested_at) END,
           updated_at = EXCLUDED.updated_at`;
     } catch (error) {
       throw mapDatabaseError(error);
@@ -156,10 +171,10 @@ export class PrismaArticleRepository implements ArticleRepository {
 
   async countByStatus(authorId?: string): Promise<Record<string, number>> {
     const rows = await this.prisma.$queryRaw<{ status: string; count: bigint }[]>`
-      SELECT status::text AS status, count(*) AS count
-      FROM articles
-      WHERE (${authorId ?? null}::uuid IS NULL OR author_id = ${authorId ?? null}::uuid)
-      GROUP BY status`;
+      SELECT ${WORKFLOW_STATUS} AS status, count(*) AS count
+      FROM articles a
+      WHERE (${authorId ?? null}::uuid IS NULL OR a.author_id = ${authorId ?? null}::uuid)
+      GROUP BY 1`;
     // `count(*)` về đây là bigint và JSON.stringify sẽ nổ nếu để nguyên.
     return Object.fromEntries(rows.map((row) => [row.status, Number(row.count)]));
   }
@@ -178,6 +193,7 @@ function toEntity(row: ArticleRow): Article {
     status: row.status as ContentStatus,
     contentRef: row.content_ref,
     rejectionReason: row.rejection_reason,
+    liveDuringReview: row.live_during_review,
     publishedAt: row.published_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,

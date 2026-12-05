@@ -46,6 +46,8 @@ export interface ArticleView {
   status: string;
   rejectionReason: string | null;
   removalRequested: boolean;
+  /** `pending_review` nhưng vẫn công khai: bản đang sống chờ duyệt lại. */
+  liveDuringReview: boolean;
   authorName: string | null;
   tagName: string | null;
   publishedAt: string | null;
@@ -164,7 +166,7 @@ export class ArticleUseCases {
   async getBySlug(user: AuthenticatedUser | null, slug: string): Promise<ArticleView> {
     const article = await this.articles.findBySlug(slug);
     if (article === null) throw new NotFound('Bài viết', slug);
-    if (article.status !== 'published' && user?.role !== 'admin') {
+    if (!article.isPublic && user?.role !== 'admin') {
       throw new NotFound('Bài viết', slug);
     }
     return this.toView(article);
@@ -450,6 +452,7 @@ export class ArticleUseCases {
       status: article.status,
       rejectionReason: article.rejectionReason,
       removalRequested: article.removalRequested,
+      liveDuringReview: article.liveDuringReview,
       authorName: described.authorName,
       tagName: described.tagName,
       publishedAt: article.publishedAt?.toISOString() ?? null,

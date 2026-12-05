@@ -146,6 +146,7 @@ describe('đổi slug', () => {
       status: 'published',
       createdBy: 'u1',
       rejectionReason: null,
+      liveDuringReview: false,
       publishedAt: new Date(),
       tagIds: [],
       updatedAt: new Date(),
@@ -224,13 +225,14 @@ describe('đổi slug', () => {
       expect(roadmap.status).toBe('pending_review');
     });
 
-    // Huỷ gửi duyệt KHÔNG BAO GIỜ được công khai nội dung — xem `Course.withdraw`.
-    it('hủy gửi duyệt lại thì về draft, không phải published', () => {
+    // Lộ trình vẫn công khai trong lúc chờ; huỷ thì về đúng chỗ cũ — xem `Course.withdraw`.
+    it('hủy gửi duyệt lại thì về published, và trong lúc chờ vẫn công khai', () => {
       const roadmap = published();
       roadmap.submit([course('published'), course('published')]);
+      expect(roadmap.isPublic).toBe(true);
       expect(roadmap.withdraw().isOk).toBe(true);
-      expect(roadmap.status).toBe('draft');
-      expect(roadmap.publishedAt).not.toBeNull();
+      expect(roadmap.status).toBe('published');
+      expect(roadmap.liveDuringReview).toBe(false);
     });
   });
 

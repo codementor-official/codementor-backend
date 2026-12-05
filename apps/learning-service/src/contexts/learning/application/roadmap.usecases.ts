@@ -161,7 +161,7 @@ export class RoadmapUseCases {
     // ẩn với người mới, không đuổi người đang học). 404 chứ không 403: trả 403 là xác nhận
     // nó tồn tại.
     if (
-      roadmap.status !== 'published' &&
+      !roadmap.isPublic &&
       !canEditRoadmap(user, { created_by: roadmap.createdBy }) &&
       !(user.actorType === 'human' && !!user.id && (await this.roadmaps.isEnrolled(user.id, id)))
     ) {
@@ -390,13 +390,14 @@ export class RoadmapUseCases {
 
     const entity = await this.mustFind(id);
     assertSameVersion(entity.updatedAt, expectedUpdatedAt);
+    const wasPublic = entity.isPublic;
     const moderated = entity.moderate(decision, reason);
     if (moderated.isFail) throw moderated.error;
 
     await this.roadmaps.save(entity);
 
     // Chỉ `approve` mới là "lộ trình mới ra mắt" — xem ghi chú ở CourseUseCases.moderate.
-    if (decision === 'approve') {
+    if (decision === 'approve' && !wasPublic) {
       try {
         await this.eventBus.publish(TOPICS.ROADMAP_PUBLISHED, {
           roadmapId: entity.id,

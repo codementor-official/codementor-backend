@@ -120,11 +120,14 @@ describe('Exercise — vòng đời', () => {
     const resubmitted = Exercise.rehydrate('id', {
       ...(exercise as unknown as { props: Parameters<typeof Exercise.rehydrate>[1] }).props,
       status: 'pending_review',
+      rejectionReason: 'Đã sửa testcase',
       publishedAt: new Date(),
     });
     expect(resubmitted.withdraw().isOk).toBe(true);
     expect(resubmitted.status).toBe('draft');
     expect(resubmitted.publishedAt).not.toBeNull();
+    // Ghi chú gửi duyệt không được ở lại thành "lý do bị trả về".
+    expect(resubmitted.rejectionReason).toBeNull();
   });
 });
 

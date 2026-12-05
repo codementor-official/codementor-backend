@@ -14,6 +14,8 @@ interface CourseProps {
   status: ContentStatus;
   createdBy: string | null;
   rejectionReason: string | null;
+  /** Đang chờ duyệt lại một khóa đã công khai: học viên vẫn thấy nó. Chỉ `true` khi `pending_review`. */
+  liveDuringReview: boolean;
   publishedAt: Date | null;
   /** Do trigger `trg_chapters_curriculum_count` giữ. Chỉ đọc. */
   totalChapters: number;
@@ -109,6 +111,7 @@ export class Course extends AggregateRoot<string> {
         tagIds: [],
         createdBy: params.createdBy,
         rejectionReason: null,
+        liveDuringReview: false,
         publishedAt: null,
         totalChapters: 0,
         totalLessons: 0,
@@ -156,6 +159,13 @@ export class Course extends AggregateRoot<string> {
   get publishedAt(): Date | null {
     return this.props.publishedAt;
   }
+  get liveDuringReview(): boolean {
+    return this.props.liveDuringReview;
+  }
+  /** Người học mới tìm thấy và ghi danh được — kể cả khi bản cập nhật đang chờ duyệt lại. */
+  get isPublic(): boolean {
+    return this.props.status === 'published' || this.props.liveDuringReview;
+  }
   get totalChapters(): number {
     return this.props.totalChapters;
   }
@@ -174,7 +184,7 @@ export class Course extends AggregateRoot<string> {
   }
 
   get isDeletable(): boolean {
-    return this.props.status !== 'published';
+    return !this.isPublic;
   }
 
   /**
@@ -272,13 +282,17 @@ export class Course extends AggregateRoot<string> {
     note?: string | null,
   ): Result<true, BusinessRuleViolation | InvalidInput> {
     // `published` nằm trong danh sách này để một khoá đã lên sóng vẫn sửa được: tác giả
-    // lưu bản chỉnh, rồi gửi duyệt lại — bản cũ ẩn khỏi danh mục cho tới khi admin duyệt
-    // bản mới, không lặng lẽ thay nội dung một khoá học đang công khai mà không ai xem lại.
+    // lưu bản chỉnh, rồi gửi duyệt lại. Khoá VẪN công khai trong lúc chờ (`liveDuringReview`):
+    // bản chỉnh được lưu thẳng lên khoá đang sống, nên giấu nó đi không che được gì mà chỉ
+    // làm học viên mới mất khoá học.
     const allowed: ContentStatus[] = ['draft', 'changes_requested', 'rejected', 'published'];
     if (!allowed.includes(this.props.status)) {
       return Result.fail(
         new BusinessRuleViolation(`Không gửi duyệt được từ trạng thái “${contentStatusLabel(this.props.status)}”`),
       );
+    }
+    if (this.removalRequested) {
+      return Result.fail(new BusinessRuleViolation('Khóa học đang chờ duyệt yêu cầu xin gỡ'));
     }
 
     const missing: string[] = [];
@@ -315,6 +329,7 @@ export class Course extends AggregateRoot<string> {
       );
     }
 
+    this.props.liveDuringReview = this.props.status === 'published';
     this.props.status = 'pending_review';
     // Ô `rejection_reason` mang nghĩa thứ ba ở đây: trong lúc `pending_review` nó là GHI
     // CHÚ CỦA TÁC GIẢ, không phải lời chê của admin. Ba nghĩa trên một cột là cái giá để
@@ -375,12 +390,13 @@ export class Course extends AggregateRoot<string> {
       }
       this.props.status = 'pending_review';
       this.props.rejectionReason = null;
+      this.props.liveDuringReview = false;
       this.props.updatedAt = new Date();
       return Result.ok(true);
     }
 
     if (decision === 'archive') {
-      if (this.props.status !== 'published') {
+      if (!this.isPublic) {
         return Result.fail(new BusinessRuleViolation('Chỉ gỡ được nội dung đang công khai'));
       }
       // Bắt buộc nêu lý do, cùng luật với reject/request_changes bên dưới: đây luôn là
@@ -391,6 +407,7 @@ export class Course extends AggregateRoot<string> {
       }
       this.props.status = 'archived';
       this.props.rejectionReason = reason.trim();
+      this.props.liveDuringReview = false;
       this.props.updatedAt = new Date();
       return Result.ok(true);
     }
@@ -444,6 +461,7 @@ export class Course extends AggregateRoot<string> {
 
     if (decision === 'approve') {
       this.props.status = 'published';
+      this.props.liveDuringReview = false;
       this.props.publishedAt ??= new Date();
       this.props.rejectionReason = null;
       this.props.updatedAt = new Date();
@@ -453,7 +471,10 @@ export class Course extends AggregateRoot<string> {
     if (!reason?.trim()) {
       return Result.fail(new InvalidInput('Phải nêu lý do khi từ chối hoặc yêu cầu sửa'));
     }
+    // Từ chối/yêu cầu sửa một khoá đang sống là ẩn nó: bản bị chê chính là bản học viên
+    // đang thấy, vì bản chỉnh được lưu tại chỗ.
     this.props.status = decision === 'reject' ? 'rejected' : 'changes_requested';
+    this.props.liveDuringReview = false;
     this.props.rejectionReason = reason.trim();
     this.props.updatedAt = new Date();
     return Result.ok(true);
@@ -488,26 +509,23 @@ export class Course extends AggregateRoot<string> {
   }
 
   /**
-   * Huỷ gửi duyệt — LUÔN về `draft`, không bao giờ về `published`.
+   * Huỷ gửi duyệt. Khoá đang sống (`liveDuringReview`) trở lại `published`; còn lại về `draft`.
    *
-   * Trước đây dòng này là `publishedAt !== null ? 'published' : 'draft'`, với ý "huỷ một
-   * lần gửi lại thì trả khoá đang sống về chỗ cũ". Hai chỗ hỏng:
+   * Không dựa vào `publishedAt`: mốc đó không bao giờ bị xoá, nên một khoá đã bị gỡ rồi
+   * khôi phục về nháp, gửi duyệt rồi huỷ gửi sẽ tự công khai lại. `liveDuringReview` chỉ
+   * bật khi gửi từ chính `published`, và trong lúc chờ thì không sửa được, nên trả về
+   * `published` không đẩy ra thứ gì học viên chưa thấy.
    *
-   * 1. `publishedAt` là mốc công khai LẦN ĐẦU và không bao giờ bị xoá — `moderate('archive')`
-   *    rồi `moderate('restore')` giữ nguyên nó. Nên một khoá đã bị gỡ, đưa về nháp, sửa,
-   *    gửi duyệt rồi huỷ gửi sẽ TỰ CÔNG KHAI TRỞ LẠI. Không ai duyệt gì cả.
-   * 2. Ngay cả đường "sửa khoá đang sống" cũng sai: `edit()` ghi thẳng lên hàng đang
-   *    published, nên quay về `published` là đẩy bản vừa sửa ra cho học viên mà không qua
-   *    một lượt duyệt nào — đúng thứ mà bước gửi duyệt sinh ra để chặn.
-   *
-   * `publishedAt` giữ nguyên nên khoá vẫn "đã từng công khai": gửi duyệt lại và được duyệt
-   * là nó trở lại danh mục với đúng ngày phát hành đầu tiên.
+   * Ghi chú gửi duyệt bị xoá: nó nằm ở ô `rejection_reason`, để lại thì studio đọc nó
+   * thành "lý do bị trả về" dù admin chưa nói gì.
    */
   withdraw(): Result<true, BusinessRuleViolation> {
     if (this.props.status !== 'pending_review') {
       return Result.fail(new BusinessRuleViolation('Khóa học không ở trạng thái chờ duyệt'));
     }
-    this.props.status = 'draft';
+    this.props.status = this.props.liveDuringReview ? 'published' : 'draft';
+    this.props.liveDuringReview = false;
+    this.props.rejectionReason = null;
     this.props.updatedAt = new Date();
     return Result.ok(true);
   }
