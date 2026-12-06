@@ -9,24 +9,33 @@ const full = {
 };
 
 function build() {
-  const exercise = { status: 'published', kind: 'code', authorId: 'u1', isLockedForReview: false, attachContent: jest.fn(), slug: { value: 's' }, updatedAt: new Date() };
+  const exercise = {
+    status: 'published', isPublic: true, stagesRevision: false, pendingContent: null as unknown,
+    kind: 'code', authorId: 'u1', isLockedForReview: false, contentStored: jest.fn(), slug: { value: 's' }, updatedAt: new Date(),
+    // Bài công khai: chỉnh sửa vào bản chờ duyệt — xem `Exercise.setContent`.
+    setContent(content: unknown) { this.pendingContent = content; this.stagesRevision = true; },
+  };
   const exercises = { findById: jest.fn().mockResolvedValue(exercise), findCourseUnderReview: jest.fn().mockResolvedValue(null), save: jest.fn() };
   const contents = { findByExerciseId: jest.fn().mockResolvedValue(full), upsert: jest.fn().mockResolvedValue('ref') };
-  return { contents, useCase: new SaveContentUseCase(exercises as never, contents as never, { publish: jest.fn() } as never) };
+  return { exercise, exercises, contents, useCase: new SaveContentUseCase(exercises as never, contents as never, { publish: jest.fn() } as never) };
 }
 
 describe('SaveContentUseCase — bài đang công khai (B-04)', () => {
   const user = { id: 'u1', role: 'lecturer' } as never;
 
   it('sửa một phần (chỉ đề bài) vẫn qua, kể cả khi DTO mang key undefined', async () => {
-    const { useCase, contents } = build();
+    const { useCase, contents, exercise, exercises } = build();
     await useCase.execute(user, 'e1', { statement: 'đề mới', languages: undefined, testCases: undefined } as never);
-    expect(contents.upsert).toHaveBeenCalled();
+    // Học viên chưa thấy: Mongo đứng yên, bản đã gộp nằm trong bản chờ duyệt.
+    expect(contents.upsert).not.toHaveBeenCalled();
+    expect(exercise.pendingContent).toEqual({ ...full, statement: 'đề mới' });
+    expect(exercises.save).toHaveBeenCalledWith(exercise);
   });
 
   it('xoá hết test case thì chặn, không ghi', async () => {
-    const { useCase, contents } = build();
+    const { useCase, contents, exercises } = build();
     await expect(useCase.execute(user, 'e1', { testCases: [] } as never)).rejects.toThrow('test case');
     expect(contents.upsert).not.toHaveBeenCalled();
+    expect(exercises.save).not.toHaveBeenCalled();
   });
 });

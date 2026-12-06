@@ -8,6 +8,7 @@ import {
   type ExerciseRepository,
 } from '../domain/port/exercise.repository';
 import { toExerciseView, toLearnerExerciseContent, type ExerciseView } from './exercise-view';
+import { workingContent } from './persist-exercise';
 
 @Injectable()
 export class GetExerciseUseCase {
@@ -16,9 +17,19 @@ export class GetExerciseUseCase {
     @Inject(EXERCISE_CONTENT_REPOSITORY) private readonly contents: ExerciseContentRepository,
   ) {}
 
-  async execute(user: AuthenticatedUser, id: string): Promise<ExerciseView> {
-    const exercise = await this.exercises.findById(id);
+  async execute(
+    user: AuthenticatedUser,
+    id: string,
+    options: { revision?: boolean } = {},
+  ): Promise<ExerciseView> {
+    let exercise = await this.exercises.findById(id);
     if (exercise === null) throw new NotFound('Bài tập', id);
+    const canSeeGradingContent = user.role === 'admin' || exercise.authorId === user.id;
+    // Mặc định là bản học viên đang làm — kể cả với tác giả/admin. Bản chưa duyệt chỉ hiện khi
+    // studio/hàng chờ xin (`revision`).
+    if (exercise.stagesRevision && !(canSeeGradingContent && options.revision === true)) {
+      exercise = (await this.exercises.findById(id, { live: true }))!;
+    }
 
     // 404 chứ không 403 khi không được xem: trả 403 là xác nhận bài đó tồn tại.
     // Tham số thứ ba để `false` — "học viên đang học chương tham chiếu" cần đọc bảng
@@ -33,8 +44,7 @@ export class GetExerciseUseCase {
       throw new NotFound('Bài tập', id);
     }
 
-    const content = await this.contents.findByExerciseId(id);
-    const canSeeGradingContent = user.role === 'admin' || exercise.authorId === user.id;
+    const content = await workingContent(this.contents, exercise);
 
     const view = toExerciseView(
       exercise,

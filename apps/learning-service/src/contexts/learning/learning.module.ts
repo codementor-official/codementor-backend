@@ -30,6 +30,8 @@ import { RoadmapController } from './presentation/roadmap.controller';
 @Module({
   imports: [CommerceModule],
   controllers: [RoadmapController, CourseController, ArticleController, UserActivityController, LearningReportController],
+  // Mẫu chứng chỉ gắn vào khoá/lộ trình là một trường của nội dung, ghi qua aggregate (bản sửa chờ duyệt).
+  exports: [COURSE_REPOSITORY, ROADMAP_REPOSITORY],
   providers: [
     LearningDashboardService,
     LecturerInsightsService,

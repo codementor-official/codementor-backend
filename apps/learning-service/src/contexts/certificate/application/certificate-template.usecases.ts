@@ -1,5 +1,9 @@
-import { Injectable } from '@nestjs/common';
-import { InvalidInput, NotAuthorized, NotFound } from '@codementor/kernel';
+import { Inject, Injectable } from '@nestjs/common';
+import { BusinessRuleViolation, InvalidInput, NotAuthorized, NotFound } from '@codementor/kernel';
+import { COURSE_REPOSITORY, type CourseRepository } from '../../learning/domain/port/course.repository';
+import { ROADMAP_REPOSITORY, type RoadmapRepository } from '../../learning/domain/port/roadmap.repository';
+import type { Course } from '../../learning/domain/model/course';
+import type { Roadmap } from '../../learning/domain/model/roadmap';
 import {
   IMAGE_CONTENT_TYPES,
   ObjectStorageService,
@@ -35,6 +39,8 @@ export class CertificateTemplateUseCases {
   constructor(
     private readonly store: CertificateTemplateStore,
     private readonly storage: ObjectStorageService,
+    @Inject(COURSE_REPOSITORY) private readonly courses: CourseRepository,
+    @Inject(ROADMAP_REPOSITORY) private readonly roadmaps: RoadmapRepository,
   ) {}
 
   async list(user: AuthenticatedUser): Promise<CertificateTemplateView[]> {
@@ -98,8 +104,9 @@ export class CertificateTemplateUseCases {
     subject: CertificateSubject,
     subjectId: string,
   ): Promise<{ templateId: string | null }> {
-    const owner = await this.mustOwnSubject(user, subject, subjectId);
-    return { templateId: owner.templateId };
+    await this.mustOwnSubject(user, subject, subjectId);
+    // Bản làm việc: studio phải thấy mẫu vừa chọn dù nó còn chờ duyệt.
+    return { templateId: (await this.target(subject, subjectId)).certificateTemplateId };
   }
 
   /** `templateId: null` = quay về mẫu mặc định của nền tảng. */
@@ -120,7 +127,17 @@ export class CertificateTemplateUseCases {
       // Gắn mẫu mặc định = không gắn gì: để sau này admin đổi mẫu mặc định thì nó đi theo.
       if (template.ownerId === null) templateId = null;
     }
-    await this.store.attach(subject, subjectId, templateId);
+    // Mẫu chứng chỉ là một trường của khoá/lộ trình: trên bản đang công khai, đổi nó cũng vào
+    // bản sửa chờ duyệt — học viên hoàn thành lúc này vẫn nhận chứng chỉ theo mẫu đã duyệt.
+    const target = await this.target(subject, subjectId);
+    if (target.isLockedForReview) {
+      throw new BusinessRuleViolation(
+        `${subject === 'course' ? 'Khóa học' : 'Lộ trình'} đang chờ duyệt. Hủy gửi duyệt trước khi sửa.`,
+      );
+    }
+    target.setCertificateTemplate(templateId);
+    if (subject === 'course') await this.courses.save(target as Course);
+    else await this.roadmaps.save(target as Roadmap);
     return { templateId };
   }
 
@@ -141,6 +158,12 @@ export class CertificateTemplateUseCases {
       }
     }
     return { name, subject: input.subject, design };
+  }
+
+  private async target(subject: CertificateSubject, id: string): Promise<Course | Roadmap> {
+    const found = subject === 'course' ? await this.courses.findById(id) : await this.roadmaps.findById(id);
+    if (!found) throw new NotFound(subject === 'course' ? 'Khóa học' : 'Lộ trình', id);
+    return found;
   }
 
   private async mustOwnSubject(user: AuthenticatedUser, subject: CertificateSubject, subjectId: string) {

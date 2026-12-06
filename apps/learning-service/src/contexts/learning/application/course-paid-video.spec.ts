@@ -18,9 +18,15 @@ describe('CourseUseCases — khoá trả phí nhận mọi URL video', () => {
     const upsert = jest.fn().mockResolvedValue('ref');
     const useCases = new CourseUseCases(
       {
-        findById: jest.fn().mockResolvedValue({ id: 'c1', createdBy: lecturer.id, isLockedForReview: false, submit }),
+        // Khoá nháp: nội dung đi thẳng xuống Mongo qua `persist`.
+        findById: jest.fn().mockResolvedValue({
+          id: 'c1', createdBy: lecturer.id, isLockedForReview: false, submit, stagesRevision: false,
+          pendingCurriculum: null, pendingLessonContents: null as Record<string, unknown> | null,
+          setLessonContent(lessonId: string, content: unknown) { this.pendingLessonContents = { [lessonId]: content }; },
+          revisionApplied() { this.pendingLessonContents = null; },
+        }),
         findCurriculum: jest.fn().mockResolvedValue([{ lessons: [lesson] }]),
-        markEdited: jest.fn(),
+        save: jest.fn(),
       } as never,
       { findByLessonId: jest.fn().mockResolvedValue({ media }), upsert } as never,
       {} as never,

@@ -140,7 +140,7 @@ async def search_exercises(
 async def read_exercise(exercise_id: str, config: RunnableConfig) -> str:
     """Đọc chi tiết một bài code theo id, gồm cả đề bài và cấu hình chấm nếu người dùng là tác giả.
     Dùng khi cần sửa một bài đã có, hoặc lấy một bài đã tốt làm mẫu."""
-    data = await http.exercise("GET", f"/api/v1/exercises/{exercise_id}", config)
+    data = await http.exercise("GET", f"/api/v1/exercises/{exercise_id}?revision=1", config)
     content = (data or {}).get("content") or {}
     return clip(
         {
@@ -393,7 +393,7 @@ async def read_course(course_id: str, config: RunnableConfig) -> str:
     - phần trạng thái chỉ-đọc (nội dung đã soạn chưa, bài code đã công khai chưa) — KHÔNG được
       đưa vào payload.
     """
-    data = await http.learning("GET", f"/api/v1/courses/{course_id}", config) or {}
+    data = await http.learning("GET", f"/api/v1/courses/{course_id}?revision=1", config) or {}
     chapters = data.get("chapters") or []
 
     meta = {
@@ -451,7 +451,7 @@ async def read_lesson_content(course_id: str, lesson_id: str, config: RunnableCo
     """Đọc nội dung đang lưu của một bài học. Gọi trước khi sửa nội dung có sẵn — ghi là MERGE,
     nên bạn cần biết cái gì đang có để không viết đè nhầm."""
     data = await http.learning(
-        "GET", f"/api/v1/courses/{course_id}/lessons/{lesson_id}/content", config
+        "GET", f"/api/v1/courses/{course_id}/lessons/{lesson_id}/content?revision=1", config
     )
     if not data:
         return "Bài này chưa có nội dung nào."
@@ -477,7 +477,7 @@ async def validate_curriculum(
     errors = validate.check_curriculum_shape(chapters)
 
     try:
-        current = await http.learning("GET", f"/api/v1/courses/{course_id}", config) or {}
+        current = await http.learning("GET", f"/api/v1/courses/{course_id}?revision=1", config) or {}
     except ToolCallError as exc:
         # Không đọc được cây hiện tại thì KHÔNG được kết luận "hợp lệ": đúng lúc đó phần kiểm
         # xóa nhầm — thứ duy nhất bảo vệ dữ liệu học viên — là phần không chạy được.
@@ -552,7 +552,7 @@ async def read_roadmap(roadmap_id: str, config: RunnableConfig) -> str:
     - `courses` — ĐÚNG hình dạng của `save_roadmap_courses`. Sao chép nguyên khối này rồi sửa,
       đừng tự gõ lại.
     """
-    data = await http.learning("GET", f"/api/v1/roadmaps/{roadmap_id}", config) or {}
+    data = await http.learning("GET", f"/api/v1/roadmaps/{roadmap_id}?revision=1", config) or {}
     courses = [course for course in (data.get("courses") or []) if isinstance(course, dict)]
 
     meta = {
@@ -620,7 +620,7 @@ async def validate_roadmap_courses(
     errors = validate.check_roadmap_courses_shape(courses)
 
     try:
-        current = await http.learning("GET", f"/api/v1/roadmaps/{roadmap_id}", config) or {}
+        current = await http.learning("GET", f"/api/v1/roadmaps/{roadmap_id}?revision=1", config) or {}
     except ToolCallError as exc:
         # Không đọc được danh sách hiện tại thì KHÔNG được kết luận "hợp lệ" — cùng lý do đã ghi ở
         # `validate_curriculum`: đúng lúc đó phần kiểm gỡ nhầm là phần không chạy được.

@@ -88,7 +88,11 @@ export interface ExerciseAdminSummary {
 
 export interface ExerciseRepository {
   adminSummary(): Promise<ExerciseAdminSummary>;
-  findById(id: string): Promise<Exercise | null>;
+  /**
+   * Mặc định trả BẢN LÀM VIỆC (đã phủ `pending_revision`) — bản an toàn để sửa rồi `save`.
+   * `live: true` trả bản học viên đang làm và judge đang chấm; chỉ để đọc, không được `save`.
+   */
+  findById(id: string, options?: { live?: boolean }): Promise<Exercise | null>;
   existsBySlug(slug: Slug): Promise<boolean>;
   /** Đọc dạng phẳng cho màn danh sách: aggregate không phục vụ truy vấn. */
   list(filter: ExerciseListFilter): Promise<ExerciseListItem[]>;

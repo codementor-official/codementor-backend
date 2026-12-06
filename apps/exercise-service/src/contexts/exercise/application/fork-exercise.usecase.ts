@@ -22,7 +22,8 @@ export class ForkExerciseUseCase {
   ) {}
 
   async execute(user: AuthenticatedUser, sourceId: string): Promise<ExerciseView> {
-    const source = await this.exercises.findById(sourceId);
+    // Fork bản học viên đang thấy, không phải bản chỉnh chưa duyệt.
+    const source = await this.exercises.findById(sourceId, { live: true });
     if (source === null) throw new NotFound('Bài tập', sourceId);
 
     // Chỉ fork được bài đã công khai. Cho fork bài nháp của người khác là đọc trộm

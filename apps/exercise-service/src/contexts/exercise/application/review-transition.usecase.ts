@@ -11,6 +11,7 @@ import {
   type ExerciseRepository,
 } from '../domain/port/exercise.repository';
 import { toExerciseView, type ExerciseView } from './exercise-view';
+import { persistExercise, workingContent } from './persist-exercise';
 
 /**
  * Gửi duyệt và hủy gửi duyệt. Hai chiều của cùng một cánh cửa nên ở chung một chỗ —
@@ -32,7 +33,7 @@ export class ReviewTransitionUseCase {
       throw new InvalidInput('Gửi duyệt lại phải kèm ghi chú cho người duyệt biết bạn đã sửa gì');
     }
 
-    const content = await this.contents.findByExerciseId(id);
+    const content = await workingContent(this.contents, exercise);
     if (content === null) {
       const empty = validateForSubmission(exercise.kind, {});
       throw empty.error;
@@ -44,7 +45,7 @@ export class ReviewTransitionUseCase {
     const submitted = exercise.submit(note);
     if (submitted.isFail) throw submitted.error;
 
-    await this.exercises.save(exercise);
+    await persistExercise(this.exercises, this.contents, exercise);
     // Gửi cho ADMIN, không phải người học — bài vẫn đang là bản nháp. Kafka chết chỉ ghi
     // log: bài đã `pending_review` trong DB rồi, báo lỗi lên đây là nói dối người gửi.
     try {
@@ -69,7 +70,7 @@ export class ReviewTransitionUseCase {
     const withdrawn = exercise.withdraw();
     if (withdrawn.isFail) throw withdrawn.error;
 
-    await this.exercises.save(exercise);
+    await persistExercise(this.exercises, this.contents, exercise);
     return toExerciseView(exercise);
   }
 
@@ -83,7 +84,7 @@ export class ReviewTransitionUseCase {
     const requested = exercise.requestRemoval(reason);
     if (requested.isFail) throw requested.error;
 
-    await this.exercises.save(exercise);
+    await persistExercise(this.exercises, this.contents, exercise);
     // Người nhận là ADMIN — xem chú thích đầy đủ ở `CourseUseCases.requestRemoval`.
     try {
       await this.eventBus.publish(TOPICS.CONTENT_REMOVAL_REQUESTED, {
@@ -109,7 +110,7 @@ export class ReviewTransitionUseCase {
     const restored = exercise.moderate('restore', null);
     if (restored.isFail) throw restored.error;
 
-    await this.exercises.save(exercise);
+    await persistExercise(this.exercises, this.contents, exercise);
     return toExerciseView(exercise);
   }
 

@@ -20,6 +20,13 @@ interface ArticleProps {
   /** Bản đang công khai có thay đổi đã lưu mà chưa gửi duyệt lại. Quyết định nút "Gửi duyệt lại". */
   editedSinceReview: boolean;
   /**
+   * Bài công khai có chỉnh sửa chưa được duyệt: các props nội dung ở đây là BẢN LÀM VIỆC,
+   * repository ghi chúng vào `pending_revision`, cột công khai giữ bản đã duyệt.
+   */
+  revisionPending?: boolean;
+  /** Thân bài mới chưa ghi vào Mongo (đang chờ duyệt); `null` = không đổi. */
+  pendingContentHtml?: string | null;
+  /**
    * Đặt ở lần công khai ĐẦU TIÊN và không bao giờ bị xoá, kể cả khi gỡ xuống rồi đăng
    * lại. Đây chính là thứ quyết định có phát `evt.article.published.v1` hay không —
    * xem `publish()`.
@@ -106,7 +113,18 @@ export class Article extends AggregateRoot<string> {
     );
   }
 
-  edit(changes: ArticleEdit): Result<true, InvalidInput> {
+  /**
+   * Đang chờ duyệt thì khoá sửa: cho sửa nghĩa là admin có thể duyệt một bản khác bản họ đã
+   * đọc. Lối thoát là `withdraw()` — cùng luật với khoá học, lộ trình, bài code.
+   */
+  get isLockedForReview(): boolean {
+    return this.props.status === 'pending_review';
+  }
+
+  edit(changes: ArticleEdit): Result<true, InvalidInput | BusinessRuleViolation> {
+    if (this.isLockedForReview) {
+      return Result.fail(new BusinessRuleViolation('Bài viết đang chờ duyệt. Hủy gửi duyệt trước khi sửa.'));
+    }
     if (changes.title !== undefined) {
       const title = changes.title.trim();
       if (title.length === 0 || title.length > MAX_TITLE) {
@@ -173,7 +191,7 @@ export class Article extends AggregateRoot<string> {
 
     const missing: string[] = [];
     if (!this.props.excerpt?.trim()) missing.push('tóm tắt');
-    if (this.props.contentRef === null) missing.push('nội dung');
+    if (this.props.contentRef === null && this.pendingContentHtml === null) missing.push('nội dung');
     if (missing.length > 0) {
       return Result.fail(
         new BusinessRuleViolation(`Chưa gửi duyệt được, còn thiếu: ${missing.join('; ')}`, {
@@ -270,6 +288,7 @@ export class Article extends AggregateRoot<string> {
     if (decision === 'approve') {
       const firstPublish = this.props.publishedAt === null;
       this.props.status = 'published';
+      this.props.revisionPending = false;
       this.props.liveDuringReview = false;
       this.props.editedSinceReview = false;
       this.props.publishedAt ??= new Date();
@@ -281,7 +300,17 @@ export class Article extends AggregateRoot<string> {
     if (!reason?.trim()) {
       return Result.fail(new InvalidInput('Phải nêu lý do khi từ chối hoặc yêu cầu sửa'));
     }
-    // Từ chối/yêu cầu sửa bài viết đang sống là ẩn nó — xem `Course.moderate`.
+    // Bản sửa của nội dung ĐANG CÔNG KHAI bị trả về: bản đã duyệt vẫn là thứ học viên dùng,
+    // bản sửa nằm lại trong `pending_revision` cho tác giả sửa tiếp và gửi lại. Lý do tới tác
+    // giả qua thông báo — cột `rejection_reason` trên bản `published` là dấu hiệu xin gỡ.
+    if (this.props.liveDuringReview) {
+      this.props.status = 'published';
+      this.props.liveDuringReview = false;
+      this.props.editedSinceReview = true;
+      this.props.rejectionReason = null;
+      this.props.updatedAt = new Date();
+      return Result.ok({ firstPublish: false });
+    }
     this.props.status = decision === 'reject' ? 'rejected' : 'changes_requested';
     this.props.liveDuringReview = false;
     this.props.editedSinceReview = false;
@@ -391,7 +420,28 @@ export class Article extends AggregateRoot<string> {
    * (chương trình học, danh sách khoá, thân bài viết). Bản chưa công khai thì nút gửi luôn hiện.
    */
   markEdited(): void {
-    if (this.props.status === 'published') this.props.editedSinceReview = true;
+    if (this.props.status === 'published') {
+      this.props.editedSinceReview = true;
+      this.props.revisionPending = true;
+    }
+  }
+  /** Chỉnh sửa đang giữ riêng, người đọc chưa thấy. Xem `Roadmap.stagesRevision`. */
+  get stagesRevision(): boolean {
+    return !!this.props.revisionPending;
+  }
+  get pendingContentHtml(): string | null {
+    return this.props.pendingContentHtml ?? null;
+  }
+  /** Thân bài mới (đã lọc). Tầng application ghi vào Mongo khi không còn giữ riêng. */
+  setContent(contentHtml: string): void {
+    this.props.pendingContentHtml = contentHtml;
+    this.props.updatedAt = new Date();
+    this.markEdited();
+  }
+  /** Thân bài đã ghi vào Mongo — gắn con trỏ và bỏ bản chờ. */
+  contentStored(contentRef: string): void {
+    this.props.contentRef = contentRef;
+    this.props.pendingContentHtml = null;
   }
   get liveDuringReview(): boolean {
     return this.props.liveDuringReview;

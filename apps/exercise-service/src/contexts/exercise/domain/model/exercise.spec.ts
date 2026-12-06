@@ -162,8 +162,9 @@ describe('Exercise — bài đang công khai gửi duyệt lại', () => {
 
   it.each([
     ['approve', null, 'published', true],
-    ['request_changes', 'Thiếu test biên', 'changes_requested', false],
-    ['reject', 'Đề sai', 'rejected', false],
+    // Bản sửa bị trả về: bản đã duyệt vẫn công khai, học viên không mất bài.
+    ['request_changes', 'Thiếu test biên', 'published', true],
+    ['reject', 'Đề sai', 'published', true],
     ['archive', 'Vi phạm', 'archived', false],
   ] as const)('%s xoá cờ đang sống', (decision, reason, status, isPublic) => {
     const exercise = live();

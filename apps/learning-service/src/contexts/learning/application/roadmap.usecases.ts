@@ -155,9 +155,19 @@ export class RoadmapUseCases {
     return this.roadmaps.listTopics();
   }
 
-  async get(user: AuthenticatedUser, id: string): Promise<RoadmapView & { pricing: RoadmapPricing }> {
-    const roadmap = await this.mustFind(id);
+  /**
+   * Mặc định trả bản học viên đang thấy — kể cả cho tác giả và admin. `revision: true` (studio,
+   * hàng chờ duyệt) trả bản làm việc chứa chỉnh sửa chưa duyệt, chỉ cho người quản lý.
+   */
+  async get(
+    user: AuthenticatedUser,
+    id: string,
+    options: { revision?: boolean } = {},
+  ): Promise<RoadmapView & { pricing: RoadmapPricing }> {
+    let roadmap = await this.mustFind(id);
     const manager = canEditRoadmap(user, { created_by: roadmap.createdBy });
+    const showRevision = manager && options.revision === true;
+    if (!showRevision && roadmap.stagesRevision) roadmap = (await this.roadmaps.findById(id, { live: true }))!;
     // Lộ trình chưa công khai chỉ chủ nhân, admin và học viên ĐÃ ghi danh thấy (gỡ xuống thì
     // ẩn với người mới, không đuổi người đang học). 404 chứ không 403: trả 403 là xác nhận
     // nó tồn tại.
@@ -169,7 +179,7 @@ export class RoadmapUseCases {
       throw new NotFound('Lộ trình', id);
     }
     const [courses, pricing] = await Promise.all([
-      this.roadmaps.listCourses(id),
+      this.courses(roadmap),
       this.pricing([id]),
     ]);
     const view = toRoadmapView(roadmap, courses);
@@ -219,7 +229,7 @@ export class RoadmapUseCases {
 
     await this.roadmaps.save(roadmap);
     await recordAdminEdit(this.eventBus, user, { kind: 'roadmap', id, title: roadmap.title, ownerId: roadmap.createdBy }, 'thông tin', this.logger);
-    return toRoadmapView(roadmap, await this.roadmaps.listCourses(id));
+    return toRoadmapView(roadmap, await this.courses(roadmap));
   }
 
   /**
@@ -271,10 +281,9 @@ export class RoadmapUseCases {
       }
     }
 
-    await this.roadmaps.replaceCourses(id, courses);
-    roadmap.markEdited();
-
-    const saved = await this.roadmaps.listCourses(id);
+    // Lộ trình đang công khai: danh sách mới vào bản chờ duyệt, `roadmap_courses` đứng yên.
+    roadmap.setCourses(courses);
+    const saved = await this.roadmaps.describeCourses(courses);
     roadmap.recalculateEstimatedHours(saved.map((course) => course.durationHours));
     await this.roadmaps.save(roadmap);
 
@@ -284,7 +293,7 @@ export class RoadmapUseCases {
 
   async submit(user: AuthenticatedUser, id: string): Promise<RoadmapView> {
     const roadmap = await this.mustOwn(user, id);
-    const courses = await this.roadmaps.listCourses(id);
+    const courses = await this.courses(roadmap);
 
     const submitted = roadmap.submit(courses);
     if (submitted.isFail) throw submitted.error;
@@ -314,7 +323,7 @@ export class RoadmapUseCases {
     if (withdrawn.isFail) throw withdrawn.error;
 
     await this.roadmaps.save(roadmap);
-    return toRoadmapView(roadmap, await this.roadmaps.listCourses(id));
+    return toRoadmapView(roadmap, await this.courses(roadmap));
   }
 
   /** Tác giả XIN gỡ lộ trình đang công khai của mình — xem chú thích cùng tên ở `CourseUseCases`. */
@@ -340,7 +349,7 @@ export class RoadmapUseCases {
         error as Error,
       );
     }
-    return toRoadmapView(roadmap, await this.roadmaps.listCourses(id));
+    return toRoadmapView(roadmap, await this.courses(roadmap));
   }
 
   /** Admin từ chối yêu cầu xin gỡ — lộ trình không đổi gì. */
@@ -355,7 +364,7 @@ export class RoadmapUseCases {
       displayName: user.displayName,
       externalId: user.externalId,
     });
-    return toRoadmapView(roadmap, await this.roadmaps.listCourses(id));
+    return toRoadmapView(roadmap, await this.courses(roadmap));
   }
 
   /** Tác giả tự khôi phục lộ trình đã gỡ của mình — về draft, đi lại vòng duyệt. */
@@ -365,7 +374,7 @@ export class RoadmapUseCases {
     if (restored.isFail) throw restored.error;
 
     await this.roadmaps.save(roadmap);
-    return toRoadmapView(roadmap, await this.roadmaps.listCourses(id));
+    return toRoadmapView(roadmap, await this.courses(roadmap));
   }
 
   async remove(user: AuthenticatedUser, id: string): Promise<void> {
@@ -428,7 +437,7 @@ export class RoadmapUseCases {
       displayName: user.displayName,
       externalId: user.externalId,
     });
-    return toRoadmapView(entity, await this.roadmaps.listCourses(id));
+    return toRoadmapView(entity, await this.courses(entity));
   }
 
   /** Báo riêng cho tác giả — xem ghi chú cùng tên ở `CourseUseCases`. */
@@ -460,6 +469,12 @@ export class RoadmapUseCases {
         error as Error,
       );
     }
+  }
+
+  /** Danh sách khóa của bản đang nạp — bản chờ duyệt nếu có, không thì `roadmap_courses`. */
+  private courses(roadmap: Roadmap) {
+    const pending = roadmap.pendingCourses;
+    return pending ? this.roadmaps.describeCourses(pending) : this.roadmaps.listCourses(roadmap.id);
   }
 
   private async mustFind(id: string): Promise<Roadmap> {

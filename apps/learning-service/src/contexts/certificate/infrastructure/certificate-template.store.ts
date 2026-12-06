@@ -108,12 +108,4 @@ export class CertificateTemplateStore {
             FROM roadmaps WHERE id = ${id}::uuid`;
     return rows[0] ?? null;
   }
-
-  async attach(subject: CertificateSubject, id: string, templateId: string | null): Promise<void> {
-    if (subject === 'course') {
-      await this.prisma.$executeRaw`UPDATE courses SET certificate_template_id = ${templateId}::uuid WHERE id = ${id}::uuid`;
-    } else {
-      await this.prisma.$executeRaw`UPDATE roadmaps SET certificate_template_id = ${templateId}::uuid WHERE id = ${id}::uuid`;
-    }
-  }
 }

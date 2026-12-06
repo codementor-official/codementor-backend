@@ -12,6 +12,7 @@ import {
 } from '../domain/port/exercise.repository';
 import { validateForSubmission } from '../domain/model/exercise-content';
 import { toExerciseView, type ExerciseView } from './exercise-view';
+import { persistExercise, workingContent } from './persist-exercise';
 
 export type ModerationDecision =
   | 'approve'
@@ -80,7 +81,7 @@ export class ModerateExerciseUseCase {
     }
 
     if (exercise.status !== 'pending_review') {
-      const content = await this.contents.findByExerciseId(id);
+      const content = await workingContent(this.contents, exercise);
       const valid = validateForSubmission(exercise.kind, content ?? {});
       if (valid.isFail) throw valid.error;
       const submitted = exercise.submit();
@@ -102,7 +103,7 @@ export class ModerateExerciseUseCase {
     const moderated = exercise.moderate(decision, reason);
     if (moderated.isFail) throw moderated.error;
 
-    await this.exercises.save(exercise);
+    await persistExercise(this.exercises, this.contents, exercise);
 
     // Chỉ báo khi bài thực sự mở ra cho người học, và chỉ với bài công khai: bài thuộc
     // một nhóm học tập không phải "bài luyện tập mới của hệ thống", nên broadcast toàn
@@ -142,7 +143,7 @@ export class ModerateExerciseUseCase {
     const denied = exercise.denyRemoval();
     if (denied.isFail) throw denied.error;
 
-    await this.exercises.save(exercise);
+    await persistExercise(this.exercises, this.contents, exercise);
     await this.notifyAuthor(exercise, 'deny_removal', null, user);
     return toExerciseView(exercise);
   }

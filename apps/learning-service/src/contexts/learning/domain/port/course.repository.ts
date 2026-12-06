@@ -103,38 +103,40 @@ export interface CourseAdminSummary {
 
 export interface CourseRepository extends AuthorNameLookup {
   adminSummary(): Promise<CourseAdminSummary>;
-  findById(id: string): Promise<Course | null>;
+  /**
+   * Mặc định trả BẢN LÀM VIỆC (đã phủ `pending_revision`) — bản an toàn để sửa rồi `save`.
+   * `live: true` trả bản học viên đang thấy; chỉ để đọc, không được `save`.
+   */
+  findById(id: string, options?: { live?: boolean }): Promise<Course | null>;
   existsBySlug(slug: string): Promise<boolean>;
   list(filter: CourseListFilter): Promise<CourseListItem[]>;
   listTopics(): Promise<CatalogueTopicSummary[]>;
+  /** Cây chương/bài ĐÃ DUYỆT (bảng `chapters`/`lessons`). */
   findCurriculum(courseId: string): Promise<StoredChapter[]>;
   /**
-   * Ghi cả cây trong MỘT transaction, theo kiểu **so khớp** chứ không xoá sạch rồi chèn lại.
-   *
-   * `lesson_progress.lesson_id` là ON DELETE CASCADE: xoá một bài là xoá tiến độ của mọi
-   * học viên đã học nó. Nên hàng nào còn trong cây thì giữ nguyên `id` và chỉ UPDATE;
-   * chỉ hàng tác giả thực sự bỏ đi mới bị DELETE.
+   * Dựng cây hiển thị cho một bản chờ duyệt: tên/trạng thái bài code tra từ `exercises`,
+   * `contentRef` lấy từ bài đã có; bài có nội dung chờ duyệt (`pendingContentIds`) được coi là
+   * đã có nội dung.
    */
-  saveCurriculum(courseId: string, chapters: ChapterDraft[]): Promise<void>;
+  describeCurriculum(chapters: ChapterDraft[], pendingContentIds: string[]): Promise<StoredChapter[]>;
   /**
-   * Trỏ bài học tới document vừa ghi ở MongoDB.
+   * Ghi khoá học trong MỘT transaction.
    *
-   * Bước riêng vì thân bài nằm ở kho khác: ghi document trước rồi mới gán tham chiếu,
-   * nên trường hợp xấu nhất là một document mồ côi — vô hại, vì mọi lượt đọc đều bắt
-   * đầu từ PostgreSQL. Thiếu bước này thì bài có nội dung vẫn bị tính là rỗng lúc
-   * kiểm điều kiện gửi duyệt.
+   * Khoá có chỉnh sửa chưa duyệt (`stagesRevision`): chỉ ghi trạng thái và `pending_revision`.
+   * Còn lại: ghi cột chính, chủ đề, và nếu có `pendingCurriculum` thì cả cây chương/bài theo
+   * kiểu **so khớp** (`lesson_progress` là ON DELETE CASCADE: chỉ bài thực sự bị bỏ mới bị
+   * xoá), rồi gắn `contentRefs` (document Mongo đã ghi TRƯỚC — mồ côi thì vô hại).
    */
-  setLessonContentRef(lessonId: string, contentRef: string): Promise<void>;
-  /** Bản công khai vừa có thay đổi ngoài aggregate (thân bài học). Không đổi gì nếu đang chờ duyệt. */
-  markEdited(courseId: string): Promise<void>;
-  save(course: Course, pricingReview?: { approve: boolean; actorId: string; reason: string; expectedUpdatedAt: Date }): Promise<void>;
+  save(
+    course: Course,
+    pricingReview?: { approve: boolean; actorId: string; reason: string; expectedUpdatedAt: Date },
+    contentRefs?: Record<string, string>,
+  ): Promise<void>;
   delete(id: string): Promise<void>;
   /** `viewerId` null = thấy hết (admin). */
   findReferencingRoadmaps(courseId: string, viewerId: string | null): Promise<{ id: string; title: string; slug: string }[]>;
   /** Mọi thứ đang trỏ tới khoá học mà xoá sẽ phá hoặc bị FK chặn. Gồm cả số 0. */
   findBlockers(courseId: string): Promise<UsageBlocker[]>;
-  /** Tiêu đề các bài code trong danh sách mà chưa `published`. */
-  findUnpublishedExercises(exerciseIds: string[]): Promise<string[]>;
   /** Số id chương/bài trong danh sách đang thuộc khoá KHÁC. */
   countForeignCurriculumIds(courseId: string, chapterIds: string[], lessonIds: string[]): Promise<number>;
 }

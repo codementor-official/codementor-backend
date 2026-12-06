@@ -113,8 +113,14 @@ export class RoadmapController {
 
   @Get(':id')
   @ApiOperation({ summary: 'Chi tiết, kèm danh sách khóa học đã sắp thứ tự' })
-  detail(@CurrentUser() user: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string) {
-    return this.roadmaps.get(user, id);
+  detail(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    // `?revision=1`: bản làm việc có chỉnh sửa chưa duyệt (studio, hàng chờ duyệt). Chỉ có tác
+    // dụng với tác giả/admin; mặc định là bản học viên đang thấy.
+    @Query('revision') revision?: string,
+  ) {
+    return this.roadmaps.get(user, id, { revision: revision === '1' || revision === 'true' });
   }
 
   @Post()

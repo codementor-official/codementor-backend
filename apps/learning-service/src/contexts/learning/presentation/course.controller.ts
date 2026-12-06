@@ -110,8 +110,14 @@ export class CourseController {
 
   @Get(':id')
   @ApiOperation({ summary: 'Chi tiết, kèm curriculum đã sắp xếp' })
-  detail(@CurrentUser() user: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string) {
-    return this.courses.get(user, id);
+  detail(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    // `?revision=1`: bản làm việc có chỉnh sửa chưa duyệt (studio, hàng chờ duyệt). Chỉ có tác
+    // dụng với tác giả/admin; mặc định là bản học viên đang thấy.
+    @Query('revision') revision?: string,
+  ) {
+    return this.courses.get(user, id, { revision: revision === '1' || revision === 'true' });
   }
 
   @Get(':id/references')
@@ -225,8 +231,9 @@ export class CourseController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Param('lessonId', ParseUUIDPipe) lessonId: string,
+    @Query('revision') revision?: string,
   ) {
-    return this.courses.getLessonContent(user, id, lessonId);
+    return this.courses.getLessonContent(user, id, lessonId, { revision: revision === '1' || revision === 'true' });
   }
 
   @Get('video-upload/config')

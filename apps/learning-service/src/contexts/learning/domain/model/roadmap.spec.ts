@@ -235,6 +235,70 @@ describe('đổi slug', () => {
       expect(roadmap.status).toBe('published');
       expect(roadmap.liveDuringReview).toBe(false);
     });
+
+    // Học viên chỉ thấy bản đã duyệt: chỉnh sửa nằm riêng tới khi admin duyệt.
+    it('chỉnh sửa bản công khai được giữ riêng cho tới khi admin duyệt', () => {
+      const roadmap = published();
+      expect(roadmap.stagesRevision).toBe(false);
+
+      roadmap.edit({ title: 'Tên mới' });
+      roadmap.setCourses([{ courseId: 'c1', isOptional: false }]);
+      expect(roadmap.stagesRevision).toBe(true);
+      expect(roadmap.pendingCourses).toEqual([{ courseId: 'c1', isOptional: false }]);
+
+      roadmap.submit([course('published'), course('published')]);
+      expect(roadmap.stagesRevision).toBe(true);
+      roadmap.withdraw();
+      expect(roadmap.stagesRevision).toBe(true);
+
+      roadmap.submit([course('published'), course('published')]);
+      roadmap.moderate('approve', null);
+      expect(roadmap.stagesRevision).toBe(false);
+    });
+
+    // Từ chối bản sửa không được làm mất bản đã duyệt, cũng không được đưa bản sửa ra ngoài.
+    it('từ chối bản sửa thì bản đã duyệt vẫn công khai, bản sửa vẫn giữ riêng', () => {
+      const roadmap = published();
+      roadmap.edit({ title: 'Tên mới' });
+      roadmap.submit([course('published'), course('published')]);
+      expect(roadmap.moderate('request_changes', 'Sai').isOk).toBe(true);
+      expect(roadmap.status).toBe('published');
+      expect(roadmap.isPublic).toBe(true);
+      expect(roadmap.stagesRevision).toBe(true);
+      expect(roadmap.editedSinceReview).toBe(true);
+      expect(roadmap.rejectionReason).toBeNull();
+    });
+
+    it('gỡ lộ trình có bản sửa thì bản sửa vẫn giữ riêng (học viên đã ghi danh vẫn mở được)', () => {
+      const roadmap = published();
+      roadmap.edit({ title: 'Tên mới' });
+      roadmap.moderate('archive', 'Vi phạm');
+      expect(roadmap.isPublic).toBe(false);
+      expect(roadmap.stagesRevision).toBe(true);
+    });
+
+    // Bản sửa không mang slug: đổi slug khi đang có bản sửa (kể cả sau khi bị gỡ) là mất im lặng.
+    it('đang có bản sửa thì không đổi được slug, kể cả khi đã gỡ', () => {
+      const roadmap = published();
+      roadmap.edit({ title: 'Tên mới' });
+      roadmap.moderate('archive', 'Vi phạm');
+      expect(roadmap.edit({ slug: 'slug-moi' }).isFail).toBe(true);
+      expect(roadmap.edit({ slug: roadmap.slug }).isOk).toBe(true);
+    });
+
+    it('đổi mẫu chứng chỉ của lộ trình công khai cũng vào bản sửa', () => {
+      const roadmap = published();
+      roadmap.setCertificateTemplate('t1');
+      expect(roadmap.stagesRevision).toBe(true);
+      expect(roadmap.certificateTemplateId).toBe('t1');
+    });
+
+    it('lộ trình nháp thì ghi thẳng, không giữ riêng', () => {
+      const roadmap = make();
+      roadmap.edit({ title: 'Tên mới' });
+      roadmap.setCourses([{ courseId: 'c1', isOptional: false }]);
+      expect(roadmap.stagesRevision).toBe(false);
+    });
   });
 
   /** Lối lùi cho quyết định của admin — xem chú thích ở `Roadmap.moderate`. */

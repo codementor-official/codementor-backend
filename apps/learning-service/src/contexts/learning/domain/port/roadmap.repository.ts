@@ -1,5 +1,5 @@
 import type { UsageBlocker } from '@codementor/kernel';
-import type { ContentStatus, Roadmap } from '../model/roadmap';
+import type { ContentStatus, Roadmap, RoadmapCourseRef } from '../model/roadmap';
 import type { CatalogueTopic, CatalogueTopicSummary } from './catalogue-topic';
 
 export interface RoadmapListFilter {
@@ -75,10 +75,7 @@ export interface RoadmapCourseItem {
   durationHours: number | null;
 }
 
-export interface RoadmapCourseInput {
-  courseId: string;
-  isOptional: boolean;
-}
+export type RoadmapCourseInput = RoadmapCourseRef;
 
 /** Dải KPI trang quản lý lộ trình — cùng hình dạng với `CourseAdminSummary`, trừ đánh giá. */
 export interface RoadmapAdminSummary {
@@ -91,20 +88,25 @@ export interface RoadmapAdminSummary {
 
 export interface RoadmapRepository {
   adminSummary(): Promise<RoadmapAdminSummary>;
-  findById(id: string): Promise<Roadmap | null>;
+  /**
+   * Mặc định trả BẢN LÀM VIỆC (đã phủ `pending_revision`) — bản an toàn để sửa rồi `save`.
+   * `live: true` trả bản học viên đang thấy; chỉ để đọc, không được `save`.
+   */
+  findById(id: string, options?: { live?: boolean }): Promise<Roadmap | null>;
   existsBySlug(slug: string): Promise<boolean>;
   list(filter: RoadmapListFilter): Promise<RoadmapListItem[]>;
   listTopics(): Promise<CatalogueTopicSummary[]>;
   listCourses(roadmapId: string): Promise<RoadmapCourseItem[]>;
   /** Id khóa học của nhiều lộ trình trong một truy vấn — để tính giá cho cả trang danh mục. */
   courseIdsByRoadmap(roadmapIds: string[]): Promise<Map<string, string[]>>;
+  /** Thông tin hiển thị cho một danh sách khóa học chưa ghi (bản chờ duyệt), giữ thứ tự. */
+  describeCourses(courses: RoadmapCourseInput[]): Promise<RoadmapCourseItem[]>;
   /**
-   * Ghi lại toàn bộ danh sách trong MỘT transaction.
-   *
-   * `UNIQUE(roadmap_id, position)` là DEFERRABLE nên hoán vị hai vị trí trong cùng
-   * transaction chạy được; ghi từng dòng một thì đụng ràng buộc ngay ở lệnh đầu.
+   * Ghi lộ trình. Lộ trình công khai có chỉnh sửa chưa duyệt (`stagesRevision`) chỉ ghi trạng
+   * thái và `pending_revision`; còn lại ghi cột chính, chủ đề và `pendingCourses` (nếu có)
+   * vào `roadmap_courses` trong MỘT transaction — `UNIQUE(roadmap_id, position)` là
+   * DEFERRABLE nên hoán vị vị trí chạy được.
    */
-  replaceCourses(roadmapId: string, courses: RoadmapCourseInput[]): Promise<void>;
   save(roadmap: Roadmap): Promise<void>;
   delete(id: string): Promise<void>;
   /** Học viên đã ghi danh: xoá lộ trình sẽ xoá theo (CASCADE) ghi danh và tiến độ của họ. */

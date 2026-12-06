@@ -151,7 +151,7 @@ async def check_curriculum(
     Không tiêu hạn mức ngày: ở đây không có lời gọi model nào.
     """
     current = await http.learning(
-        "GET", f"/api/v1/courses/{payload.courseId}", _as_config(request)
+        "GET", f"/api/v1/courses/{payload.courseId}?revision=1", _as_config(request)
     ) or {}
     errors = validate.check_curriculum_shape(payload.chapters)
     errors += validate.check_removals(current, payload.chapters, payload.removeIds)
@@ -204,7 +204,7 @@ async def check_roadmap_courses(
     Không tiêu hạn mức ngày: ở đây không có lời gọi model nào.
     """
     current = await http.learning(
-        "GET", f"/api/v1/roadmaps/{payload.roadmapId}", _as_config(request)
+        "GET", f"/api/v1/roadmaps/{payload.roadmapId}?revision=1", _as_config(request)
     ) or {}
     errors = validate.check_roadmap_courses_shape(payload.courses)
     errors += validate.check_course_removals(current, payload.courses, payload.removeIds)

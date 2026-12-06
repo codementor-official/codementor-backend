@@ -107,6 +107,77 @@ integration('Bản đang công khai chờ duyệt lại (real PostgreSQL)', () =
     expect(after).toEqual({ status: 'published', review_requested_at: null });
   });
 
+  it('roadmap: edits to a published roadmap stay off the live row until approved', async () => {
+    const repo = new PrismaRoadmapRepository(prisma);
+    const [{ id }] =
+      await prisma.$queryRaw`SELECT id FROM roadmaps WHERE status='published' ORDER BY id DESC LIMIT 1`;
+    const liveTitle = (await repo.findById(id))!.title;
+    const liveCourses = (await repo.listCourses(id)).map((c) => c.courseId);
+    const newCourses = [...liveCourses].reverse().map((courseId) => ({ courseId, isOptional: false }));
+
+    const roadmap = (await repo.findById(id))!;
+    expect(roadmap.edit({ title: 'Tên chưa duyệt' }).isOk).toBe(true);
+    roadmap.setCourses(newCourses);
+    await repo.save(roadmap);
+
+    const [raw] = await prisma.$queryRaw`SELECT title FROM roadmaps WHERE id=${id}::uuid`;
+    expect(raw.title).toBe(liveTitle);
+    expect((await repo.listCourses(id)).map((c) => c.courseId)).toEqual(liveCourses);
+    expect((await repo.findById(id, { live: true }))!.title).toBe(liveTitle);
+    expect((await repo.list({ ...base, publishedOnly: true })).find((r) => r.id === id)?.title).toBe(liveTitle);
+
+    const working = (await repo.findById(id))!;
+    expect(working.title).toBe('Tên chưa duyệt');
+    expect(working.pendingCourses).toEqual(newCourses);
+    expect(working.submit([{ status: 'published' }, { status: 'published' }]).isOk).toBe(true);
+    await repo.save(working);
+    const submitted = (await repo.findById(id))!;
+    expect(submitted.status).toBe('pending_review');
+    expect(submitted.title).toBe('Tên chưa duyệt');
+    expect((await repo.findById(id, { live: true }))!.title).toBe(liveTitle);
+
+    expect(submitted.moderate('approve', null).isOk).toBe(true);
+    await repo.save(submitted);
+    const [approved] =
+      await prisma.$queryRaw`SELECT title, status::text, pending_revision FROM roadmaps WHERE id=${id}::uuid`;
+    expect(approved).toEqual({ title: 'Tên chưa duyệt', status: 'published', pending_revision: null });
+    expect((await repo.listCourses(id)).map((c) => c.courseId)).toEqual(newCourses.map((c) => c.courseId));
+  });
+
+  it('article: edits to a published article stay off the live row until approved', async () => {
+    const repo = new PrismaArticleRepository(prisma);
+    const [{ id }] =
+      await prisma.$queryRaw`SELECT id FROM articles WHERE status='published' ORDER BY id DESC LIMIT 1`;
+    const live = (await repo.findById(id))!;
+    const liveTitle = live.title;
+
+    expect(live.edit({ title: 'Bài chưa duyệt' }).isOk).toBe(true);
+    live.setContent('<p>thân bài mới</p>');
+    expect(live.stagesRevision).toBe(true);
+    await repo.save(live);
+
+    const [raw] = await prisma.$queryRaw`SELECT title FROM articles WHERE id=${id}::uuid`;
+    expect(raw.title).toBe(liveTitle);
+    expect((await repo.findBySlug(live.slug, { live: true }))!.title).toBe(liveTitle);
+    expect((await repo.findBySlug(live.slug, { live: true }))!.pendingContentHtml).toBeNull();
+
+    const working = (await repo.findById(id))!;
+    expect(working.title).toBe('Bài chưa duyệt');
+    expect(working.pendingContentHtml).toBe('<p>thân bài mới</p>');
+    expect(working.submit().isOk).toBe(true);
+    await repo.save(working);
+    const submitted = (await repo.findById(id))!;
+    expect(submitted.status).toBe('pending_review');
+    expect(submitted.moderate('approve', null).isOk).toBe(true);
+    expect(submitted.stagesRevision).toBe(false);
+    // Use case ghi thân bài xuống Mongo trước (`persist`) — ở đây chỉ kiểm phần Postgres.
+    submitted.contentStored(submitted.contentRef!);
+    await repo.save(submitted);
+    const [approved] =
+      await prisma.$queryRaw`SELECT title, status::text, pending_revision FROM articles WHERE id=${id}::uuid`;
+    expect(approved).toEqual({ title: 'Bài chưa duyệt', status: 'published', pending_revision: null });
+  });
+
   it('article: same encoding', async () => {
     const repo = new PrismaArticleRepository(prisma);
     const [{ id }] =
@@ -130,6 +201,7 @@ integration('Bản đang công khai chờ duyệt lại (real PostgreSQL)', () =
     await repo.save(loaded);
     const [after] =
       await prisma.$queryRaw`SELECT status::text, review_requested_at FROM articles WHERE id=${id}::uuid`;
-    expect(after).toEqual({ status: 'rejected', review_requested_at: null });
+    // Từ chối bản cập nhật không gỡ bài đang công khai: bản đã duyệt vẫn là thứ người đọc thấy.
+    expect(after).toEqual({ status: 'published', review_requested_at: null });
   });
 });

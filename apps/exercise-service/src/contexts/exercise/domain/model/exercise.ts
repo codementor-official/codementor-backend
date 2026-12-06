@@ -1,5 +1,6 @@
 import { AggregateRoot, BusinessRuleViolation, contentStatusLabel, InvalidInput, Result } from '@codementor/kernel';
 import type { Slug } from './slug';
+import type { ExerciseContent } from './exercise-content';
 
 /** Khớp enum `exercise_status` trong PostgreSQL. */
 export type ExerciseStatus =
@@ -38,6 +39,13 @@ interface ExerciseProps {
   rejectionReason: string | null;
   /** Đang chờ duyệt lại một bài đã công khai: học viên vẫn làm được. Chỉ `true` khi `pending_review`. */
   liveDuringReview: boolean;
+  /**
+   * Bài công khai có chỉnh sửa chưa được duyệt: các props nội dung ở đây là BẢN LÀM VIỆC,
+   * repository ghi chúng vào `pending_revision`, cột công khai (và Mongo) giữ bản đã duyệt.
+   */
+  revisionPending?: boolean;
+  /** Thân bài ĐẦY ĐỦ (đã gộp) chưa ghi vào Mongo; `null` = không đổi. */
+  pendingContent?: ExerciseContent | null;
   publishedAt: Date | null;
   updatedAt: Date;
 }
@@ -192,6 +200,27 @@ export class Exercise extends AggregateRoot<string> {
   get updatedAt(): Date {
     return this.props.updatedAt;
   }
+  /** Chỉnh sửa đang giữ riêng, học viên chưa thấy. Xem `Roadmap.stagesRevision` bên learning-service. */
+  get stagesRevision(): boolean {
+    return !!this.props.revisionPending;
+  }
+  get pendingContent(): ExerciseContent | null {
+    return this.props.pendingContent ?? null;
+  }
+  private markEdited(): void {
+    if (this.props.status === 'published') this.props.revisionPending = true;
+  }
+  /** Thân bài mới, đầy đủ. Tầng application ghi vào Mongo khi không còn giữ riêng. */
+  setContent(content: ExerciseContent): void {
+    this.props.pendingContent = content;
+    this.props.updatedAt = new Date();
+    this.markEdited();
+  }
+  /** Thân bài đã ghi vào Mongo — gắn con trỏ và bỏ bản chờ. */
+  contentStored(contentRef: string): void {
+    this.props.contentRef = contentRef;
+    this.props.pendingContent = null;
+  }
 
   /**
    * Đang chờ duyệt thì khoá sửa: cho sửa nghĩa là admin có thể duyệt một bản khác bản
@@ -210,8 +239,9 @@ export class Exercise extends AggregateRoot<string> {
 
     // Cùng lý do như tiêu đề: bài được tạo bằng tên tạm, không cho sửa slug thì slug
     // vô nghĩa nằm lại trong URL. Sau khi công khai thì đường dẫn đã phát ra ngoài.
-    if (edit.slug !== undefined) {
-      if (this.isPublic) {
+    // Có bản sửa chờ duyệt thì slug cũng khoá: bản sửa không mang slug, đổi lúc này là mất.
+    if (edit.slug !== undefined && edit.slug.value !== this.props.slug.value) {
+      if (this.isPublic || this.stagesRevision) {
         return Result.fail(new BusinessRuleViolation('Bài đã công khai thì không đổi được slug'));
       }
       this.props.slug = edit.slug;
@@ -264,6 +294,7 @@ export class Exercise extends AggregateRoot<string> {
     }
 
     this.props.updatedAt = new Date();
+    this.markEdited();
     return Result.ok(true);
   }
 
@@ -280,16 +311,16 @@ export class Exercise extends AggregateRoot<string> {
   /** `note`: ghi chú gửi người duyệt — lớp gọi HTTP bắt buộc nó ở lần gửi LẠI (`requiresSubmitNote`). */
   submit(note?: string | null): Result<true, BusinessRuleViolation> {
     // `published` nằm trong danh sách này để một bài đã lên sóng vẫn sửa được: tác giả lưu
-    // bản chỉnh rồi gửi duyệt lại. Bài VẪN công khai trong lúc chờ (`liveDuringReview`): bản
-    // chỉnh được lưu thẳng lên bài đang sống, nên giấu nó đi không che được gì mà chỉ làm
-    // học viên và các khoá học đang dùng bài mất bài — cùng luật với `Course.submit`.
+    // bản chỉnh rồi gửi duyệt lại. Bài VẪN công khai trong lúc chờ (`liveDuringReview`) với bản
+    // ĐÃ DUYỆT; bản chỉnh nằm riêng (`pending_revision`) tới khi admin duyệt — cùng luật với
+    // `Course.submit`.
     const allowed: ExerciseStatus[] = ['draft', 'changes_requested', 'rejected', 'published'];
     if (!allowed.includes(this.props.status)) {
       return Result.fail(
         new BusinessRuleViolation(`Không gửi duyệt được từ trạng thái “${contentStatusLabel(this.props.status)}”`),
       );
     }
-    if (this.props.contentRef === null) {
+    if (this.props.contentRef === null && this.pendingContent === null) {
       return Result.fail(new BusinessRuleViolation('Bài chưa có nội dung'));
     }
     if (this.removalRequested) {
@@ -429,10 +460,11 @@ export class Exercise extends AggregateRoot<string> {
     if (decision === 'approve') {
       // Ràng buộc `exercises_published_needs_content` ở CSDL cũng chặn, nhưng ở đây
       // thông điệp nói được vì sao.
-      if (this.props.contentRef === null) {
+      if (this.props.contentRef === null && this.pendingContent === null) {
         return Result.fail(new BusinessRuleViolation('Bài chưa có nội dung, không công khai được'));
       }
       this.props.status = 'published';
+      this.props.revisionPending = false;
       this.props.liveDuringReview = false;
       // Chỉ ghi lần đầu: gỡ rồi duyệt lại không phải là ngày phát hành mới.
       this.props.publishedAt ??= new Date();
@@ -445,8 +477,16 @@ export class Exercise extends AggregateRoot<string> {
     if (!reason?.trim()) {
       return Result.fail(new InvalidInput('Phải nêu lý do khi từ chối hoặc yêu cầu sửa'));
     }
-    // Từ chối/yêu cầu sửa một bài đang sống là ẩn nó: bản bị chê chính là bản học viên đang
-    // làm, vì bản chỉnh được lưu tại chỗ.
+    // Bản sửa của nội dung ĐANG CÔNG KHAI bị trả về: bản đã duyệt vẫn là thứ học viên dùng,
+    // bản sửa nằm lại trong `pending_revision` cho tác giả sửa tiếp và gửi lại. Lý do tới tác
+    // giả qua thông báo — cột `rejection_reason` trên bản `published` là dấu hiệu xin gỡ.
+    if (this.props.liveDuringReview) {
+      this.props.status = 'published';
+      this.props.liveDuringReview = false;
+      this.props.rejectionReason = null;
+      this.props.updatedAt = new Date();
+      return Result.ok(true);
+    }
     this.props.status = decision === 'reject' ? 'rejected' : 'changes_requested';
     this.props.liveDuringReview = false;
     this.props.rejectionReason = reason.trim();

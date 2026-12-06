@@ -59,8 +59,12 @@ export interface ArticleContent {
 }
 
 export interface ArticleRepository {
-  findById(id: string): Promise<Article | null>;
-  findBySlug(slug: string): Promise<Article | null>;
+  /**
+   * Mặc định trả BẢN LÀM VIỆC (đã phủ `pending_revision`) — bản an toàn để sửa rồi `save`.
+   * `live: true` trả bản người đọc đang thấy; chỉ để đọc, không được `save`.
+   */
+  findById(id: string, options?: { live?: boolean }): Promise<Article | null>;
+  findBySlug(slug: string, options?: { live?: boolean }): Promise<Article | null>;
   existsBySlug(slug: string): Promise<boolean>;
   list(filter: ArticleListFilter): Promise<ArticleListItem[]>;
   /**

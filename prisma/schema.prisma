@@ -24,6 +24,7 @@ model articles {
   review_requested_at DateTime?    @db.Timestamptz(6)
   edited_since_review Boolean      @default(false)
   created_at   DateTime       @default(now()) @db.Timestamptz(6)
+  pending_revision Json?
   updated_at   DateTime       @default(now()) @db.Timestamptz(6)
   users        users?         @relation(fields: [author_id], references: [id], onUpdate: NoAction)
   tags         tags?          @relation(fields: [tag_id], references: [id], onUpdate: NoAction)
@@ -173,6 +174,7 @@ model courses {
   review_requested_at                DateTime?             @db.Timestamptz(6)
   edited_since_review                Boolean               @default(false)
   created_at                         DateTime              @default(now()) @db.Timestamptz(6)
+  pending_revision                   Json?
   updated_at                         DateTime              @default(now()) @db.Timestamptz(6)
   rejection_reason                   String?
   chapters                           chapters[]
@@ -297,6 +299,7 @@ model exercises {
   published_at          DateTime?               @db.Timestamptz(6)
   review_requested_at   DateTime?               @db.Timestamptz(6)
   created_at            DateTime                @default(now()) @db.Timestamptz(6)
+  pending_revision      Json?
   updated_at            DateTime                @default(now()) @db.Timestamptz(6)
   visibility            exercise_visibility     @default(public)
   rejection_reason      String?
@@ -656,6 +659,7 @@ model roadmaps {
   review_requested_at  DateTime?              @db.Timestamptz(6)
   edited_since_review  Boolean                @default(false)
   created_at           DateTime               @default(now()) @db.Timestamptz(6)
+  pending_revision     Json?
   updated_at           DateTime               @default(now()) @db.Timestamptz(6)
   rejection_reason     String?
   course_enrollments   course_enrollments[]

@@ -38,10 +38,25 @@ interface RoadmapProps {
   liveDuringReview: boolean;
   /** Bản đang công khai có thay đổi đã lưu mà chưa gửi duyệt lại. Quyết định nút "Gửi duyệt lại". */
   editedSinceReview: boolean;
+  /**
+   * Bản công khai có chỉnh sửa chưa được duyệt. Khi `true` và lộ trình đang công khai, các
+   * props nội dung ở đây là BẢN LÀM VIỆC của tác giả: repository ghi chúng vào
+   * `pending_revision`, cột công khai giữ nguyên bản đã duyệt cho tới khi admin duyệt.
+   */
+  revisionPending?: boolean;
+  /** Mẫu chứng chỉ (`certificate_template_id`); `null` = mẫu mặc định của nền tảng. */
+  certificateTemplateId?: string | null;
+  /** Danh sách khóa học mới chưa ghi vào `roadmap_courses`; `null` = không đổi. */
+  pendingCourses?: RoadmapCourseRef[] | null;
   publishedAt: Date | null;
   /** Chủ đề tác giả tự gắn (`roadmap_tags`). Chủ đề của khóa học bên trong KHÔNG ở đây. */
   tagIds: string[];
   updatedAt: Date;
+}
+
+export interface RoadmapCourseRef {
+  courseId: string;
+  isOptional: boolean;
 }
 
 export interface RoadmapEdit {
@@ -187,7 +202,35 @@ export class Roadmap extends AggregateRoot<string> {
    * (chương trình học, danh sách khoá, thân bài viết). Bản chưa công khai thì nút gửi luôn hiện.
    */
   markEdited(): void {
-    if (this.props.status === 'published') this.props.editedSinceReview = true;
+    if (this.props.status === 'published') {
+      this.props.editedSinceReview = true;
+      this.props.revisionPending = true;
+    }
+  }
+  /**
+   * Chỉnh sửa đang được giữ riêng, học viên chưa thấy. CHỈ `approve` gộp bản làm việc vào cột
+   * chính: gỡ/từ chối cũng không được gộp, vì học viên đã ghi danh vẫn mở được lộ trình đã gỡ.
+   */
+  /** Mẫu chứng chỉ gắn vào — `null` = mẫu mặc định. Đổi trên bản công khai cũng phải qua duyệt. */
+  get certificateTemplateId(): string | null {
+    return this.props.certificateTemplateId ?? null;
+  }
+  setCertificateTemplate(templateId: string | null): void {
+    this.props.certificateTemplateId = templateId;
+    this.props.updatedAt = new Date();
+    this.markEdited();
+  }
+  get stagesRevision(): boolean {
+    return !!this.props.revisionPending;
+  }
+  get pendingCourses(): RoadmapCourseRef[] | null {
+    return this.props.pendingCourses ?? null;
+  }
+  /** Thay danh sách khóa học; repository ghi vào `roadmap_courses` hoặc vào bản chờ duyệt. */
+  setCourses(courses: RoadmapCourseRef[]): void {
+    this.props.pendingCourses = courses.map(({ courseId, isOptional }) => ({ courseId, isOptional }));
+    this.props.updatedAt = new Date();
+    this.markEdited();
   }
   get liveDuringReview(): boolean {
     return this.props.liveDuringReview;
@@ -223,8 +266,9 @@ export class Roadmap extends AggregateRoot<string> {
     // Đổi slug sau khi công khai là làm hỏng mọi đường dẫn đã phát ra ngoài. Trước đó
     // thì phải cho sửa: lộ trình được tạo bằng tiêu đề tạm, và nếu không sửa được thì
     // slug vô nghĩa đó nằm lại trong URL vĩnh viễn.
-    if (edit.slug !== undefined) {
-      if (this.props.status === 'published') {
+    // Có bản sửa chờ duyệt thì slug cũng khoá: bản sửa không mang slug, đổi lúc này là mất.
+    if (edit.slug !== undefined && edit.slug !== this.props.slug) {
+      if (this.props.status === 'published' || this.stagesRevision) {
         return Result.fail(
           new BusinessRuleViolation('Lộ trình đã công khai thì không đổi được slug'),
         );
@@ -427,6 +471,7 @@ export class Roadmap extends AggregateRoot<string> {
 
     if (decision === 'approve') {
       this.props.status = 'published';
+      this.props.revisionPending = false;
       this.props.liveDuringReview = false;
       this.props.editedSinceReview = false;
       this.props.publishedAt ??= new Date();
@@ -438,7 +483,17 @@ export class Roadmap extends AggregateRoot<string> {
     if (!reason?.trim()) {
       return Result.fail(new InvalidInput('Phải nêu lý do khi từ chối hoặc yêu cầu sửa'));
     }
-    // Từ chối/yêu cầu sửa lộ trình đang sống là ẩn nó — xem `Course.moderate`.
+    // Bản sửa của nội dung ĐANG CÔNG KHAI bị trả về: bản đã duyệt vẫn là thứ học viên dùng,
+    // bản sửa nằm lại trong `pending_revision` cho tác giả sửa tiếp và gửi lại. Lý do tới tác
+    // giả qua thông báo — cột `rejection_reason` trên bản `published` là dấu hiệu xin gỡ.
+    if (this.props.liveDuringReview) {
+      this.props.status = 'published';
+      this.props.liveDuringReview = false;
+      this.props.editedSinceReview = true;
+      this.props.rejectionReason = null;
+      this.props.updatedAt = new Date();
+      return Result.ok(true);
+    }
     this.props.status = decision === 'reject' ? 'rejected' : 'changes_requested';
     this.props.liveDuringReview = false;
     this.props.editedSinceReview = false;

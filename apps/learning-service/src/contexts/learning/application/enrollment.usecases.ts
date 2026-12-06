@@ -41,7 +41,8 @@ export class EnrollmentUseCases {
     viaRoadmapId: string | null = null,
   ): Promise<CourseEnrollment> {
     const userId = requireHumanId(user);
-    const course = await this.courses.findById(courseId);
+    // Mọi đường phía học viên đọc bản ĐÃ DUYỆT — chế độ học hay thứ tự trong bản sửa chưa có hiệu lực.
+    const course = await this.courses.findById(courseId, { live: true });
     if (!course) throw new NotFound('Không tìm thấy khóa học');
     if (!course.isPublic) {
       throw new BusinessRuleViolation('Khóa học chưa được công khai');
@@ -58,7 +59,7 @@ export class EnrollmentUseCases {
    * báo cáo — client đã hỏi xác nhận trước, backend không chặn (ADR 0005).
    */
   private async skipsRoadmapOrder(userId: string, courseId: string, roadmapId: string) {
-    const roadmap = await this.roadmaps.findById(roadmapId);
+    const roadmap = await this.roadmaps.findById(roadmapId, { live: true });
     if (!roadmap) return false;
     const courses = await this.enrollments.findRoadmapProgress(userId, roadmapId);
     return blockedBy(courses, courseId, roadmap.progressionMode).length > 0;
@@ -74,7 +75,7 @@ export class EnrollmentUseCases {
   }
 
   async enrollRoadmap(user: AuthenticatedUser, roadmapId: string) {
-    const roadmap = await this.roadmaps.findById(roadmapId);
+    const roadmap = await this.roadmaps.findById(roadmapId, { live: true });
     if (!roadmap) throw new NotFound('Không tìm thấy lộ trình');
     if (!roadmap.isPublic) {
       throw new BusinessRuleViolation('Lộ trình chưa được công khai');
@@ -92,7 +93,7 @@ export class EnrollmentUseCases {
 
   async roadmapProgress(user: AuthenticatedUser, roadmapId: string) {
     const userId = requireHumanId(user);
-    const roadmap = await this.roadmaps.findById(roadmapId);
+    const roadmap = await this.roadmaps.findById(roadmapId, { live: true });
     if (!roadmap) throw new NotFound('Không tìm thấy lộ trình');
     const [enrollment, courses] = await Promise.all([
       this.enrollments.findRoadmapEnrollment(userId, roadmapId),

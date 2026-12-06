@@ -166,7 +166,8 @@ export class ArticleUseCases {
 
   /** Đọc theo slug — bài chưa công khai chỉ admin xem được (dùng cho preview). */
   async getBySlug(user: AuthenticatedUser | null, slug: string): Promise<ArticleView> {
-    const article = await this.articles.findBySlug(slug);
+    // Trang đọc: luôn là bản đã duyệt — chỉnh sửa chưa duyệt xem ở `get` (studio, hàng chờ).
+    const article = await this.articles.findBySlug(slug, { live: true });
     if (article === null) throw new NotFound('Bài viết', slug);
     if (!article.isPublic && user?.role !== 'admin') {
       throw new NotFound('Bài viết', slug);
@@ -197,7 +198,7 @@ export class ArticleUseCases {
     });
     if (created.isFail) throw created.error;
 
-    await this.articles.save(created.value);
+    await this.persist(created.value);
     return this.toView(created.value);
   }
 
@@ -212,7 +213,7 @@ export class ArticleUseCases {
     const edited = article.edit(edit);
     if (edited.isFail) throw edited.error;
 
-    await this.articles.save(article);
+    await this.persist(article);
     await recordAdminEdit(this.eventBus, user, { kind: 'article', id, title: article.title, ownerId: article.authorId }, 'thông tin', this.logger);
     return this.toView(article);
   }
@@ -226,10 +227,12 @@ export class ArticleUseCases {
     const article = await this.mustEdit(user, id);
 
     // B-02: lọc trước khi lưu, bài viết render bằng dangerouslySetInnerHTML.
-    const contentRef = await this.contents.save(id, { contentHtml: sanitizeRichHtml(contentHtml) });
-    article.attachContent(contentRef);
-    article.markEdited();
-    await this.articles.save(article);
+    if (article.isLockedForReview) {
+      throw new BusinessRuleViolation('Bài viết đang chờ duyệt. Hủy gửi duyệt trước khi sửa.');
+    }
+    // Bài đang công khai: thân bài mới vào bản chờ duyệt, Mongo giữ bản người đọc đang thấy.
+    article.setContent(sanitizeRichHtml(contentHtml));
+    await this.persist(article);
     await recordAdminEdit(this.eventBus, user, { kind: 'article', id, title: article.title, ownerId: article.authorId }, 'nội dung', this.logger);
     return this.toView(article);
   }
@@ -245,7 +248,7 @@ export class ArticleUseCases {
     const submitted = article.submit();
     if (submitted.isFail) throw submitted.error;
 
-    await this.articles.save(article);
+    await this.persist(article);
     await this.announce(
       () =>
         this.eventBus.publish(TOPICS.CONTENT_REVIEW_REQUESTED, {
@@ -267,7 +270,7 @@ export class ArticleUseCases {
     const result = article.withdraw();
     if (result.isFail) throw result.error;
 
-    await this.articles.save(article);
+    await this.persist(article);
     return this.toView(article);
   }
 
@@ -309,7 +312,7 @@ export class ArticleUseCases {
     const moderated = article.moderate(decision, reason);
     if (moderated.isFail) throw moderated.error;
 
-    await this.articles.save(article);
+    await this.persist(article);
 
     if (moderated.value.firstPublish) {
       await this.announce(
@@ -373,7 +376,7 @@ export class ArticleUseCases {
     const requested = article.requestRemoval(reason);
     if (requested.isFail) throw requested.error;
 
-    await this.articles.save(article);
+    await this.persist(article);
     // Người nhận là ADMIN — xem chú thích đầy đủ ở `CourseUseCases.requestRemoval`.
     await this.announce(
       () =>
@@ -397,7 +400,7 @@ export class ArticleUseCases {
     const denied = article.denyRemoval();
     if (denied.isFail) throw denied.error;
 
-    await this.articles.save(article);
+    await this.persist(article);
     await this.notifyAuthor(article, 'deny_removal', null, user);
     return this.toView(article);
   }
@@ -408,7 +411,7 @@ export class ArticleUseCases {
     const restored = article.moderate('restore', null);
     if (restored.isFail) throw restored.error;
 
-    await this.articles.save(article);
+    await this.persist(article);
     return this.toView(article);
   }
 
@@ -440,6 +443,18 @@ export class ArticleUseCases {
     return this.articles.countByStatus(user.role === 'admin' ? undefined : requireHumanId(user));
   }
 
+  /**
+   * Ghi bài. Thân bài chờ ghi chỉ xuống Mongo khi bài không còn giữ bản chờ duyệt (bản nháp,
+   * hoặc vừa được duyệt / rời công khai); còn không nó nằm trong `pending_revision`.
+   */
+  private async persist(article: Article): Promise<void> {
+    const html = article.pendingContentHtml;
+    if (!article.stagesRevision && html !== null) {
+      article.contentStored(await this.contents.save(article.id, { contentHtml: html }));
+    }
+    await this.articles.save(article);
+  }
+
   private async toView(article: Article): Promise<ArticleView> {
     // Hai truy vấn song song: thân bài ở Mongo, tên tác giả/chủ đề ở Postgres.
     const [content, described] = await Promise.all([
@@ -467,7 +482,7 @@ export class ArticleUseCases {
       publishedAt: article.publishedAt?.toISOString() ?? null,
       createdAt: article.createdAt.toISOString(),
       updatedAt: article.updatedAt.toISOString(),
-      contentHtml: content?.contentHtml ?? '',
+      contentHtml: article.pendingContentHtml ?? content?.contentHtml ?? '',
     };
   }
 

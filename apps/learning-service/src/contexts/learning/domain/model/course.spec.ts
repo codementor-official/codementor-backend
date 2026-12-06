@@ -312,15 +312,19 @@ describe('validateCurriculum', () => {
       expect(course.removalRequested).toBe(false);
     });
 
-    it('hủy gửi duyệt sau khi bị trả về thì về draft, không giữ ghi chú gửi', () => {
+    // Bản sửa bị trả về: bản đã duyệt vẫn công khai (học viên đã mua không mất khoá), bản sửa
+    // vẫn ở đó để gửi lại; hủy lần gửi lại thì về đúng `published`.
+    it('bản sửa bị trả về thì khoá vẫn công khai; gửi lại rồi hủy thì về published', () => {
       const course = published();
       course.submit(submittable, 'Sửa chương 2');
       course.moderate('request_changes', 'Thiếu ví dụ');
-      expect(course.isPublic).toBe(false);
+      expect(course.isPublic).toBe(true);
+      expect(course.status).toBe('published');
+      expect(course.editedSinceReview).toBe(true);
       course.submit(submittable, 'Đã thêm ví dụ');
-      expect(course.liveDuringReview).toBe(false);
+      expect(course.liveDuringReview).toBe(true);
       expect(course.withdraw().isOk).toBe(true);
-      expect(course.status).toBe('draft');
+      expect(course.status).toBe('published');
       expect(course.rejectionReason).toBeNull();
     });
 

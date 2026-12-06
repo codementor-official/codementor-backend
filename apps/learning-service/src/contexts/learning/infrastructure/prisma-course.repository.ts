@@ -14,6 +14,7 @@ import type {
   CourseListFilter,
   CourseListItem,
   CourseRepository,
+  LessonContent,
   StoredChapter,
   StoredLesson,
 } from '../domain/port/course.repository';
@@ -51,7 +52,30 @@ interface CourseRow {
   total_lessons: number;
   tag_ids?: string[] | null;
   updated_at: Date;
+  certificate_template_id: string | null;
+  pending_revision?: PendingRevision | null;
 }
+
+/** Bản làm việc của tác giả trên một khoá đang công khai — cột `pending_revision`. */
+interface PendingRevision {
+  meta: {
+    title: string;
+    description: string | null;
+    coverImageUrl: string | null;
+    level: string;
+    durationHours: number | null;
+    instructorId: string | null;
+    prerequisiteNote: string | null;
+    progressionMode: string;
+    tagIds: string[];
+    /** Thiếu ở bản sửa tạo trước khi trường này được giữ riêng — khi đó giữ cột. */
+    certificateTemplateId?: string | null;
+  };
+  curriculum: ChapterDraft[] | null;
+  lessonContents: Record<string, LessonContent> | null;
+}
+
+type Db = Pick<PrismaService, '$executeRaw'>;
 
 interface ChapterRow {
   id: string;
@@ -69,20 +93,22 @@ interface LessonRow extends StoredLesson {
 export class PrismaCourseRepository implements CourseRepository {
   constructor(private readonly prisma: PrismaService, private readonly access: CommerceAccessService) {}
 
-  async findById(id: string): Promise<Course | null> {
+  async findById(id: string, options: { live?: boolean } = {}): Promise<Course | null> {
     const rows = await this.prisma.$queryRaw<CourseRow[]>`
       SELECT c.id, c.slug::text AS slug, c.title, c.description, c.cover_image_url,
              c.level::text AS level, c.duration_hours, c.instructor_id, c.prerequisite_note,
              c.progression_mode::text AS progression_mode, ${WORKFLOW_STATUS} AS status,
              (c.review_requested_at IS NOT NULL) AS live_during_review, c.edited_since_review,
              c.created_by, c.rejection_reason, c.published_at, c.total_chapters, c.total_lessons,
-             c.updated_at,
+             c.updated_at, c.pending_revision, c.certificate_template_id,
              COALESCE(
                (SELECT array_agg(ct.tag_id::text ORDER BY ct.tag_id)
                 FROM course_tags ct WHERE ct.course_id = c.id),
                '{}') AS tag_ids
       FROM courses c WHERE c.id = ${id}::uuid LIMIT 1`;
-    return rows[0] ? this.toDomain(rows[0]) : null;
+    if (!rows[0]) return null;
+    if (options.live) rows[0].pending_revision = null;
+    return this.toDomain(rows[0]);
   }
 
   async existsBySlug(slug: string): Promise<boolean> {
@@ -142,8 +168,12 @@ export class PrismaCourseRepository implements CourseRepository {
       : Prisma.sql`ORDER BY c.updated_at DESC, c.id DESC`;
 
     const rows = await this.prisma.$queryRaw<CourseListRow[]>`
-      SELECT c.id, c.slug::text AS slug, c.title, c.description,
-             c.cover_image_url AS "coverImageUrl", c.level::text AS level,
+      SELECT c.id, c.slug::text AS slug,
+             -- Studio/hàng chờ thấy tên và ảnh của bản đang sửa; danh mục công khai thì không.
+             ${filter.publishedOnly ? Prisma.sql`c.title` : Prisma.sql`COALESCE(c.pending_revision->'meta'->>'title', c.title)`} AS title,
+             c.description,
+             ${filter.publishedOnly ? Prisma.sql`c.cover_image_url` : Prisma.sql`CASE WHEN c.pending_revision IS NULL THEN c.cover_image_url ELSE c.pending_revision->'meta'->>'coverImageUrl' END`} AS "coverImageUrl",
+             c.level::text AS level,
              ${filter.publishedOnly ? Prisma.sql`c.status::text` : WORKFLOW_STATUS} AS status,
              -- Danh mục công khai không lộ quy trình duyệt.
              ${filter.publishedOnly ? Prisma.sql`false` : Prisma.sql`(c.review_requested_at IS NOT NULL)`} AS "liveDuringReview",
@@ -236,6 +266,49 @@ export class PrismaCourseRepository implements CourseRepository {
     }));
   }
 
+  async describeCurriculum(chapters: ChapterDraft[], pendingContentIds: string[]): Promise<StoredChapter[]> {
+    const lessonIds = chapters.flatMap((c) => c.lessons.map((l) => l.id)).filter((x): x is string => !!x);
+    const exerciseIds = chapters.flatMap((c) => c.lessons.map((l) => l.exerciseId)).filter((x): x is string => !!x);
+    const [refs, exercises] = await Promise.all([
+      lessonIds.length
+        ? this.prisma.$queryRaw<{ id: string; contentRef: string | null }[]>`
+            SELECT id, content_ref AS "contentRef" FROM lessons WHERE id = ANY(${lessonIds}::uuid[])`
+        : [],
+      exerciseIds.length
+        ? this.prisma.$queryRaw<{ id: string; title: string; status: string; authorId: string | null }[]>`
+            SELECT id, title, status::text AS status, author_id AS "authorId"
+            FROM exercises WHERE id = ANY(${exerciseIds}::uuid[])`
+        : [],
+    ]);
+    const refById = new Map(refs.map((r) => [r.id, r.contentRef]));
+    const exerciseById = new Map(exercises.map((e) => [e.id, e]));
+    const pending = new Set(pendingContentIds);
+    return chapters.map((chapter, chapterIndex) => ({
+      id: chapter.id!,
+      title: chapter.title,
+      description: chapter.description,
+      isOptional: chapter.isOptional,
+      position: chapterIndex + 1,
+      lessons: chapter.lessons.map((lesson, lessonIndex) => {
+        const exercise = lesson.exerciseId ? exerciseById.get(lesson.exerciseId) : undefined;
+        return {
+          id: lesson.id!,
+          title: lesson.title,
+          type: lesson.type,
+          durationMinutes: lesson.durationMinutes,
+          isPreview: lesson.isPreview,
+          isOptional: lesson.isOptional,
+          position: lessonIndex + 1,
+          exerciseId: lesson.exerciseId ?? null,
+          contentRef: refById.get(lesson.id!) ?? (pending.has(lesson.id!) ? 'pending' : null),
+          exerciseTitle: exercise?.title ?? null,
+          exerciseStatus: exercise?.status ?? null,
+          exerciseAuthorId: exercise?.authorId ?? null,
+        };
+      }),
+    }));
+  }
+
   /**
    * So khớp cây mới với cây cũ rồi ghi trong một transaction.
    *
@@ -255,29 +328,28 @@ export class PrismaCourseRepository implements CourseRepository {
    * trước: id của bài mới (`randomUUID()` ở vòng lặp dưới) đã có sẵn ngay trong lượt này,
    * không cần một lượt lưu thứ hai chỉ để có id thật trước khi đặt điều kiện.
    */
-  async saveCurriculum(courseId: string, chapters: ChapterDraft[]): Promise<void> {
+  private curriculumStatements(db: Db, courseId: string, chapters: ChapterDraft[]): Prisma.PrismaPromise<unknown>[] {
     const keptChapterIds = chapters.map((chapter) => chapter.id).filter((id): id is string => !!id);
     const keptLessonIds = chapters
       .flatMap((chapter) => chapter.lessons.map((lesson) => lesson.id))
       .filter((id): id is string => !!id);
 
     const statements: Prisma.PrismaPromise<unknown>[] = [
-      this.prisma
-        .$executeRaw`SET CONSTRAINTS chapters_position_unique, lessons_position_unique DEFERRED`,
+      db.$executeRaw`SET CONSTRAINTS chapters_position_unique, lessons_position_unique DEFERRED`,
 
       // Bài bị bỏ khỏi cây. `lesson_progress` CASCADE theo — đó là ý muốn của tác giả
       // khi họ xoá bài, nhưng chỉ đúng với bài họ thực sự xoá.
       keptLessonIds.length > 0
-        ? this.prisma.$executeRaw`
+        ? db.$executeRaw`
             DELETE FROM lessons
             WHERE course_id = ${courseId}::uuid AND id <> ALL(${keptLessonIds}::uuid[])`
-        : this.prisma.$executeRaw`DELETE FROM lessons WHERE course_id = ${courseId}::uuid`,
+        : db.$executeRaw`DELETE FROM lessons WHERE course_id = ${courseId}::uuid`,
 
       keptChapterIds.length > 0
-        ? this.prisma.$executeRaw`
+        ? db.$executeRaw`
             DELETE FROM chapters
             WHERE course_id = ${courseId}::uuid AND id <> ALL(${keptChapterIds}::uuid[])`
-        : this.prisma.$executeRaw`DELETE FROM chapters WHERE course_id = ${courseId}::uuid`,
+        : db.$executeRaw`DELETE FROM chapters WHERE course_id = ${courseId}::uuid`,
     ];
 
     // Id thật của mọi bài, theo đúng thứ tự chương/bài cuối cùng — dùng để suy cạnh phụ
@@ -286,7 +358,7 @@ export class PrismaCourseRepository implements CourseRepository {
 
     for (const [chapterIndex, chapter] of chapters.entries()) {
       const chapterId = chapter.id ?? randomUUID();
-      statements.push(this.prisma.$executeRaw`
+      statements.push(db.$executeRaw`
         INSERT INTO chapters (id, course_id, title, description, position, is_optional)
         VALUES (${chapterId}::uuid, ${courseId}::uuid, ${chapter.title}, ${chapter.description},
                 ${chapterIndex + 1}, ${chapter.isOptional})
@@ -305,7 +377,7 @@ export class PrismaCourseRepository implements CourseRepository {
         // `isPreview` giờ mang cả hai nghĩa: mở cho người chưa ghi danh VÀ bỏ qua thứ tự
         // (hai cái đi cùng nhau, xem `LessonDraft.isPreview`).
         orderedLessons.push({ id: lessonId, skipOrder: lesson.isPreview });
-        statements.push(this.prisma.$executeRaw`
+        statements.push(db.$executeRaw`
           INSERT INTO lessons (id, chapter_id, course_id, title, type, duration_minutes,
                                is_preview, is_optional, position, exercise_id)
           VALUES (${lessonId}::uuid, ${chapterId}::uuid, ${courseId}::uuid, ${lesson.title},
@@ -332,7 +404,7 @@ export class PrismaCourseRepository implements CourseRepository {
     // của bài không gửi", vì không còn khái niệm bài không gửi: mọi bài luôn mang cờ
     // `isPreview`, và cạnh luôn được suy lại từ thứ tự hiện tại.
     statements.push(
-      this.prisma.$executeRaw`DELETE FROM lesson_prerequisites WHERE course_id = ${courseId}::uuid`,
+      db.$executeRaw`DELETE FROM lesson_prerequisites WHERE course_id = ${courseId}::uuid`,
     );
 
     const sourcesByTarget = deriveLessonSources(orderedChapters);
@@ -340,34 +412,21 @@ export class PrismaCourseRepository implements CourseRepository {
       for (const sourceId of sourceIds) {
         // Luôn một nhóm (AND) — xem `deriveLessonSources`. `fn_lesson_available` (migration
         // 0011) đọc mọi nguồn cùng `group_index` như một điều kiện AND.
-        statements.push(this.prisma.$executeRaw`
+        statements.push(db.$executeRaw`
           INSERT INTO lesson_prerequisites (course_id, target_lesson_id, source_lesson_id, group_index)
           VALUES (${courseId}::uuid, ${targetId}::uuid, ${sourceId}::uuid, 0)
           ON CONFLICT DO NOTHING`);
       }
     }
 
-    try {
-      await this.prisma.$transaction(statements);
-    } catch (error) {
-      throw mapDatabaseError(error) ?? error;
-    }
+    return statements;
   }
 
-  async setLessonContentRef(lessonId: string, contentRef: string): Promise<void> {
-    await this.prisma.$executeRaw`
-      UPDATE lessons SET content_ref = ${contentRef}, updated_at = now()
-      WHERE id = ${lessonId}::uuid`;
-  }
-
-  async markEdited(courseId: string): Promise<void> {
-    await this.prisma.$executeRaw`
-      UPDATE courses SET edited_since_review = true
-      WHERE id = ${courseId}::uuid AND status = 'published' AND review_requested_at IS NULL
-        AND NOT edited_since_review`;
-  }
-
-  async save(course: Course, pricingReview?: { approve: boolean; actorId: string; reason: string; expectedUpdatedAt: Date }): Promise<void> {
+  async save(
+    course: Course,
+    pricingReview?: { approve: boolean; actorId: string; reason: string; expectedUpdatedAt: Date },
+    contentRefs: Record<string, string> = {},
+  ): Promise<void> {
     try {
       // Một giao dịch: khóa học và chủ đề của nó cùng sống hoặc cùng chết. Ghi hàng xong
       // mà chèn chủ đề hỏng thì bản ghi còn lại mang chủ đề của lần lưu TRƯỚC, và không
@@ -384,17 +443,50 @@ export class PrismaCourseRepository implements CourseRepository {
           if (pricingReview.approve)
             await this.access.reviewPrice(tx, course.id, pricingReview.actorId, true, pricingReview.reason);
         }
+        if (course.stagesRevision) {
+          // Khoá có chỉnh sửa chưa duyệt: cột nội dung, chủ đề, cây chương/bài và Mongo là thứ
+          // học viên đang học nên đứng yên; bản làm việc nằm trong `pending_revision`.
+          const revision: PendingRevision = {
+            meta: {
+              title: course.title,
+              description: course.description,
+              coverImageUrl: course.coverImageUrl,
+              level: course.level,
+              durationHours: course.durationHours,
+              instructorId: course.instructorId,
+              prerequisiteNote: course.prerequisiteNote,
+              progressionMode: course.progressionMode,
+              tagIds: course.tagIds,
+              certificateTemplateId: course.certificateTemplateId,
+            },
+            curriculum: course.pendingCurriculum,
+            lessonContents: course.pendingLessonContents,
+          };
+          await tx.$executeRaw`
+            UPDATE courses SET
+              status              = ${course.liveDuringReview ? 'published' : course.status}::content_status,
+              rejection_reason    = ${course.rejectionReason},
+              published_at        = ${course.publishedAt},
+              review_requested_at = CASE WHEN ${course.liveDuringReview}::boolean THEN COALESCE(courses.review_requested_at, now()) END,
+              edited_since_review = ${course.editedSinceReview},
+              pending_revision    = ${JSON.stringify(revision)}::jsonb,
+              updated_at          = now()
+            WHERE id = ${course.id}::uuid`;
+          return;
+        }
         await tx.$executeRaw`
         INSERT INTO courses (id, slug, title, description, cover_image_url, level, duration_hours,
                              instructor_id, prerequisite_note, progression_mode, status,
-                             created_by, rejection_reason, published_at, review_requested_at, edited_since_review)
+                             created_by, rejection_reason, published_at, review_requested_at, edited_since_review,
+                             certificate_template_id)
         VALUES (${course.id}::uuid, ${course.slug}::citext, ${course.title}, ${course.description},
                 ${course.coverImageUrl}, ${course.level}::current_level, ${course.durationHours},
                 ${course.instructorId}::uuid, ${course.prerequisiteNote},
                 ${course.progressionMode}::progression_mode,
                 ${course.liveDuringReview ? 'published' : course.status}::content_status,
                 ${course.createdBy}::uuid, ${course.rejectionReason}, ${course.publishedAt},
-                ${course.liveDuringReview ? new Date() : null}::timestamptz, ${course.editedSinceReview})
+                ${course.liveDuringReview ? new Date() : null}::timestamptz, ${course.editedSinceReview},
+                ${course.certificateTemplateId}::uuid)
         ON CONFLICT (id) DO UPDATE SET
           slug              = EXCLUDED.slug,
           title             = EXCLUDED.title,
@@ -411,6 +503,8 @@ export class PrismaCourseRepository implements CourseRepository {
           review_requested_at = CASE WHEN EXCLUDED.review_requested_at IS NULL THEN NULL
                                      ELSE COALESCE(courses.review_requested_at, EXCLUDED.review_requested_at) END,
           edited_since_review = EXCLUDED.edited_since_review,
+          certificate_template_id = EXCLUDED.certificate_template_id,
+          pending_revision  = NULL,
           updated_at        = now()`;
         await tx.$executeRaw`
           DELETE FROM course_tags
@@ -421,6 +515,16 @@ export class PrismaCourseRepository implements CourseRepository {
           SELECT ${course.id}::uuid, tag_id
           FROM unnest(${course.tagIds}::uuid[]) AS tag_id
           ON CONFLICT DO NOTHING`;
+        const curriculum = course.pendingCurriculum;
+        if (curriculum) {
+          // Tuần tự trong cùng transaction: `SET CONSTRAINTS ... DEFERRED` chỉ có tác dụng ở đây.
+          for (const statement of this.curriculumStatements(tx, course.id, curriculum)) await statement;
+        }
+        for (const [lessonId, contentRef] of Object.entries(contentRefs)) {
+          await tx.$executeRaw`
+            UPDATE lessons SET content_ref = ${contentRef}, updated_at = now()
+            WHERE id = ${lessonId}::uuid AND course_id = ${course.id}::uuid`;
+        }
       }, { timeout: 15000 });
     } catch (error) {
       throw mapDatabaseError(error) ?? error;
@@ -458,13 +562,7 @@ export class PrismaCourseRepository implements CourseRepository {
     return row.n;
   }
 
-  async findUnpublishedExercises(exerciseIds: string[]): Promise<string[]> {
-    if (exerciseIds.length === 0) return [];
-    const rows = await this.prisma.$queryRaw<{ title: string }[]>`
-      SELECT title FROM exercises
-      WHERE id = ANY(${exerciseIds}::uuid[]) AND status <> 'published'`;
-    return rows.map((r) => r.title);
-  }
+
 
   async findBlockers(courseId: string): Promise<UsageBlocker[]> {
     // Học viên = ghi danh ∪ quyền truy cập: từ commerce (2026-10-01) mỗi lượt ghi danh, kể
@@ -487,6 +585,24 @@ export class PrismaCourseRepository implements CourseRepository {
   }
 
   private toDomain(row: CourseRow): Course {
+    const revision = row.pending_revision ?? null;
+    if (revision) {
+      const meta = revision.meta;
+      row = {
+        ...row,
+        title: meta.title,
+        description: meta.description,
+        cover_image_url: meta.coverImageUrl,
+        level: meta.level,
+        duration_hours: meta.durationHours,
+        instructor_id: meta.instructorId,
+        prerequisite_note: meta.prerequisiteNote,
+        progression_mode: meta.progressionMode,
+        tag_ids: meta.tagIds,
+        certificate_template_id:
+          meta.certificateTemplateId === undefined ? row.certificate_template_id : meta.certificateTemplateId,
+      };
+    }
     return Course.rehydrate(row.id, {
       slug: row.slug,
       title: row.title,
@@ -502,6 +618,10 @@ export class PrismaCourseRepository implements CourseRepository {
       rejectionReason: row.rejection_reason,
       liveDuringReview: row.live_during_review,
       editedSinceReview: row.edited_since_review,
+      revisionPending: revision !== null,
+      certificateTemplateId: row.certificate_template_id,
+      pendingCurriculum: revision?.curriculum ?? null,
+      pendingLessonContents: revision?.lessonContents ?? null,
       publishedAt: row.published_at,
       totalChapters: row.total_chapters,
       totalLessons: row.total_lessons,

@@ -10,6 +10,7 @@ import type {
   ExerciseVisibility,
 } from '../domain/model/exercise';
 import { Slug } from '../domain/model/slug';
+import type { ExerciseContent } from '../domain/model/exercise-content';
 import type {
   ExerciseAdminSummary,
   ExerciseListFilter,
@@ -51,6 +52,21 @@ interface ExerciseRow {
   live_during_review: boolean;
   published_at: Date | null;
   updated_at: Date;
+  pending_revision?: PendingRevision | null;
+}
+
+/** Bản làm việc của tác giả trên một bài đang công khai — cột `pending_revision`. */
+interface PendingRevision {
+  title: string;
+  summary: string | null;
+  difficulty: string;
+  xpReward: number;
+  estimatedMinutes: number | null;
+  timeLimitMs: number;
+  memoryLimitKb: number;
+  tagIds: string[];
+  /** Thân bài đầy đủ chưa ghi vào Mongo; `null` = không đổi. */
+  content: ExerciseContent | null;
 }
 
 /** Chỉ context Exercise được đọc/ghi bảng `exercises`. */
@@ -58,19 +74,21 @@ interface ExerciseRow {
 export class PrismaExerciseRepository implements ExerciseRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findById(id: string): Promise<Exercise | null> {
+  async findById(id: string, options: { live?: boolean } = {}): Promise<Exercise | null> {
     const rows = await this.prisma.$queryRaw<ExerciseRow[]>`
       SELECT e.id, e.slug, e.title, e.summary, e.kind::text, e.difficulty::text,
              ${WORKFLOW_STATUS} AS status, (e.review_requested_at IS NOT NULL) AS live_during_review,
              e.visibility::text, e.xp_reward, e.estimated_minutes, e.time_limit_ms,
              e.memory_limit_kb, e.author_id, e.content_ref, e.forked_from_id, e.rejection_reason,
-             e.published_at, e.updated_at,
+             e.published_at, e.updated_at, e.pending_revision,
              COALESCE(
                (SELECT array_agg(et.tag_id::text ORDER BY et.tag_id)
                 FROM exercise_tags et WHERE et.exercise_id = e.id),
                '{}') AS tag_ids
       FROM exercises e WHERE e.id = ${id}::uuid LIMIT 1`;
-    return rows[0] ? this.toDomain(rows[0]) : null;
+    if (!rows[0]) return null;
+    if (options.live) rows[0].pending_revision = null;
+    return this.toDomain(rows[0]);
   }
 
   async existsBySlug(slug: Slug): Promise<boolean> {
@@ -149,7 +167,10 @@ export class PrismaExerciseRepository implements ExerciseRepository {
       : Prisma.sql`ORDER BY e.updated_at DESC, e.id DESC`;
 
     const rows = await this.prisma.$queryRaw<ExerciseListRow[]>`
-      SELECT e.id, e.slug::text AS slug, e.title, e.summary, e.kind::text AS kind,
+      SELECT e.id, e.slug::text AS slug,
+             -- Studio/hàng chờ thấy tên của bản đang sửa; kho bài công khai thì không.
+             ${filter.publishedOnly ? Prisma.sql`e.title` : Prisma.sql`COALESCE(e.pending_revision->>'title', e.title)`} AS title,
+             e.summary, e.kind::text AS kind,
              e.difficulty::text AS difficulty,
              ${filter.publishedOnly ? Prisma.sql`e.status::text` : WORKFLOW_STATUS} AS status,
              -- Danh mục công khai không lộ quy trình duyệt.
@@ -236,6 +257,32 @@ export class PrismaExerciseRepository implements ExerciseRepository {
 
   async save(exercise: Exercise): Promise<void> {
     try {
+      if (exercise.stagesRevision) {
+        // Bài công khai có chỉnh sửa chưa duyệt: cột nội dung, chủ đề và Mongo là thứ học viên
+        // đang làm và judge đang chấm nên đứng yên; bản làm việc nằm trong `pending_revision`.
+        const revision: PendingRevision = {
+          title: exercise.title,
+          summary: exercise.summary,
+          difficulty: exercise.difficulty,
+          xpReward: exercise.xpReward,
+          estimatedMinutes: exercise.estimatedMinutes,
+          timeLimitMs: exercise.timeLimitMs,
+          memoryLimitKb: exercise.memoryLimitKb,
+          tagIds: exercise.tagIds,
+          content: exercise.pendingContent,
+        };
+        await this.prisma.$executeRaw`
+          UPDATE exercises SET
+            status              = ${exercise.liveDuringReview ? 'published' : exercise.status}::exercise_status,
+            rejection_reason    = ${exercise.rejectionReason},
+            published_at        = ${exercise.publishedAt},
+            review_requested_at = CASE WHEN ${exercise.liveDuringReview}::boolean THEN COALESCE(exercises.review_requested_at, now()) END,
+            pending_revision    = ${JSON.stringify(revision)}::jsonb,
+            updated_at          = now()
+          WHERE id = ${exercise.id}::uuid`;
+        return;
+      }
+
       // Một giao dịch: bài và chủ đề của nó phải cùng sống hoặc cùng chết. Lưu bài xong
       // mà chèn chủ đề hỏng thì bản ghi còn lại mang danh sách chủ đề của lần lưu TRƯỚC,
       // và không ai nhìn màn hình biết được điều đó.
@@ -270,6 +317,7 @@ export class PrismaExerciseRepository implements ExerciseRepository {
           published_at      = EXCLUDED.published_at,
           review_requested_at = CASE WHEN EXCLUDED.review_requested_at IS NULL THEN NULL
                                      ELSE COALESCE(exercises.review_requested_at, EXCLUDED.review_requested_at) END,
+          pending_revision  = NULL,
           updated_at        = now()`,
         this.prisma.$executeRaw`
           DELETE FROM exercise_tags
@@ -312,10 +360,18 @@ export class PrismaExerciseRepository implements ExerciseRepository {
 
   async findCourseUnderReview(exerciseId: string): Promise<string | null> {
     const rows = await this.prisma.$queryRaw<{ title: string }[]>`
-      SELECT c.title FROM courses c JOIN lessons l ON l.course_id = c.id
-      WHERE l.exercise_id = ${exerciseId}::uuid
-        -- Khoá đang công khai mà gửi duyệt lại vẫn là 'published' + review_requested_at.
-        AND (c.status = 'pending_review' OR c.review_requested_at IS NOT NULL) LIMIT 1`;
+      SELECT c.title FROM courses c
+      WHERE (c.status = 'pending_review' OR c.review_requested_at IS NOT NULL)
+        -- Khoá đang công khai mà gửi duyệt lại vẫn là 'published' + review_requested_at, và
+        -- cây admin đang duyệt là bản chờ duyệt (pending_revision) nếu có, không phải lessons.
+        AND (
+          EXISTS (SELECT 1 FROM lessons l WHERE l.course_id = c.id AND l.exercise_id = ${exerciseId}::uuid)
+          OR EXISTS (
+            SELECT 1
+            FROM jsonb_array_elements(COALESCE(c.pending_revision->'curriculum', '[]'::jsonb)) ch,
+                 jsonb_array_elements(ch->'lessons') l
+            WHERE l->>'exerciseId' = ${exerciseId}::text)
+        ) LIMIT 1`;
     return rows[0]?.title ?? null;
   }
 
@@ -341,6 +397,20 @@ export class PrismaExerciseRepository implements ExerciseRepository {
   }
 
   private toDomain(row: ExerciseRow): Exercise {
+    const revision = row.pending_revision ?? null;
+    if (revision) {
+      row = {
+        ...row,
+        title: revision.title,
+        summary: revision.summary,
+        difficulty: revision.difficulty,
+        xp_reward: revision.xpReward,
+        estimated_minutes: revision.estimatedMinutes,
+        time_limit_ms: revision.timeLimitMs,
+        memory_limit_kb: revision.memoryLimitKb,
+        tag_ids: revision.tagIds,
+      };
+    }
     const slug = Slug.create(row.slug);
     if (slug.isFail) throw new Error(`Slug không hợp lệ trong CSDL cho exercise ${row.id}`);
 
@@ -362,6 +432,8 @@ export class PrismaExerciseRepository implements ExerciseRepository {
       forkedFromId: row.forked_from_id,
       rejectionReason: row.rejection_reason,
       liveDuringReview: row.live_during_review,
+      revisionPending: revision !== null,
+      pendingContent: revision?.content ?? null,
       publishedAt: row.published_at,
       updatedAt: row.updated_at,
     });

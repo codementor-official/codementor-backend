@@ -127,8 +127,9 @@ function toView(course: Course, chapters?: StoredChapter[]): CourseView {
     submitNote: course.submitNote,
     requiresSubmitNote: course.requiresSubmitNote,
     publishedAt: course.publishedAt?.toISOString() ?? null,
-    totalChapters: course.totalChapters,
-    totalLessons: course.totalLessons,
+    // Cây kèm theo có thể là bản chờ duyệt: đếm từ chính nó thay vì cột do trigger giữ.
+    totalChapters: chapters?.length ?? course.totalChapters,
+    totalLessons: chapters ? chapters.reduce((sum, c) => sum + c.lessons.length, 0) : course.totalLessons,
     tagIds: course.tagIds,
     updatedAt: course.updatedAt.toISOString(),
     ...(chapters !== undefined ? { chapters } : {}),
@@ -242,9 +243,16 @@ export class CourseUseCases {
     return this.courses.listTopics();
   }
 
-  async get(user: AuthenticatedUser, id: string): Promise<CourseView> {
-    const course = await this.mustFind(id);
+  /**
+   * Mặc định trả bản học viên đang thấy — kể cả cho tác giả và admin. `revision: true` (studio,
+   * hàng chờ duyệt) trả bản làm việc có chỉnh sửa chưa duyệt, chỉ cho người quản lý.
+   */
+  async get(user: AuthenticatedUser, id: string, options: { revision?: boolean } = {}): Promise<CourseView> {
+    let course = await this.mustFind(id);
     const manager = canEditCourse(user, { created_by: course.createdBy });
+    if (course.stagesRevision && !(manager && options.revision === true)) {
+      course = (await this.courses.findById(id, { live: true }))!;
+    }
     if (
       !course.isPublic &&
       !manager &&
@@ -253,7 +261,7 @@ export class CourseUseCases {
       throw new NotFound('Khóa học', id);
     }
     const offer = await this.access.offer(requireHumanId(user), id, user.role==='admin');
-    const view = toView(course, await this.courses.findCurriculum(id));
+    const view = toView(course, await this.curriculumOf(course));
     // Người học không thấy quy trình duyệt: khoá đang sống là `published`, ghi chú của tác giả
     // và lý do duyệt không rời khỏi studio.
     if (!manager) {
@@ -314,9 +322,9 @@ export class CourseUseCases {
     const updated = course.edit(edit);
     if (updated.isFail) throw updated.error;
 
-    await this.courses.save(course);
+    await this.persist(course);
     await recordAdminEdit(this.eventBus, user, { kind: 'course', id, title: course.title, ownerId: course.createdBy }, 'thông tin', this.logger);
-    return toView(course, await this.courses.findCurriculum(id));
+    return toView(course, await this.curriculumOf(course));
   }
 
   /**
@@ -362,42 +370,50 @@ export class CourseUseCases {
           `Khóa học đang công khai nên bài kiểu bài code phải gắn bài: ${empty.map((l) => `“${l.title}”`).join(', ')}.`,
         );
       }
-      const exerciseIds = chapters.flatMap((c) => c.lessons.map((l) => l.exerciseId)).filter((x): x is string => !!x);
-      const unpublished = await this.courses.findUnpublishedExercises(exerciseIds);
-      if (unpublished.length > 0) {
-        throw new BusinessRuleViolation(
-          `Khóa học đang công khai nên không gắn được bài code chưa công khai: ${unpublished.map((t) => `“${t}”`).join(', ')}. Gửi duyệt bài code trước, hoặc gỡ khóa học về nháp.`,
-          { exercises: unpublished },
-        );
-      }
+      // Bài code chưa công khai gắn vào thì được: cây mới nằm trong bản chờ duyệt, học viên
+      // chưa thấy; duyệt khoá duyệt kèm bài của chính tác giả (`approveExercises`), còn bài
+      // chưa công khai của người khác bị chặn ở `submit` (`exercisesNotUsable`).
     }
 
-    await this.courses.saveCurriculum(id, chapters);
+    // Cấp id ngay cho chương/bài mới: bản chờ duyệt cần id thật để gắn nội dung bài, và
+    // lần lưu sau studio gửi lại đúng id đó. Id lạ (không thuộc khoá này, cũng không thuộc bản
+    // chờ duyệt của nó) coi như bài mới — không cho mượn id đang chờ của khoá khác.
+    const known = new Set<string>([
+      ...(await this.courses.findCurriculum(id)).flatMap((c) => [c.id, ...c.lessons.map((l) => l.id)]),
+      ...(course.pendingCurriculum ?? []).flatMap((c) => [c.id!, ...c.lessons.map((l) => l.id!)]),
+    ]);
+    const own = (candidate?: string) => (candidate && known.has(candidate) ? candidate : randomUUID());
+    const normalized: ChapterDraft[] = chapters.map((chapter) => ({
+      ...chapter,
+      id: own(chapter.id),
+      lessons: chapter.lessons.map((lesson) => ({ ...lesson, id: own(lesson.id) })),
+    }));
 
-    const saved = await this.courses.findCurriculum(id);
+    // Khoá đang công khai: cây mới vào bản chờ duyệt, `chapters`/`lessons` đứng yên tới khi
+    // admin duyệt — kể cả việc xoá bài (và tiến độ học của bài đó, CASCADE).
+    course.setCurriculum(normalized);
     course.recalculateDurationHours(
-      saved.flatMap((chapter) => chapter.lessons.map((lesson) => lesson.durationMinutes)),
+      normalized.flatMap((chapter) => chapter.lessons.map((lesson) => lesson.durationMinutes)),
     );
 
     /**
-     * `saveCurriculum` (repository) vừa suy VÀ ghi lại cạnh phụ thuộc cho mọi bài — xem
+     * Cạnh phụ thuộc được suy lại từ thứ tự chương/bài lúc ghi cây — xem
      * `deriveLessonSources`. Cạnh đó chỉ có tác dụng ở chế độ `graph`
      * (`fn_lesson_available` bỏ qua chúng hoàn toàn ở `linear`/gác bằng thứ tự thay), nên
      * khoá luôn phải ở `graph` để "cho học trước" thật sự chạy. Trừ `free`: mở hết là một
      * lựa chọn có chủ ý, ghi đè nó sẽ khoá bài của học viên đang học.
      */
-    course.markEdited();
     if (course.progressionMode !== 'free' && course.progressionMode !== 'graph') {
       const switched = course.edit({ progressionMode: 'graph' });
       if (switched.isFail) throw switched.error;
     }
 
-    await this.courses.save(course);
+    await this.persist(course);
 
     // Đọc lại thay vì trả bản trong bộ nhớ: `total_chapters` và `total_lessons` do
-    // trigger giữ, nên aggregate nạp TRƯỚC lệnh ghi vẫn mang số cũ. Trả nó về là nói
-    // với studio rằng khóa học không có chương nào, ngay sau khi vừa lưu hai chương.
+    // trigger giữ, nên aggregate nạp TRƯỚC lệnh ghi vẫn mang số cũ.
     const refreshed = await this.mustFind(id);
+    const saved = await this.curriculumOf(refreshed);
     await recordAdminEdit(this.eventBus, user, { kind: 'course', id, title: refreshed.title, ownerId: refreshed.createdBy }, 'chương trình học', this.logger);
     return toView(refreshed, saved);
   }
@@ -415,7 +431,7 @@ export class CourseUseCases {
 
     // Bài phải thuộc đúng khóa học này — nếu không, ai sở hữu một khóa học là ghi được
     // nội dung vào bài của khóa học bất kỳ, chỉ cần đoán đúng id.
-    const curriculum = await this.courses.findCurriculum(courseId);
+    const curriculum = await this.curriculumOf(course);
     const lesson = curriculum
       .flatMap((chapter) => chapter.lessons)
       .find((candidate) => candidate.id === lessonId);
@@ -436,13 +452,10 @@ export class CourseUseCases {
     if (conflict) throw new BusinessRuleViolation(conflict);
     const key = content.media?.url ? this.privateLessonKey(content.media.url, courseId, lessonId) : null;
     if (key && content.media) content = { ...content, media: { ...content.media, url: this.storage.publicUrl(key) } };
-    // Document trước, tham chiếu sau — cùng thứ tự như thân bài code.
-    const contentRef = await this.contents.upsert(lessonId, content);
-    if (lesson.contentRef !== contentRef) {
-      await this.courses.setLessonContentRef(lessonId, contentRef);
-    }
-    // Thân bài nằm ở Mongo, không đi qua aggregate: ghi nhận "đã sửa" thẳng trên hàng khoá học.
-    await this.courses.markEdited(courseId);
+    // Khoá đang công khai: nội dung mới vào bản chờ duyệt, Mongo giữ bản học viên đang học.
+    // Khoá nháp: `persist` ghi thẳng (document trước, tham chiếu sau).
+    course.setLessonContent(lessonId, content);
+    await this.persist(course);
     await recordAdminEdit(this.eventBus, user, { kind: 'course', id: courseId, title: course.title, ownerId: course.createdBy }, `nội dung bài “${lesson.title}”`, this.logger);
     return content;
   }
@@ -451,10 +464,20 @@ export class CourseUseCases {
     user: AuthenticatedUser,
     courseId: string,
     lessonId: string,
+    options: { revision?: boolean } = {},
   ): Promise<LessonContent | null> {
     await this.get(user, courseId);
-    await this.access.requireLesson(user, courseId, lessonId);
-    const content = await this.contents.findByLessonId(lessonId);
+    let content: LessonContent | null;
+    const course = await this.mustFind(courseId);
+    if (options.revision === true && course.stagesRevision && canEditCourse(user, { created_by: course.createdBy })) {
+      // Studio / hàng chờ duyệt: bài có thể chỉ tồn tại trong bản chờ duyệt.
+      const inRevision = (await this.curriculumOf(course)).some((c) => c.lessons.some((l) => l.id === lessonId));
+      if (!inRevision) throw new NotFound('Bài học', lessonId);
+      content = course.pendingLessonContents?.[lessonId] ?? (await this.contents.findByLessonId(lessonId));
+    } else {
+      await this.access.requireLesson(user, courseId, lessonId);
+      content = await this.contents.findByLessonId(lessonId);
+    }
     if (content?.media?.url) {
       const key = this.privateLessonKey(content.media.url, courseId, lessonId);
       if (key) {
@@ -500,7 +523,7 @@ export class CourseUseCases {
       throw new BusinessRuleViolation('Khóa học đang chờ duyệt. Hủy gửi duyệt trước khi sửa.');
     }
 
-    const curriculum = await this.courses.findCurriculum(courseId);
+    const curriculum = await this.curriculumOf(course);
     const lesson = curriculum
       .flatMap((chapter) => chapter.lessons)
       .find((candidate) => candidate.id === lessonId);
@@ -524,7 +547,7 @@ export class CourseUseCases {
 
   async submit(user: AuthenticatedUser, id: string, note?: string | null): Promise<CourseView> {
     const course = await this.mustOwn(user, id);
-    const curriculum = await this.courses.findCurriculum(id);
+    const curriculum = await this.curriculumOf(course);
 
     const lessons = curriculum.flatMap((chapter) => chapter.lessons);
     // Bài lý thuyết chưa có `content_ref` là ô rỗng với học viên.
@@ -549,7 +572,7 @@ export class CourseUseCases {
     );
     if (submitted.isFail) throw submitted.error;
 
-    await this.courses.save(course);
+    await this.persist(course);
     // Người nhận là ADMIN, không phải người học: khoá học vẫn là bản nháp cho tới khi
     // được duyệt. Thất bại ở đây chỉ ghi log — xem `announcePublished` cho lý do đầy đủ.
     try {
@@ -589,8 +612,8 @@ export class CourseUseCases {
     const withdrawn = course.withdraw();
     if (withdrawn.isFail) throw withdrawn.error;
 
-    await this.courses.save(course);
-    return toView(course, await this.courses.findCurriculum(id));
+    await this.persist(course);
+    return toView(course, await this.curriculumOf(course));
   }
 
   /**
@@ -603,7 +626,7 @@ export class CourseUseCases {
     const requested = course.requestRemoval(reason);
     if (requested.isFail) throw requested.error;
 
-    await this.courses.save(course);
+    await this.persist(course);
     // Người nhận là ADMIN. Không có bước này thì yêu cầu xin gỡ nằm im trong CSDL: khoá
     // học vẫn `published` nên nó không rơi vào hàng chờ duyệt, và không ai được báo — tác
     // giả tưởng đã xin, admin không biết có gì để xử lý. Lỗi Kafka chỉ ghi log, cùng lý do
@@ -623,7 +646,7 @@ export class CourseUseCases {
         error as Error,
       );
     }
-    return toView(course, await this.courses.findCurriculum(id));
+    return toView(course, await this.curriculumOf(course));
   }
 
   /**
@@ -636,12 +659,12 @@ export class CourseUseCases {
     const denied = course.denyRemoval();
     if (denied.isFail) throw denied.error;
 
-    await this.courses.save(course);
+    await this.persist(course);
     await this.announceModerated(course, 'deny_removal', null, {
       displayName: user.displayName,
       externalId: user.externalId,
     });
-    return toView(course, await this.courses.findCurriculum(id));
+    return toView(course, await this.curriculumOf(course));
   }
 
   /** Tác giả tự khôi phục khóa học đã gỡ của mình — về draft, đi lại vòng duyệt. */
@@ -650,8 +673,8 @@ export class CourseUseCases {
     const restored = course.moderate('restore', null);
     if (restored.isFail) throw restored.error;
 
-    await this.courses.save(course);
-    return toView(course, await this.courses.findCurriculum(id));
+    await this.persist(course);
+    return toView(course, await this.curriculumOf(course));
   }
 
   async remove(user: AuthenticatedUser, id: string): Promise<void> {
@@ -697,7 +720,7 @@ export class CourseUseCases {
     // không lên sóng kèm một bài học viên mở ra không thấy.
     if (decision === 'approve') await this.approveExercises(entity, authorization);
 
-    await this.courses.save(entity, ['approve', 'request_changes', 'reject'].includes(decision)
+    await this.persist(entity, ['approve', 'request_changes', 'reject'].includes(decision)
       ? { approve: decision === 'approve', actorId: requireHumanId(user), reason: reason ?? 'Đã duyệt cấu hình', expectedUpdatedAt }
       : undefined);
 
@@ -711,12 +734,13 @@ export class CourseUseCases {
       displayName: user.displayName,
       externalId: user.externalId,
     });
-    return toView(entity, await this.courses.findCurriculum(id));
+    return toView(entity, await this.curriculumOf(entity));
   }
 
   /** Chỉ bài của chính tác giả khóa học — bài của người khác không đi qua lượt duyệt này. */
   private async approveExercises(course: Course, authorization: string): Promise<void> {
-    const lessons = (await this.courses.findCurriculum(course.id)).flatMap((chapter) => chapter.lessons);
+    // Bản sắp lên sóng — kể cả bài code chỉ có trong bản chờ duyệt.
+    const lessons = (await this.curriculumOf(course)).flatMap((chapter) => chapter.lessons);
     const pending = new Map<string, string>();
     for (const lesson of lessons) {
       if (lesson.exerciseId && lesson.exerciseStatus !== 'published' && lesson.exerciseAuthorId === course.createdBy) {
@@ -800,6 +824,34 @@ export class CourseUseCases {
         error as Error,
       );
     }
+  }
+
+  /** Cây của bản đang nạp — bản chờ duyệt nếu có, không thì `chapters`/`lessons`. */
+  private curriculumOf(course: Course): Promise<StoredChapter[]> {
+    const pending = course.pendingCurriculum;
+    return pending
+      ? this.courses.describeCurriculum(pending, Object.keys(course.pendingLessonContents ?? {}))
+      : this.courses.findCurriculum(course.id);
+  }
+
+  /**
+   * Ghi khoá. Khi không còn giữ bản chờ duyệt (bản nháp, hoặc vừa được duyệt) thì nội dung bài
+   * chờ ghi xuống Mongo TRƯỚC, rồi cây + cột + `content_ref` trong một transaction.
+   * ponytail: Mongo nằm ngoài transaction — transaction hỏng sau đó (vd. xung đột giá) thì
+   * nội dung bài cũ đã bị ghi đè bằng bản admin đang duyệt; duyệt lại là khớp.
+   */
+  private async persist(
+    course: Course,
+    pricingReview?: { approve: boolean; actorId: string; reason: string; expectedUpdatedAt: Date },
+  ): Promise<void> {
+    const refs: Record<string, string> = {};
+    if (!course.stagesRevision) {
+      for (const [lessonId, content] of Object.entries(course.pendingLessonContents ?? {})) {
+        refs[lessonId] = await this.contents.upsert(lessonId, content);
+      }
+    }
+    await this.courses.save(course, pricingReview, refs);
+    if (!course.stagesRevision) course.revisionApplied();
   }
 
   private async mustFind(id: string): Promise<Course> {

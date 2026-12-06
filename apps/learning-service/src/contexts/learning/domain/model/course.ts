@@ -1,3 +1,5 @@
+import type { ChapterDraft } from './curriculum';
+import type { LessonContent } from '../port/course.repository';
 import { AggregateRoot, BusinessRuleViolation, contentStatusLabel, InvalidInput, Result } from '@codementor/kernel';
 import type { ContentStatus, CurrentLevel, ProgressionMode } from './roadmap';
 
@@ -18,6 +20,18 @@ interface CourseProps {
   liveDuringReview: boolean;
   /** Bản đang công khai có thay đổi đã lưu mà chưa gửi duyệt lại. Quyết định nút "Gửi duyệt lại". */
   editedSinceReview: boolean;
+  /**
+   * Khoá công khai có chỉnh sửa chưa được duyệt. Khi `true`, props nội dung ở đây là BẢN LÀM
+   * VIỆC; repository ghi chúng vào `pending_revision`, cột công khai, `chapters`/`lessons` và
+   * Mongo giữ bản đã duyệt. Chỉ `approve` gộp bản làm việc vào — xem `Roadmap.stagesRevision`.
+   */
+  revisionPending?: boolean;
+  /** Mẫu chứng chỉ (`certificate_template_id`); `null` = mẫu mặc định của nền tảng. */
+  certificateTemplateId?: string | null;
+  /** Cây chương/bài mới (id đã cấp sẵn cho chương/bài mới); `null` = không đổi. */
+  pendingCurriculum?: ChapterDraft[] | null;
+  /** Nội dung bài mới theo `lessonId`; `null` = không đổi. */
+  pendingLessonContents?: Record<string, LessonContent> | null;
   publishedAt: Date | null;
   /** Do trigger `trg_chapters_curriculum_count` giữ. Chỉ đọc. */
   totalChapters: number;
@@ -170,7 +184,53 @@ export class Course extends AggregateRoot<string> {
    * (chương trình học, danh sách khoá, thân bài viết). Bản chưa công khai thì nút gửi luôn hiện.
    */
   markEdited(): void {
-    if (this.props.status === 'published') this.props.editedSinceReview = true;
+    if (this.props.status === 'published') {
+      this.props.editedSinceReview = true;
+      this.props.revisionPending = true;
+    }
+  }
+  /** Chỉnh sửa đang giữ riêng, học viên chưa thấy. Chỉ `approve` gộp nó vào bản công khai. */
+  /** Mẫu chứng chỉ gắn vào — `null` = mẫu mặc định. Đổi trên bản công khai cũng phải qua duyệt. */
+  get certificateTemplateId(): string | null {
+    return this.props.certificateTemplateId ?? null;
+  }
+  setCertificateTemplate(templateId: string | null): void {
+    this.props.certificateTemplateId = templateId;
+    this.props.updatedAt = new Date();
+    this.markEdited();
+  }
+  get stagesRevision(): boolean {
+    return !!this.props.revisionPending;
+  }
+  get pendingCurriculum(): ChapterDraft[] | null {
+    return this.props.pendingCurriculum ?? null;
+  }
+  get pendingLessonContents(): Record<string, LessonContent> | null {
+    return this.props.pendingLessonContents ?? null;
+  }
+  /** Thay cả cây. Repository ghi vào `chapters`/`lessons` hoặc vào bản chờ duyệt. */
+  setCurriculum(chapters: ChapterDraft[]): void {
+    this.props.pendingCurriculum = chapters;
+    // Nội dung của bài vừa bị bỏ khỏi cây không còn chỗ để gắn vào.
+    const kept = new Set(chapters.flatMap((c) => c.lessons.map((l) => l.id)));
+    const contents = this.props.pendingLessonContents;
+    if (contents) {
+      this.props.pendingLessonContents = Object.fromEntries(
+        Object.entries(contents).filter(([lessonId]) => kept.has(lessonId)),
+      );
+    }
+    this.props.updatedAt = new Date();
+    this.markEdited();
+  }
+  setLessonContent(lessonId: string, content: LessonContent): void {
+    this.props.pendingLessonContents = { ...(this.props.pendingLessonContents ?? {}), [lessonId]: content };
+    this.props.updatedAt = new Date();
+    this.markEdited();
+  }
+  /** Bản làm việc đã ghi xong vào `chapters`/`lessons`/Mongo. */
+  revisionApplied(): void {
+    this.props.pendingCurriculum = null;
+    this.props.pendingLessonContents = null;
   }
   get liveDuringReview(): boolean {
     return this.props.liveDuringReview;
@@ -217,8 +277,9 @@ export class Course extends AggregateRoot<string> {
       );
     }
 
-    if (edit.slug !== undefined) {
-      if (this.props.status === 'published') {
+    // Có bản sửa chờ duyệt thì slug cũng khoá: bản sửa không mang slug, đổi lúc này là mất.
+    if (edit.slug !== undefined && edit.slug !== this.props.slug) {
+      if (this.props.status === 'published' || this.stagesRevision) {
         return Result.fail(
           new BusinessRuleViolation('Khóa học đã công khai thì không đổi được slug'),
         );
@@ -296,9 +357,8 @@ export class Course extends AggregateRoot<string> {
     note?: string | null,
   ): Result<true, BusinessRuleViolation | InvalidInput> {
     // `published` nằm trong danh sách này để một khoá đã lên sóng vẫn sửa được: tác giả
-    // lưu bản chỉnh, rồi gửi duyệt lại. Khoá VẪN công khai trong lúc chờ (`liveDuringReview`):
-    // bản chỉnh được lưu thẳng lên khoá đang sống, nên giấu nó đi không che được gì mà chỉ
-    // làm học viên mới mất khoá học.
+    // lưu bản chỉnh, rồi gửi duyệt lại. Khoá VẪN công khai trong lúc chờ (`liveDuringReview`)
+    // với bản ĐÃ DUYỆT; bản chỉnh nằm riêng (`pending_revision`) tới khi admin duyệt.
     const allowed: ContentStatus[] = ['draft', 'changes_requested', 'rejected', 'published'];
     if (!allowed.includes(this.props.status)) {
       return Result.fail(
@@ -479,6 +539,7 @@ export class Course extends AggregateRoot<string> {
 
     if (decision === 'approve') {
       this.props.status = 'published';
+      this.props.revisionPending = false;
       this.props.liveDuringReview = false;
       this.props.editedSinceReview = false;
       this.props.publishedAt ??= new Date();
@@ -490,8 +551,17 @@ export class Course extends AggregateRoot<string> {
     if (!reason?.trim()) {
       return Result.fail(new InvalidInput('Phải nêu lý do khi từ chối hoặc yêu cầu sửa'));
     }
-    // Từ chối/yêu cầu sửa một khoá đang sống là ẩn nó: bản bị chê chính là bản học viên
-    // đang thấy, vì bản chỉnh được lưu tại chỗ.
+    // Bản sửa của nội dung ĐANG CÔNG KHAI bị trả về: bản đã duyệt vẫn là thứ học viên dùng,
+    // bản sửa nằm lại trong `pending_revision` cho tác giả sửa tiếp và gửi lại. Lý do tới tác
+    // giả qua thông báo — cột `rejection_reason` trên bản `published` là dấu hiệu xin gỡ.
+    if (this.props.liveDuringReview) {
+      this.props.status = 'published';
+      this.props.liveDuringReview = false;
+      this.props.editedSinceReview = true;
+      this.props.rejectionReason = null;
+      this.props.updatedAt = new Date();
+      return Result.ok(true);
+    }
     this.props.status = decision === 'reject' ? 'rejected' : 'changes_requested';
     this.props.liveDuringReview = false;
     this.props.editedSinceReview = false;

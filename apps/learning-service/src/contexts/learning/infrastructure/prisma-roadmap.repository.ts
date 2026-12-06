@@ -42,7 +42,26 @@ interface RoadmapRow {
   edited_since_review: boolean;
   published_at: Date | null;
   tag_ids?: string[] | null;
+  pending_revision?: PendingRevision | null;
+  certificate_template_id: string | null;
   updated_at: Date;
+}
+
+/** Bản làm việc của tác giả trên một lộ trình đang công khai — cột `pending_revision`. */
+interface PendingRevision {
+  title: string;
+  shortDescription: string | null;
+  description: string | null;
+  field: string;
+  level: string;
+  coverImageUrl: string | null;
+  estimatedHours: number | null;
+  progressionMode: string;
+  prerequisiteNote: string | null;
+  tagIds: string[];
+  courses: RoadmapCourseInput[] | null;
+  /** Thiếu ở bản sửa tạo trước khi trường này được giữ riêng — khi đó giữ cột. */
+  certificateTemplateId?: string | null;
 }
 
 /**
@@ -56,20 +75,22 @@ const WORKFLOW_STATUS = Prisma.sql`(CASE WHEN r.review_requested_at IS NULL THEN
 export class PrismaRoadmapRepository implements RoadmapRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findById(id: string): Promise<Roadmap | null> {
+  async findById(id: string, options: { live?: boolean } = {}): Promise<Roadmap | null> {
     const rows = await this.prisma.$queryRaw<RoadmapRow[]>`
       SELECT r.id, r.slug::text AS slug, r.title, r.short_description, r.description,
              r.field::text AS field, r.level::text AS level, r.cover_image_url, r.estimated_hours,
              r.progression_mode::text AS progression_mode, r.prerequisite_note,
              ${WORKFLOW_STATUS} AS status, (r.review_requested_at IS NOT NULL) AS live_during_review, r.edited_since_review,
              r.created_by, r.rejection_reason, r.published_at,
-             r.updated_at,
+             r.updated_at, r.pending_revision, r.certificate_template_id,
              COALESCE(
                (SELECT array_agg(rt.tag_id::text ORDER BY rt.tag_id)
                 FROM roadmap_tags rt WHERE rt.roadmap_id = r.id),
                '{}') AS tag_ids
       FROM roadmaps r WHERE r.id = ${id}::uuid LIMIT 1`;
-    return rows[0] ? this.toDomain(rows[0]) : null;
+    if (!rows[0]) return null;
+    if (options.live) rows[0].pending_revision = null;
+    return this.toDomain(rows[0]);
   }
 
   async existsBySlug(slug: string): Promise<boolean> {
@@ -129,8 +150,11 @@ export class PrismaRoadmapRepository implements RoadmapRepository {
       : Prisma.sql`ORDER BY r.updated_at DESC, r.id DESC`;
 
     const rows = await this.prisma.$queryRaw<RoadmapListRow[]>`
-      SELECT r.id, r.slug::text AS slug, r.title,
-             r.short_description AS "shortDescription", r.cover_image_url AS "coverImageUrl",
+      SELECT r.id, r.slug::text AS slug,
+             -- Studio/hàng chờ thấy tên và ảnh của bản đang sửa; danh mục công khai thì không.
+             ${filter.publishedOnly ? Prisma.sql`r.title` : Prisma.sql`COALESCE(r.pending_revision->>'title', r.title)`} AS title,
+             r.short_description AS "shortDescription",
+             ${filter.publishedOnly ? Prisma.sql`r.cover_image_url` : Prisma.sql`CASE WHEN r.pending_revision IS NULL THEN r.cover_image_url ELSE r.pending_revision->>'coverImageUrl' END`} AS "coverImageUrl",
              r.field::text AS field, r.level::text AS level,
              ${filter.publishedOnly ? Prisma.sql`r.status::text` : WORKFLOW_STATUS} AS status,
              -- Danh mục công khai không lộ quy trình duyệt.
@@ -208,44 +232,70 @@ export class PrismaRoadmapRepository implements RoadmapRepository {
       ORDER BY rc.position`;
   }
 
-  /**
-   * Xoá hết rồi chèn lại, trong một transaction.
-   *
-   * Cách này đơn giản hơn hẳn so với so khớp từng dòng thêm/xoá/đổi vị trí, và đúng với
-   * cách studio làm việc: người dùng kéo thả xong bấm lưu một lần. `roadmap_courses`
-   * không có dữ liệu riêng nào ngoài `position` và `is_optional` nên xoá đi chèn lại
-   * không mất gì — tiến độ học nằm ở `roadmap_enrollments`, bảng khác.
-   */
-  async replaceCourses(roadmapId: string, courses: RoadmapCourseInput[]): Promise<void> {
-    try {
-      await this.prisma.$transaction([
-        this.prisma.$executeRaw`DELETE FROM roadmap_courses WHERE roadmap_id = ${roadmapId}::uuid`,
-        ...courses.map(
-          (course, index) => this.prisma.$executeRaw`
-            INSERT INTO roadmap_courses (roadmap_id, course_id, position, is_optional)
-            VALUES (${roadmapId}::uuid, ${course.courseId}::uuid, ${index + 1}, ${course.isOptional})`,
-        ),
-      ]);
-    } catch (error) {
-      throw mapDatabaseError(error) ?? error;
-    }
+  async describeCourses(courses: RoadmapCourseInput[]): Promise<RoadmapCourseItem[]> {
+    if (courses.length === 0) return [];
+    const rows = await this.prisma.$queryRaw<Omit<RoadmapCourseItem, 'position' | 'isOptional'>[]>`
+      SELECT c.id AS "courseId", c.title, c.slug::text AS slug, c.status::text AS status,
+             c.duration_hours AS "durationHours"
+      FROM courses c WHERE c.id = ANY(${courses.map((c) => c.courseId)}::uuid[])`;
+    const byId = new Map(rows.map((row) => [row.courseId, row]));
+    // Khóa đã bị xoá thì bỏ qua — cùng kết quả với JOIN của `listCourses`.
+    return courses.flatMap((course, index) => {
+      const row = byId.get(course.courseId);
+      return row ? [{ ...row, position: index + 1, isOptional: course.isOptional }] : [];
+    });
   }
 
   async save(roadmap: Roadmap): Promise<void> {
+    const statusSql = Prisma.sql`${roadmap.liveDuringReview ? 'published' : roadmap.status}::content_status`;
+    const reviewRequestedSql = Prisma.sql`CASE WHEN ${roadmap.liveDuringReview}::boolean THEN COALESCE(roadmaps.review_requested_at, now()) END`;
     try {
-      // Một giao dịch: lộ trình và chủ đề của nó cùng sống hoặc cùng chết.
+      if (roadmap.stagesRevision) {
+        // Bản công khai có chỉnh sửa chưa duyệt: cột nội dung, chủ đề và `roadmap_courses` là
+        // thứ học viên đang thấy nên đứng yên; bản làm việc nằm trong `pending_revision`.
+        const revision: PendingRevision = {
+          title: roadmap.title,
+          shortDescription: roadmap.shortDescription,
+          description: roadmap.description,
+          field: roadmap.field,
+          level: roadmap.level,
+          coverImageUrl: roadmap.coverImageUrl,
+          estimatedHours: roadmap.estimatedHours,
+          progressionMode: roadmap.progressionMode,
+          prerequisiteNote: roadmap.prerequisiteNote,
+          tagIds: roadmap.tagIds,
+          courses: roadmap.pendingCourses,
+          certificateTemplateId: roadmap.certificateTemplateId,
+        };
+        await this.prisma.$executeRaw`
+          UPDATE roadmaps SET
+            status              = ${statusSql},
+            rejection_reason    = ${roadmap.rejectionReason},
+            published_at        = ${roadmap.publishedAt},
+            review_requested_at = ${reviewRequestedSql},
+            edited_since_review = ${roadmap.editedSinceReview},
+            pending_revision    = ${JSON.stringify(revision)}::jsonb,
+            updated_at          = now()
+          WHERE id = ${roadmap.id}::uuid`;
+        return;
+      }
+
+      const courses = roadmap.pendingCourses;
+      // Một giao dịch: lộ trình, chủ đề và danh sách khóa cùng sống hoặc cùng chết.
       await this.prisma.$transaction([
         this.prisma.$executeRaw`
         INSERT INTO roadmaps (id, slug, title, short_description, description, field, level,
                               cover_image_url, estimated_hours, progression_mode, prerequisite_note,
-                              status, created_by, rejection_reason, published_at, review_requested_at, edited_since_review)
+                              status, created_by, rejection_reason, published_at, review_requested_at, edited_since_review,
+                              certificate_template_id)
         VALUES (${roadmap.id}::uuid, ${roadmap.slug}::citext, ${roadmap.title},
                 ${roadmap.shortDescription}, ${roadmap.description}, ${roadmap.field}::roadmap_field,
                 ${roadmap.level}::current_level, ${roadmap.coverImageUrl}, ${roadmap.estimatedHours},
                 ${roadmap.progressionMode}::progression_mode, ${roadmap.prerequisiteNote},
                 ${roadmap.liveDuringReview ? 'published' : roadmap.status}::content_status, ${roadmap.createdBy}::uuid,
                 ${roadmap.rejectionReason}, ${roadmap.publishedAt},
-                ${roadmap.liveDuringReview ? new Date() : null}::timestamptz, ${roadmap.editedSinceReview})
+                ${roadmap.liveDuringReview ? new Date() : null}::timestamptz, ${roadmap.editedSinceReview},
+                ${roadmap.certificateTemplateId}::uuid)
         ON CONFLICT (id) DO UPDATE SET
           slug              = EXCLUDED.slug,
           title             = EXCLUDED.title,
@@ -263,6 +313,8 @@ export class PrismaRoadmapRepository implements RoadmapRepository {
           review_requested_at = CASE WHEN EXCLUDED.review_requested_at IS NULL THEN NULL
                                      ELSE COALESCE(roadmaps.review_requested_at, EXCLUDED.review_requested_at) END,
           edited_since_review = EXCLUDED.edited_since_review,
+          certificate_template_id = EXCLUDED.certificate_template_id,
+          pending_revision  = NULL,
           updated_at        = now()`,
         this.prisma.$executeRaw`
           DELETE FROM roadmap_tags
@@ -273,6 +325,18 @@ export class PrismaRoadmapRepository implements RoadmapRepository {
           SELECT ${roadmap.id}::uuid, tag_id
           FROM unnest(${roadmap.tagIds}::uuid[]) AS tag_id
           ON CONFLICT DO NOTHING`,
+        // Xoá hết rồi chèn lại: `roadmap_courses` không có dữ liệu riêng nào ngoài `position`
+        // và `is_optional`; tiến độ học nằm ở `roadmap_enrollments`.
+        ...(courses === null
+          ? []
+          : [
+              this.prisma.$executeRaw`DELETE FROM roadmap_courses WHERE roadmap_id = ${roadmap.id}::uuid`,
+              ...courses.map(
+                (course, index) => this.prisma.$executeRaw`
+                  INSERT INTO roadmap_courses (roadmap_id, course_id, position, is_optional)
+                  VALUES (${roadmap.id}::uuid, ${course.courseId}::uuid, ${index + 1}, ${course.isOptional})`,
+              ),
+            ]),
       ]);
     } catch (error) {
       throw mapDatabaseError(error) ?? error;
@@ -320,6 +384,24 @@ export class PrismaRoadmapRepository implements RoadmapRepository {
   }
 
   private toDomain(row: RoadmapRow): Roadmap {
+    const revision = row.pending_revision ?? null;
+    const working = revision
+      ? {
+          title: revision.title,
+          short_description: revision.shortDescription,
+          description: revision.description,
+          field: revision.field,
+          level: revision.level,
+          cover_image_url: revision.coverImageUrl,
+          estimated_hours: revision.estimatedHours,
+          progression_mode: revision.progressionMode,
+          prerequisite_note: revision.prerequisiteNote,
+          tag_ids: revision.tagIds,
+          certificate_template_id:
+            revision.certificateTemplateId === undefined ? row.certificate_template_id : revision.certificateTemplateId,
+        }
+      : {};
+    row = { ...row, ...working };
     return Roadmap.rehydrate(row.id, {
       slug: row.slug,
       title: row.title,
@@ -337,6 +419,9 @@ export class PrismaRoadmapRepository implements RoadmapRepository {
       rejectionReason: row.rejection_reason,
       liveDuringReview: row.live_during_review,
       editedSinceReview: row.edited_since_review,
+      revisionPending: revision !== null,
+      certificateTemplateId: row.certificate_template_id,
+      pendingCourses: revision?.courses ?? null,
       publishedAt: row.published_at,
       updatedAt: row.updated_at,
     });

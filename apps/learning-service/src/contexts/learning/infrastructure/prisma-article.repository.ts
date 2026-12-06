@@ -27,6 +27,19 @@ interface ArticleRow {
   published_at: Date | null;
   created_at: Date;
   updated_at: Date;
+  pending_revision?: PendingRevision | null;
+}
+
+/** Bản làm việc của tác giả trên một bài đang công khai — cột `pending_revision`. */
+interface PendingRevision {
+  title: string;
+  excerpt: string | null;
+  takeaway: string | null;
+  coverImageUrl: string | null;
+  tagId: string | null;
+  readMinutes: number | null;
+  /** Thân bài mới chưa ghi vào Mongo; `null` = không đổi. */
+  contentHtml: string | null;
 }
 
 /**
@@ -40,24 +53,24 @@ const WORKFLOW_STATUS = Prisma.sql`(CASE WHEN a.review_requested_at IS NULL THEN
 export class PrismaArticleRepository implements ArticleRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findById(id: string): Promise<Article | null> {
+  async findById(id: string, options: { live?: boolean } = {}): Promise<Article | null> {
     const rows = await this.prisma.$queryRaw<ArticleRow[]>`
       SELECT id, slug::text AS slug, title, excerpt, takeaway, cover_image_url, author_id, tag_id,
              read_minutes, ${WORKFLOW_STATUS} AS status, (review_requested_at IS NOT NULL) AS live_during_review, edited_since_review,
              content_ref, rejection_reason,
-             published_at, created_at, updated_at
+             published_at, created_at, updated_at, pending_revision
       FROM articles a WHERE id = ${id}::uuid LIMIT 1`;
-    return rows[0] ? toEntity(rows[0]) : null;
+    return rows[0] ? toEntity(rows[0], options.live) : null;
   }
 
-  async findBySlug(slug: string): Promise<Article | null> {
+  async findBySlug(slug: string, options: { live?: boolean } = {}): Promise<Article | null> {
     const rows = await this.prisma.$queryRaw<ArticleRow[]>`
       SELECT id, slug::text AS slug, title, excerpt, takeaway, cover_image_url, author_id, tag_id,
              read_minutes, ${WORKFLOW_STATUS} AS status, (review_requested_at IS NOT NULL) AS live_during_review, edited_since_review,
              content_ref, rejection_reason,
-             published_at, created_at, updated_at
+             published_at, created_at, updated_at, pending_revision
       FROM articles a WHERE slug = ${slug}::citext LIMIT 1`;
-    return rows[0] ? toEntity(rows[0]) : null;
+    return rows[0] ? toEntity(rows[0], options.live) : null;
   }
 
   async existsBySlug(slug: string): Promise<boolean> {
@@ -91,12 +104,15 @@ export class PrismaArticleRepository implements ArticleRepository {
       where.length > 0 ? Prisma.sql`WHERE ${Prisma.join(where, ' AND ')}` : Prisma.empty;
 
     return this.prisma.$queryRaw<ArticleListItem[]>`
-      SELECT a.id, a.slug::text AS slug, a.title, a.excerpt,
+      SELECT a.id, a.slug::text AS slug,
+             -- Studio/hàng chờ thấy tên và ảnh của bản đang sửa; danh mục công khai thì không.
+             ${filter.publishedOnly ? Prisma.sql`a.title` : Prisma.sql`COALESCE(a.pending_revision->>'title', a.title)`} AS title,
+             a.excerpt,
              ${filter.publishedOnly ? Prisma.sql`a.status::text` : WORKFLOW_STATUS} AS status,
              -- Danh mục công khai không lộ quy trình duyệt.
              ${filter.publishedOnly ? Prisma.sql`false` : Prisma.sql`(a.review_requested_at IS NOT NULL)`} AS "liveDuringReview",
              ${filter.publishedOnly ? Prisma.sql`false` : Prisma.sql`a.edited_since_review`} AS "editedSinceReview",
-             a.cover_image_url AS "coverImageUrl",
+             ${filter.publishedOnly ? Prisma.sql`a.cover_image_url` : Prisma.sql`CASE WHEN a.pending_revision IS NULL THEN a.cover_image_url ELSE a.pending_revision->>'coverImageUrl' END`} AS "coverImageUrl",
              a.read_minutes AS "readMinutes", a.author_id AS "authorId",
              u.display_name AS "authorName", (a.status = 'published' AND a.review_requested_at IS NULL AND a.rejection_reason IS NOT NULL) AS "removalRequested",
              t.name AS "tagName",
@@ -141,6 +157,30 @@ export class PrismaArticleRepository implements ArticleRepository {
 
   async save(article: Article): Promise<void> {
     try {
+      if (article.stagesRevision) {
+        // Bài công khai có chỉnh sửa chưa duyệt: cột nội dung là thứ người đọc đang thấy nên
+        // đứng yên; bản làm việc nằm trong `pending_revision`. Xem `PrismaRoadmapRepository.save`.
+        const revision: PendingRevision = {
+          title: article.title,
+          excerpt: article.excerpt,
+          takeaway: article.takeaway,
+          coverImageUrl: article.coverImageUrl,
+          tagId: article.tagId,
+          readMinutes: article.readMinutes,
+          contentHtml: article.pendingContentHtml,
+        };
+        await this.prisma.$executeRaw`
+          UPDATE articles SET
+            status              = ${article.liveDuringReview ? 'published' : article.status}::content_status,
+            rejection_reason    = ${article.rejectionReason},
+            published_at        = ${article.publishedAt},
+            review_requested_at = CASE WHEN ${article.liveDuringReview}::boolean THEN COALESCE(articles.review_requested_at, now()) END,
+            edited_since_review = ${article.editedSinceReview},
+            pending_revision    = ${JSON.stringify(revision)}::jsonb,
+            updated_at          = ${article.updatedAt}
+          WHERE id = ${article.id}::uuid`;
+        return;
+      }
       // `created_at` chỉ đặt lúc chèn: UPDATE ghi đè nó sẽ làm mất ngày tạo thật.
       await this.prisma.$executeRaw`
         INSERT INTO articles (id, slug, title, excerpt, takeaway, cover_image_url, author_id, tag_id,
@@ -163,6 +203,7 @@ export class PrismaArticleRepository implements ArticleRepository {
           review_requested_at = CASE WHEN EXCLUDED.review_requested_at IS NULL THEN NULL
                                      ELSE COALESCE(articles.review_requested_at, EXCLUDED.review_requested_at) END,
           edited_since_review = EXCLUDED.edited_since_review,
+          pending_revision = NULL,
           updated_at = EXCLUDED.updated_at`;
     } catch (error) {
       throw mapDatabaseError(error);
@@ -184,7 +225,20 @@ export class PrismaArticleRepository implements ArticleRepository {
   }
 }
 
-function toEntity(row: ArticleRow): Article {
+/** `live`: bỏ qua bản chờ duyệt — bản người đọc đang thấy, chỉ để đọc. */
+function toEntity(row: ArticleRow, live = false): Article {
+  const revision = live ? null : (row.pending_revision ?? null);
+  if (revision) {
+    row = {
+      ...row,
+      title: revision.title,
+      excerpt: revision.excerpt,
+      takeaway: revision.takeaway,
+      cover_image_url: revision.coverImageUrl,
+      tag_id: revision.tagId,
+      read_minutes: revision.readMinutes,
+    };
+  }
   return Article.rehydrate(row.id, {
     slug: row.slug,
     title: row.title,
@@ -198,7 +252,9 @@ function toEntity(row: ArticleRow): Article {
     contentRef: row.content_ref,
     rejectionReason: row.rejection_reason,
     liveDuringReview: row.live_during_review,
-      editedSinceReview: row.edited_since_review,
+    editedSinceReview: row.edited_since_review,
+    revisionPending: revision !== null,
+    pendingContentHtml: revision?.contentHtml ?? null,
     publishedAt: row.published_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
