@@ -203,6 +203,29 @@ describe('validateCurriculum', () => {
       return course;
     };
 
+    it('cờ "đã sửa, chưa gửi" theo đúng vòng đời của bản đang công khai', () => {
+      const course = published();
+      expect(course.editedSinceReview).toBe(false);
+      course.markEdited();
+      expect(course.editedSinceReview).toBe(true);
+      // Gửi duyệt là gửi thay đổi đi.
+      course.submit(submittable, 'Đã sửa mô tả');
+      expect(course.editedSinceReview).toBe(false);
+      // Hủy gửi: bản chỉnh vẫn nằm trên bản đang sống mà chưa ai duyệt.
+      course.withdraw();
+      expect(course.status).toBe('published');
+      expect(course.editedSinceReview).toBe(true);
+      course.submit(submittable, 'Gửi lại');
+      course.moderate('approve', null);
+      expect(course.editedSinceReview).toBe(false);
+      // Sửa thông tin cũng bật cờ; bản nháp thì không cần cờ.
+      course.edit({ description: 'Mô tả mới' });
+      expect(course.editedSinceReview).toBe(true);
+      const draft = make();
+      draft.markEdited();
+      expect(draft.editedSinceReview).toBe(false);
+    });
+
     it('chỉ gỡ được khóa học đang công khai', () => {
       expect(make().moderate('archive', 'Ly do kiem thu').isFail).toBe(true);
       const course = published();

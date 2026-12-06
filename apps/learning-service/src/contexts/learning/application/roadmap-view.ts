@@ -19,6 +19,8 @@ export interface RoadmapView {
   removalRequested: boolean;
   /** `pending_review` nhưng vẫn công khai: bản đang sống chờ duyệt lại. */
   liveDuringReview: boolean;
+  /** Bản công khai có thay đổi đã lưu mà chưa gửi duyệt lại. */
+  editedSinceReview: boolean;
   publishedAt: string | null;
   /** Id chủ đề; tên tra từ `GET /tags`. */
   tagIds: string[];
@@ -44,6 +46,7 @@ export function toRoadmapView(roadmap: Roadmap, courses?: RoadmapCourseItem[]): 
     rejectionReason: roadmap.rejectionReason,
     removalRequested: roadmap.removalRequested,
     liveDuringReview: roadmap.liveDuringReview,
+    editedSinceReview: roadmap.editedSinceReview,
     publishedAt: roadmap.publishedAt?.toISOString() ?? null,
     tagIds: roadmap.tagIds,
     updatedAt: roadmap.updatedAt.toISOString(),

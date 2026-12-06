@@ -91,6 +91,8 @@ export interface CourseView {
   removalRequested: boolean;
   /** `pending_review` nhưng vẫn công khai: bản đang sống chờ duyệt lại. */
   liveDuringReview: boolean;
+  /** Bản công khai có thay đổi đã lưu mà chưa gửi duyệt lại. */
+  editedSinceReview: boolean;
   /** Ghi chú tác giả gửi kèm lần duyệt đang chờ. Xem `Course.submitNote`. */
   submitNote: string | null;
   /** `true` khi lần gửi duyệt tới sẽ là gửi LẠI, tức là bắt buộc có ghi chú. */
@@ -121,6 +123,7 @@ function toView(course: Course, chapters?: StoredChapter[]): CourseView {
     rejectionReason: course.rejectionReason,
     removalRequested: course.removalRequested,
     liveDuringReview: course.liveDuringReview,
+    editedSinceReview: course.editedSinceReview,
     submitNote: course.submitNote,
     requiresSubmitNote: course.requiresSubmitNote,
     publishedAt: course.publishedAt?.toISOString() ?? null,
@@ -253,7 +256,15 @@ export class CourseUseCases {
     const view = toView(course, await this.courses.findCurriculum(id));
     // Người học không thấy quy trình duyệt: khoá đang sống là `published`, ghi chú của tác giả
     // và lý do duyệt không rời khỏi studio.
-    if (!manager) Object.assign(view, { status: course.isPublic ? 'published' : course.status, rejectionReason: null, submitNote: null });
+    if (!manager) {
+      Object.assign(view, {
+        status: course.isPublic ? 'published' : course.status,
+        liveDuringReview: false,
+        editedSinceReview: false,
+        rejectionReason: null,
+        submitNote: null,
+      });
+    }
     return { ...view, ...offer };
   }
 
@@ -375,6 +386,7 @@ export class CourseUseCases {
      * khoá luôn phải ở `graph` để "cho học trước" thật sự chạy. Trừ `free`: mở hết là một
      * lựa chọn có chủ ý, ghi đè nó sẽ khoá bài của học viên đang học.
      */
+    course.markEdited();
     if (course.progressionMode !== 'free' && course.progressionMode !== 'graph') {
       const switched = course.edit({ progressionMode: 'graph' });
       if (switched.isFail) throw switched.error;
@@ -429,6 +441,8 @@ export class CourseUseCases {
     if (lesson.contentRef !== contentRef) {
       await this.courses.setLessonContentRef(lessonId, contentRef);
     }
+    // Thân bài nằm ở Mongo, không đi qua aggregate: ghi nhận "đã sửa" thẳng trên hàng khoá học.
+    await this.courses.markEdited(courseId);
     await recordAdminEdit(this.eventBus, user, { kind: 'course', id: courseId, title: course.title, ownerId: course.createdBy }, `nội dung bài “${lesson.title}”`, this.logger);
     return content;
   }

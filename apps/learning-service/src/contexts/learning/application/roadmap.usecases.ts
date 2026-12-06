@@ -157,12 +157,13 @@ export class RoadmapUseCases {
 
   async get(user: AuthenticatedUser, id: string): Promise<RoadmapView & { pricing: RoadmapPricing }> {
     const roadmap = await this.mustFind(id);
+    const manager = canEditRoadmap(user, { created_by: roadmap.createdBy });
     // Lộ trình chưa công khai chỉ chủ nhân, admin và học viên ĐÃ ghi danh thấy (gỡ xuống thì
     // ẩn với người mới, không đuổi người đang học). 404 chứ không 403: trả 403 là xác nhận
     // nó tồn tại.
     if (
       !roadmap.isPublic &&
-      !canEditRoadmap(user, { created_by: roadmap.createdBy }) &&
+      !manager &&
       !(user.actorType === 'human' && !!user.id && (await this.roadmaps.isEnrolled(user.id, id)))
     ) {
       throw new NotFound('Lộ trình', id);
@@ -171,7 +172,17 @@ export class RoadmapUseCases {
       this.roadmaps.listCourses(id),
       this.pricing([id]),
     ]);
-    return { ...toRoadmapView(roadmap, courses), pricing: pricing.get(id)! };
+    const view = toRoadmapView(roadmap, courses);
+    // Người học không thấy quy trình duyệt — cùng luật với `CourseUseCases.get`.
+    if (!manager) {
+      Object.assign(view, {
+        status: roadmap.isPublic ? 'published' : roadmap.status,
+        liveDuringReview: false,
+        editedSinceReview: false,
+        rejectionReason: null,
+      });
+    }
+    return { ...view, pricing: pricing.get(id)! };
   }
 
   async create(
@@ -261,6 +272,7 @@ export class RoadmapUseCases {
     }
 
     await this.roadmaps.replaceCourses(id, courses);
+    roadmap.markEdited();
 
     const saved = await this.roadmaps.listCourses(id);
     roadmap.recalculateEstimatedHours(saved.map((course) => course.durationHours));

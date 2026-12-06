@@ -38,6 +38,8 @@ export interface ArticleListItem {
   removalRequested: boolean;
   /** `pending_review` nhưng vẫn công khai: bản đang sống chờ duyệt lại. */
   liveDuringReview: boolean;
+  /** Bản công khai có thay đổi đã lưu mà chưa gửi duyệt lại. `false` ở danh mục công khai. */
+  editedSinceReview: boolean;
   tagName: string | null;
   publishedAt: Date | null;
   createdAt: Date;

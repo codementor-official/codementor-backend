@@ -147,6 +147,7 @@ describe('đổi slug', () => {
       createdBy: 'u1',
       rejectionReason: null,
       liveDuringReview: false,
+      editedSinceReview: false,
       publishedAt: new Date(),
       tagIds: [],
       updatedAt: new Date(),

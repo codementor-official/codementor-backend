@@ -45,6 +45,7 @@ interface CourseRow {
   created_by: string | null;
   rejection_reason: string | null;
   live_during_review: boolean;
+  edited_since_review: boolean;
   published_at: Date | null;
   total_chapters: number;
   total_lessons: number;
@@ -73,7 +74,7 @@ export class PrismaCourseRepository implements CourseRepository {
       SELECT c.id, c.slug::text AS slug, c.title, c.description, c.cover_image_url,
              c.level::text AS level, c.duration_hours, c.instructor_id, c.prerequisite_note,
              c.progression_mode::text AS progression_mode, ${WORKFLOW_STATUS} AS status,
-             (c.review_requested_at IS NOT NULL) AS live_during_review,
+             (c.review_requested_at IS NOT NULL) AS live_during_review, c.edited_since_review,
              c.created_by, c.rejection_reason, c.published_at, c.total_chapters, c.total_lessons,
              c.updated_at,
              COALESCE(
@@ -144,7 +145,9 @@ export class PrismaCourseRepository implements CourseRepository {
       SELECT c.id, c.slug::text AS slug, c.title, c.description,
              c.cover_image_url AS "coverImageUrl", c.level::text AS level,
              ${filter.publishedOnly ? Prisma.sql`c.status::text` : WORKFLOW_STATUS} AS status,
-             (c.review_requested_at IS NOT NULL) AS "liveDuringReview",
+             -- Danh mục công khai không lộ quy trình duyệt.
+             ${filter.publishedOnly ? Prisma.sql`false` : Prisma.sql`(c.review_requested_at IS NOT NULL)`} AS "liveDuringReview",
+             ${filter.publishedOnly ? Prisma.sql`false` : Prisma.sql`c.edited_since_review`} AS "editedSinceReview",
              c.duration_hours AS "durationHours", c.total_chapters AS "totalChapters",
              c.total_lessons AS "totalLessons", c.created_by AS "createdBy",
              COALESCE((
@@ -357,6 +360,13 @@ export class PrismaCourseRepository implements CourseRepository {
       WHERE id = ${lessonId}::uuid`;
   }
 
+  async markEdited(courseId: string): Promise<void> {
+    await this.prisma.$executeRaw`
+      UPDATE courses SET edited_since_review = true
+      WHERE id = ${courseId}::uuid AND status = 'published' AND review_requested_at IS NULL
+        AND NOT edited_since_review`;
+  }
+
   async save(course: Course, pricingReview?: { approve: boolean; actorId: string; reason: string; expectedUpdatedAt: Date }): Promise<void> {
     try {
       // Một giao dịch: khóa học và chủ đề của nó cùng sống hoặc cùng chết. Ghi hàng xong
@@ -377,14 +387,14 @@ export class PrismaCourseRepository implements CourseRepository {
         await tx.$executeRaw`
         INSERT INTO courses (id, slug, title, description, cover_image_url, level, duration_hours,
                              instructor_id, prerequisite_note, progression_mode, status,
-                             created_by, rejection_reason, published_at, review_requested_at)
+                             created_by, rejection_reason, published_at, review_requested_at, edited_since_review)
         VALUES (${course.id}::uuid, ${course.slug}::citext, ${course.title}, ${course.description},
                 ${course.coverImageUrl}, ${course.level}::current_level, ${course.durationHours},
                 ${course.instructorId}::uuid, ${course.prerequisiteNote},
                 ${course.progressionMode}::progression_mode,
                 ${course.liveDuringReview ? 'published' : course.status}::content_status,
                 ${course.createdBy}::uuid, ${course.rejectionReason}, ${course.publishedAt},
-                ${course.liveDuringReview ? new Date() : null}::timestamptz)
+                ${course.liveDuringReview ? new Date() : null}::timestamptz, ${course.editedSinceReview})
         ON CONFLICT (id) DO UPDATE SET
           slug              = EXCLUDED.slug,
           title             = EXCLUDED.title,
@@ -400,6 +410,7 @@ export class PrismaCourseRepository implements CourseRepository {
           published_at      = EXCLUDED.published_at,
           review_requested_at = CASE WHEN EXCLUDED.review_requested_at IS NULL THEN NULL
                                      ELSE COALESCE(courses.review_requested_at, EXCLUDED.review_requested_at) END,
+          edited_since_review = EXCLUDED.edited_since_review,
           updated_at        = now()`;
         await tx.$executeRaw`
           DELETE FROM course_tags
@@ -490,6 +501,7 @@ export class PrismaCourseRepository implements CourseRepository {
       createdBy: row.created_by,
       rejectionReason: row.rejection_reason,
       liveDuringReview: row.live_during_review,
+      editedSinceReview: row.edited_since_review,
       publishedAt: row.published_at,
       totalChapters: row.total_chapters,
       totalLessons: row.total_lessons,

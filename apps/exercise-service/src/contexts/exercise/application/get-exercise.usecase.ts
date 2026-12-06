@@ -43,7 +43,7 @@ export class GetExerciseUseCase {
     // Người học không thấy quy trình duyệt: bài đang sống là `published`, ghi chú của tác giả
     // và lý do duyệt không rời khỏi studio.
     if (!canSeeGradingContent && exercise.isPublic) {
-      Object.assign(view, { status: 'published', rejectionReason: null, submitNote: null });
+      Object.assign(view, { status: 'published', liveDuringReview: false, rejectionReason: null, submitNote: null });
     }
     return view;
   }

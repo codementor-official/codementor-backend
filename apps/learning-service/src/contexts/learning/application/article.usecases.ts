@@ -48,6 +48,8 @@ export interface ArticleView {
   removalRequested: boolean;
   /** `pending_review` nhưng vẫn công khai: bản đang sống chờ duyệt lại. */
   liveDuringReview: boolean;
+  /** Bản công khai có thay đổi đã lưu mà chưa gửi duyệt lại. */
+  editedSinceReview: boolean;
   authorName: string | null;
   tagName: string | null;
   publishedAt: string | null;
@@ -169,7 +171,12 @@ export class ArticleUseCases {
     if (!article.isPublic && user?.role !== 'admin') {
       throw new NotFound('Bài viết', slug);
     }
-    return this.toView(article);
+    const view = await this.toView(article);
+    // Trang đọc công khai: bài đang sống là `published`, quy trình duyệt không lộ ra ngoài.
+    if (article.isPublic) {
+      Object.assign(view, { status: 'published', liveDuringReview: false, editedSinceReview: false, rejectionReason: null });
+    }
+    return view;
   }
 
   async get(user: AuthenticatedUser, id: string): Promise<ArticleView> {
@@ -221,6 +228,7 @@ export class ArticleUseCases {
     // B-02: lọc trước khi lưu, bài viết render bằng dangerouslySetInnerHTML.
     const contentRef = await this.contents.save(id, { contentHtml: sanitizeRichHtml(contentHtml) });
     article.attachContent(contentRef);
+    article.markEdited();
     await this.articles.save(article);
     await recordAdminEdit(this.eventBus, user, { kind: 'article', id, title: article.title, ownerId: article.authorId }, 'nội dung', this.logger);
     return this.toView(article);
@@ -453,6 +461,7 @@ export class ArticleUseCases {
       rejectionReason: article.rejectionReason,
       removalRequested: article.removalRequested,
       liveDuringReview: article.liveDuringReview,
+      editedSinceReview: article.editedSinceReview,
       authorName: described.authorName,
       tagName: described.tagName,
       publishedAt: article.publishedAt?.toISOString() ?? null,
