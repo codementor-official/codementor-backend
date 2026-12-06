@@ -38,6 +38,8 @@ export interface ExerciseView {
   submitNote: string | null;
   requiresSubmitNote: boolean;
   removalRequested: boolean;
+  /** `pending_review` nhưng vẫn công khai: bản đang sống chờ duyệt lại. */
+  liveDuringReview: boolean;
   publishedAt: string | null;
   updatedAt: string;
   /** Chỉ có ở endpoint chi tiết; danh sách không kéo theo thân bài. */
@@ -65,6 +67,7 @@ export function toExerciseView(exercise: Exercise, content?: ExerciseContent | n
     submitNote: exercise.submitNote,
     requiresSubmitNote: exercise.requiresSubmitNote,
     removalRequested: exercise.removalRequested,
+    liveDuringReview: exercise.liveDuringReview,
     publishedAt: exercise.publishedAt?.toISOString() ?? null,
     updatedAt: exercise.updatedAt.toISOString(),
     ...(content !== undefined ? { content } : {}),

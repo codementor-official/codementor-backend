@@ -17,7 +17,8 @@ export class GetExerciseGradingUseCase {
 
   async execute(id: string) {
     const exercise = await this.exercises.findById(id);
-    if (exercise === null || exercise.status !== 'published') {
+    // Bài đang chờ duyệt lại vẫn công khai: học viên vẫn nộp và được chấm.
+    if (exercise === null || !exercise.isPublic) {
       throw new NotFound('Bài tập', id);
     }
 

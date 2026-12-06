@@ -19,6 +19,13 @@ import type {
   ExerciseTopicSummary,
 } from '../domain/port/exercise.repository';
 
+/**
+ * Bài đang công khai mà gửi duyệt lại được lưu là `published` + `review_requested_at`: mọi
+ * truy vấn phía học viên (lọc `status = 'published'`, rải ở nhiều service) vẫn thấy nó. Studio
+ * và hàng chờ duyệt đọc nó là `pending_review` qua biểu thức này.
+ */
+const WORKFLOW_STATUS = Prisma.sql`(CASE WHEN e.review_requested_at IS NULL THEN e.status::text ELSE 'pending_review' END)`;
+
 interface ExerciseListRow extends Omit<ExerciseListItem, 'topics'> {
   topics: Array<{ id: string; slug: string; name: string; category: string }> | null;
 }
@@ -41,6 +48,7 @@ interface ExerciseRow {
   tag_ids: string[] | null;
   forked_from_id: string | null;
   rejection_reason: string | null;
+  live_during_review: boolean;
   published_at: Date | null;
   updated_at: Date;
 }
@@ -52,7 +60,8 @@ export class PrismaExerciseRepository implements ExerciseRepository {
 
   async findById(id: string): Promise<Exercise | null> {
     const rows = await this.prisma.$queryRaw<ExerciseRow[]>`
-      SELECT e.id, e.slug, e.title, e.summary, e.kind::text, e.difficulty::text, e.status::text,
+      SELECT e.id, e.slug, e.title, e.summary, e.kind::text, e.difficulty::text,
+             ${WORKFLOW_STATUS} AS status, (e.review_requested_at IS NOT NULL) AS live_during_review,
              e.visibility::text, e.xp_reward, e.estimated_minutes, e.time_limit_ms,
              e.memory_limit_kb, e.author_id, e.content_ref, e.forked_from_id, e.rejection_reason,
              e.published_at, e.updated_at,
@@ -83,7 +92,7 @@ export class PrismaExerciseRepository implements ExerciseRepository {
     if (filter.publishedOnly) {
       where.push(Prisma.sql`e.visibility = 'public' AND e.status = 'published'`);
     }
-    if (filter.pendingOnly) where.push(Prisma.sql`e.status = 'pending_review'`);
+    if (filter.pendingOnly) where.push(Prisma.sql`${WORKFLOW_STATUS} = 'pending_review'`);
     if (filter.excludeDraft && !filter.status) where.push(Prisma.sql`e.status <> 'draft'`);
     if (filter.kind) where.push(Prisma.sql`e.kind = ${filter.kind}::exercise_kind`);
     if (filter.difficulty) {
@@ -103,7 +112,7 @@ export class PrismaExerciseRepository implements ExerciseRepository {
     } else if (filter.progress === 'unsolved') {
       where.push(Prisma.sql`COALESCE(ep.status::text, 'todo') <> 'solved'`);
     }
-    if (filter.status) where.push(Prisma.sql`e.status = ${filter.status}::exercise_status`);
+    if (filter.status) where.push(Prisma.sql`${WORKFLOW_STATUS} = ${filter.status}`);
     if (filter.updatedFrom)
       where.push(Prisma.sql`e.updated_at >= ${filter.updatedFrom}::timestamptz`);
     if (filter.updatedTo) where.push(Prisma.sql`e.updated_at <= ${filter.updatedTo}::timestamptz`);
@@ -141,7 +150,9 @@ export class PrismaExerciseRepository implements ExerciseRepository {
 
     const rows = await this.prisma.$queryRaw<ExerciseListRow[]>`
       SELECT e.id, e.slug::text AS slug, e.title, e.summary, e.kind::text AS kind,
-             e.difficulty::text AS difficulty, e.status::text AS status,
+             e.difficulty::text AS difficulty,
+             ${filter.publishedOnly ? Prisma.sql`e.status::text` : WORKFLOW_STATUS} AS status,
+             (e.review_requested_at IS NOT NULL) AS "liveDuringReview",
              e.visibility::text AS visibility,
              e.author_id AS "authorId", u.display_name AS "authorName",
              COALESCE((
@@ -161,7 +172,7 @@ export class PrismaExerciseRepository implements ExerciseRepository {
              COALESCE(ep.status::text, 'todo') AS "progressStatus",
              COALESCE(ep.attempt_count, 0)::int AS "attemptCount",
              ep.best_score AS "bestScore",
-             (e.status = 'published' AND e.rejection_reason IS NOT NULL) AS "removalRequested",
+             (e.status = 'published' AND e.review_requested_at IS NULL AND e.rejection_reason IS NOT NULL) AS "removalRequested",
              e.forked_from_id AS "forkedFromId", e.updated_at AS "updatedAt"
       FROM exercises e
       LEFT JOIN users u ON u.id = e.author_id
@@ -175,15 +186,17 @@ export class PrismaExerciseRepository implements ExerciseRepository {
 
   async adminSummary(): Promise<ExerciseAdminSummary> {
     const rows = await this.prisma.$queryRaw<
-      { status: string; difficulty: string; count: number; removal: number }[]
+      { status: string; public: boolean; difficulty: string; count: number; removal: number }[]
     >`
-      SELECT status::text AS status, difficulty::text AS difficulty, count(*)::int AS count,
-             count(*) FILTER (WHERE rejection_reason IS NOT NULL)::int AS removal
-      FROM exercises GROUP BY status, difficulty`;
+      SELECT ${WORKFLOW_STATUS} AS status, (e.status = 'published') AS public,
+             e.difficulty::text AS difficulty, count(*)::int AS count,
+             count(*) FILTER (WHERE e.rejection_reason IS NOT NULL AND e.review_requested_at IS NULL)::int AS removal
+      FROM exercises e GROUP BY 1, 2, 3`;
     const summary: ExerciseAdminSummary = { byStatus: {}, byDifficulty: {}, removalRequested: 0 };
     for (const row of rows) {
       summary.byStatus[row.status] = (summary.byStatus[row.status] ?? 0) + row.count;
-      if (row.status !== 'published') continue;
+      // Bài đang chờ duyệt lại vẫn công khai: độ khó đếm theo cái học viên đang thấy.
+      if (!row.public) continue;
       summary.byDifficulty[row.difficulty] = (summary.byDifficulty[row.difficulty] ?? 0) + row.count;
       // Cùng định nghĩa với cột `removalRequested` của danh sách admin bên trên.
       summary.removalRequested += row.removal;
@@ -229,14 +242,17 @@ export class PrismaExerciseRepository implements ExerciseRepository {
         this.prisma.$executeRaw`
         INSERT INTO exercises (id, slug, title, summary, kind, difficulty, status, visibility,
                                xp_reward, estimated_minutes, time_limit_ms, memory_limit_kb,
-                               author_id, content_ref, forked_from_id, rejection_reason, published_at)
+                               author_id, content_ref, forked_from_id, rejection_reason, published_at,
+                               review_requested_at)
         VALUES (${exercise.id}::uuid, ${exercise.slug.value}::citext, ${exercise.title},
                 ${exercise.summary}, ${exercise.kind}::exercise_kind,
-                ${exercise.difficulty}::exercise_difficulty, ${exercise.status}::exercise_status,
+                ${exercise.difficulty}::exercise_difficulty,
+                ${exercise.liveDuringReview ? 'published' : exercise.status}::exercise_status,
                 ${exercise.visibility}::exercise_visibility, ${exercise.xpReward},
                 ${exercise.estimatedMinutes}, ${exercise.timeLimitMs}, ${exercise.memoryLimitKb},
                 ${exercise.authorId}::uuid, ${exercise.contentRef}, ${exercise.forkedFromId}::uuid,
-                ${exercise.rejectionReason}, ${exercise.publishedAt})
+                ${exercise.rejectionReason}, ${exercise.publishedAt},
+                ${exercise.liveDuringReview ? new Date() : null}::timestamptz)
         ON CONFLICT (id) DO UPDATE SET
           slug              = EXCLUDED.slug,
           title             = EXCLUDED.title,
@@ -251,6 +267,8 @@ export class PrismaExerciseRepository implements ExerciseRepository {
           content_ref       = EXCLUDED.content_ref,
           rejection_reason  = EXCLUDED.rejection_reason,
           published_at      = EXCLUDED.published_at,
+          review_requested_at = CASE WHEN EXCLUDED.review_requested_at IS NULL THEN NULL
+                                     ELSE COALESCE(exercises.review_requested_at, EXCLUDED.review_requested_at) END,
           updated_at        = now()`,
         this.prisma.$executeRaw`
           DELETE FROM exercise_tags
@@ -294,7 +312,9 @@ export class PrismaExerciseRepository implements ExerciseRepository {
   async findCourseUnderReview(exerciseId: string): Promise<string | null> {
     const rows = await this.prisma.$queryRaw<{ title: string }[]>`
       SELECT c.title FROM courses c JOIN lessons l ON l.course_id = c.id
-      WHERE l.exercise_id = ${exerciseId}::uuid AND c.status = 'pending_review' LIMIT 1`;
+      WHERE l.exercise_id = ${exerciseId}::uuid
+        -- Khoá đang công khai mà gửi duyệt lại vẫn là 'published' + review_requested_at.
+        AND (c.status = 'pending_review' OR c.review_requested_at IS NOT NULL) LIMIT 1`;
     return rows[0]?.title ?? null;
   }
 
@@ -340,6 +360,7 @@ export class PrismaExerciseRepository implements ExerciseRepository {
       tagIds: row.tag_ids ?? [],
       forkedFromId: row.forked_from_id,
       rejectionReason: row.rejection_reason,
+      liveDuringReview: row.live_during_review,
       publishedAt: row.published_at,
       updatedAt: row.updated_at,
     });
