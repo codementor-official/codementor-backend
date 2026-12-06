@@ -96,3 +96,32 @@ describe('ModerateExerciseUseCase.approveWithCourse', () => {
     await expect(useCase.approveWithCourse({ ...admin, role: 'lecturer' }, 'e1')).rejects.toThrow();
   });
 });
+
+describe('ModerateExerciseUseCase — thông báo "có bài mới"', () => {
+  const admin: AuthenticatedUser = {
+    id: '00000000-0000-4000-8000-000000000009', externalId: 'kc', displayName: 'Admin', role: 'admin', actorType: 'human',
+  };
+  const run = async (prepare: (exercise: Exercise) => void) => {
+    const exercise = Exercise.create({ id: 'e1', slug: Slug.create('bai-moi').value, title: 'Bài mới', kind: 'code', difficulty: 'easy', authorId: 'u1' }).value;
+    exercise.attachContent('ref');
+    prepare(exercise);
+    const publish = jest.fn();
+    await new ModerateExerciseUseCase(
+      { findById: jest.fn().mockResolvedValue(exercise), save: jest.fn() } as never,
+      { publish } as never,
+      { find: jest.fn().mockResolvedValue(null) } as never,
+      { findByExerciseId: jest.fn() } as never,
+    ).execute(admin, 'e1', 'approve', null);
+    return publish.mock.calls.map(([topic]) => topic as string).filter((topic) => topic.includes('published'));
+  };
+
+  it('chỉ phát ở lần công khai đầu', async () => {
+    expect(await run((e) => e.submit())).toHaveLength(1);
+  });
+
+  it('không phát khi duyệt bản cập nhật hay duyệt lại sau khi bị trả về', async () => {
+    const approvedOnce = (e: Exercise) => { e.submit(); e.moderate('approve', null); };
+    expect(await run((e) => { approvedOnce(e); e.submit('sửa'); })).toHaveLength(0);
+    expect(await run((e) => { approvedOnce(e); e.submit('sửa'); e.moderate('request_changes', 'thiếu'); e.submit('đã sửa'); })).toHaveLength(0);
+  });
+});

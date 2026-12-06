@@ -173,6 +173,11 @@ describe('Exercise — bài đang công khai gửi duyệt lại', () => {
     expect(exercise.isPublic).toBe(isPublic);
   });
 
+  it('xin gỡ lúc đang chờ duyệt lại thì nói đúng lý do', () => {
+    const result = live().requestRemoval('Không dùng nữa');
+    expect(result.isFail && result.error.message).toBe('Bài đang chờ duyệt. Hủy gửi duyệt trước khi xin gỡ.');
+  });
+
   it('bài nháp gửi duyệt thì không công khai', () => {
     const exercise = make();
     exercise.attachContent('mongo-id');
