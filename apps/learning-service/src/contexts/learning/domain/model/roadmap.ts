@@ -430,6 +430,10 @@ export class Roadmap extends AggregateRoot<string> {
 
   /** Tác giả xin gỡ lộ trình đang công khai của mình — xem chú thích cùng tên ở `Course`. */
   requestRemoval(reason: string): Result<true, BusinessRuleViolation | InvalidInput> {
+    // Đang chờ duyệt lại thì nội dung VẪN công khai; nói đúng lý do thay vì "không công khai".
+    if (this.props.status === 'pending_review') {
+      return Result.fail(new BusinessRuleViolation('Lộ trình đang chờ duyệt. Hủy gửi duyệt trước khi xin gỡ.'));
+    }
     if (this.props.status !== 'published') {
       return Result.fail(new BusinessRuleViolation('Chỉ xin gỡ được nội dung đang công khai'));
     }

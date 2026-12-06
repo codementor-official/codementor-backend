@@ -215,7 +215,8 @@ export class CourseUseCases {
     });
     const prices = await this.access.offers(
       rows.map(row => row.id),
-      'adminAll' in scope || 'createdBy' in scope,
+      // Hàng chờ duyệt cũng cần: giá mới đi cùng lượt duyệt khoá, admin phải thấy nó trên dòng.
+      'adminAll' in scope || 'createdBy' in scope || 'pendingOnly' in scope,
     );
     return toPage(rows.map(row => ({
       ...row,
@@ -672,8 +673,9 @@ export class CourseUseCases {
     const entity = await this.mustFind(id);
     assertSameVersion(entity.updatedAt, seenUpdatedAt);
     const expectedUpdatedAt = entity.updatedAt;
-    // Duyệt bản cập nhật của khoá đang sống không phải "có khoá mới" với người học.
-    const wasPublic = entity.isPublic;
+    // Chỉ lần công khai ĐẦU là "có khoá mới" với người học — cùng luật `firstPublish` của bài
+    // viết. Duyệt bản cập nhật, hay duyệt lại sau khi từ chối/gỡ, thì học viên đã thấy khoá này.
+    const firstPublish = entity.publishedAt === null;
     const moderated = entity.moderate(decision, reason);
     if (moderated.isFail) throw moderated.error;
 
@@ -688,7 +690,7 @@ export class CourseUseCases {
     // Phát SAU khi ghi thành công, và chỉ khi khoá học thực sự vừa mở cho người học.
     // `announcePublished` là báo cho NGƯỜI HỌC "có khoá mới"; `announceModerated` ngay
     // dưới đây báo riêng cho TÁC GIẢ, ở mọi quyết định trừ `restore`.
-    if (decision === 'approve' && !wasPublic) {
+    if (decision === 'approve' && firstPublish) {
       await this.announcePublished(entity);
     }
     await this.announceModerated(entity, decision, reason, {

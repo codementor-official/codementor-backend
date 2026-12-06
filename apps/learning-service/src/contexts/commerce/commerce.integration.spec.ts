@@ -928,10 +928,15 @@ integration('Commerce transactions (real PostgreSQL)', () => {
     await access.setPromotion(actor(instructor), c, campaign(250000));
     expect(await access.priceReview(c)).toMatchObject({ proposed: { listPriceVnd: 300000, promotion: { salePriceVnd: 250000 } } });
   });
-  it('a live course resubmitted for review locks its price like any course under review', async () => {
+  it('a live course resubmitted for review locks its price and shows the draft with the course', async () => {
     const c = await course();
+    await access.setPrice(actor(instructor), c, 300000);
     await db.$executeRaw`UPDATE courses SET review_requested_at=now() WHERE id=${c}::uuid`;
-    await expect(access.setPrice(actor(instructor), c, 300000)).rejects.toThrow('chờ duyệt');
+    await expect(access.setPrice(actor(instructor), c, 400000)).rejects.toThrow('chờ duyệt');
+    // Màn duyệt khoá đọc giá nháp; hàng chờ giá thì không, và không duyệt giá tách khỏi khoá được.
+    expect(await access.priceReview(c)).toMatchObject({ courseStatus: 'pending_review', proposed: { listPriceVnd: 300000 } });
+    expect((await access.priceReviews()).items.map((item) => item.id)).not.toContain(c);
+    await expect(decide(c, 'approve')).rejects.toThrow('khóa học');
   });
   it('a price proposal on a course under content review is approved with the course only', async () => {
     const c = await course();

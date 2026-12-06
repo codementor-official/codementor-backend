@@ -320,9 +320,10 @@ export class CommerceAccessService {
       LEFT JOIN course_promotions pr ON pr.course_id=c.id
       LEFT JOIN course_promotion_requests req ON req.course_id=c.id AND req.status='pending'
       LEFT JOIN users u ON u.id=c.created_by
-      -- Giá nháp (chưa gửi) và khuyến mãi gắn với nó chưa phải việc của Admin.
-      WHERE ((p.pending_price_vnd IS NOT NULL AND p.pending_price_requested_at IS NOT NULL)
-          OR (req.id IS NOT NULL AND (req.price_config_id IS NULL OR p.pending_price_requested_at IS NOT NULL)))
+      -- Giá nháp (chưa gửi) và khuyến mãi gắn với nó chưa phải việc của Admin — trừ khi khoá
+      -- đang chờ duyệt nội dung: "Gửi duyệt" khoá là gửi luôn giá, admin xem nó ở màn duyệt khoá.
+      WHERE ((p.pending_price_vnd IS NOT NULL AND (p.pending_price_requested_at IS NOT NULL OR ${COURSE_STATUS}='pending_review'))
+          OR (req.id IS NOT NULL AND (req.price_config_id IS NULL OR p.pending_price_requested_at IS NOT NULL OR ${COURSE_STATUS}='pending_review')))
         AND (${courseId}::uuid IS NULL OR c.id=${courseId}::uuid)
         -- Giá của khóa đang chờ duyệt nội dung đi cùng lượt duyệt khóa, không đếm hai lần.
         AND (${courseId}::uuid IS NOT NULL OR p.pending_price_vnd IS NULL OR ${COURSE_STATUS}<>'pending_review')

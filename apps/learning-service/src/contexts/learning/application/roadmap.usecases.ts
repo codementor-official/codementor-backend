@@ -390,14 +390,15 @@ export class RoadmapUseCases {
 
     const entity = await this.mustFind(id);
     assertSameVersion(entity.updatedAt, expectedUpdatedAt);
-    const wasPublic = entity.isPublic;
+    // Chỉ lần công khai đầu mới là "có lộ trình mới" — xem `CourseUseCases.moderate`.
+    const firstPublish = entity.publishedAt === null;
     const moderated = entity.moderate(decision, reason);
     if (moderated.isFail) throw moderated.error;
 
     await this.roadmaps.save(entity);
 
     // Chỉ `approve` mới là "lộ trình mới ra mắt" — xem ghi chú ở CourseUseCases.moderate.
-    if (decision === 'approve' && !wasPublic) {
+    if (decision === 'approve' && firstPublish) {
       try {
         await this.eventBus.publish(TOPICS.ROADMAP_PUBLISHED, {
           roadmapId: entity.id,
