@@ -96,6 +96,8 @@ export class ModerateExerciseUseCase {
     reason: string | null,
   ): Promise<ExerciseView> {
     const id = exercise.id;
+    // Duyệt bản cập nhật của bài đang sống không phải "có bài mới" với người học.
+    const wasPublic = exercise.isPublic;
     const moderated = exercise.moderate(decision, reason);
     if (moderated.isFail) throw moderated.error;
 
@@ -104,7 +106,7 @@ export class ModerateExerciseUseCase {
     // Chỉ báo khi bài thực sự mở ra cho người học, và chỉ với bài công khai: bài thuộc
     // một nhóm học tập không phải "bài luyện tập mới của hệ thống", nên broadcast toàn
     // hệ thống về nó vừa gây nhiễu vừa lộ nội dung riêng của nhóm.
-    if (decision === 'approve' && exercise.visibility === 'public') {
+    if (decision === 'approve' && !wasPublic && exercise.visibility === 'public') {
       try {
         await this.eventBus.publish(TOPICS.EXERCISE_PUBLISHED, {
           exerciseId: id,

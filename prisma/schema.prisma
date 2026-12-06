@@ -293,6 +293,7 @@ model exercises {
   solver_count          Int                     @default(0)
   attempt_count         Int                     @default(0)
   published_at          DateTime?               @db.Timestamptz(6)
+  review_requested_at   DateTime?               @db.Timestamptz(6)
   created_at            DateTime                @default(now()) @db.Timestamptz(6)
   updated_at            DateTime                @default(now()) @db.Timestamptz(6)
   visibility            exercise_visibility     @default(public)

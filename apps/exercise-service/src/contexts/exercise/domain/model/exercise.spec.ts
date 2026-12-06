@@ -131,6 +131,67 @@ describe('Exercise — vòng đời', () => {
   });
 });
 
+describe('Exercise — bài đang công khai gửi duyệt lại', () => {
+  const live = () => {
+    const exercise = make();
+    exercise.attachContent('mongo-id');
+    exercise.submit();
+    exercise.moderate('approve', null);
+    const submitted = exercise.submit('Đã thêm test biên');
+    if (submitted.isFail) throw submitted.error;
+    return exercise;
+  };
+
+  it('vẫn công khai trong lúc chờ: học viên làm được, fork được, không xoá được', () => {
+    const exercise = live();
+    expect(exercise.status).toBe('pending_review');
+    expect(exercise.liveDuringReview).toBe(true);
+    expect(exercise.isPublic).toBe(true);
+    expect(exercise.isForkable).toBe(true);
+    expect(exercise.isDeletable).toBe(false);
+    expect(exercise.isLockedForReview).toBe(true);
+  });
+
+  it('hủy gửi duyệt thì trở lại published, không về draft', () => {
+    const exercise = live();
+    expect(exercise.withdraw().isOk).toBe(true);
+    expect(exercise.status).toBe('published');
+    expect(exercise.liveDuringReview).toBe(false);
+    expect(exercise.rejectionReason).toBeNull();
+  });
+
+  it.each([
+    ['approve', null, 'published', true],
+    ['request_changes', 'Thiếu test biên', 'changes_requested', false],
+    ['reject', 'Đề sai', 'rejected', false],
+    ['archive', 'Vi phạm', 'archived', false],
+  ] as const)('%s xoá cờ đang sống', (decision, reason, status, isPublic) => {
+    const exercise = live();
+    expect(exercise.moderate(decision, reason).isOk).toBe(true);
+    expect(exercise.status).toBe(status);
+    expect(exercise.liveDuringReview).toBe(false);
+    expect(exercise.isPublic).toBe(isPublic);
+  });
+
+  it('bài nháp gửi duyệt thì không công khai', () => {
+    const exercise = make();
+    exercise.attachContent('mongo-id');
+    exercise.submit();
+    expect(exercise.liveDuringReview).toBe(false);
+    expect(exercise.isPublic).toBe(false);
+    expect(exercise.isDeletable).toBe(true);
+  });
+
+  it('không gửi duyệt lại khi đang xin gỡ', () => {
+    const exercise = make();
+    exercise.attachContent('mongo-id');
+    exercise.submit();
+    exercise.moderate('approve', null);
+    exercise.requestRemoval('Không dùng nữa');
+    expect(exercise.submit('Sửa đề').isFail).toBe(true);
+  });
+});
+
 describe('Exercise — điều kiện fork và xoá', () => {
   const published = (visibility: 'public' | 'group') =>
     Exercise.rehydrate('id', {
@@ -150,6 +211,7 @@ describe('Exercise — điều kiện fork và xoá', () => {
       tagIds: [],
       forkedFromId: null,
       rejectionReason: null,
+      liveDuringReview: false,
       publishedAt: new Date(),
       updatedAt: new Date(),
     });

@@ -27,7 +27,7 @@ export class GetExerciseUseCase {
       !canViewExercise(user, {
         author_id: exercise.authorId,
         visibility: exercise.visibility,
-        status: exercise.status,
+        status: exercise.isPublic ? 'published' : exercise.status,
       })
     ) {
       throw new NotFound('Bài tập', id);
@@ -36,9 +36,15 @@ export class GetExerciseUseCase {
     const content = await this.contents.findByExerciseId(id);
     const canSeeGradingContent = user.role === 'admin' || exercise.authorId === user.id;
 
-    return toExerciseView(
+    const view = toExerciseView(
       exercise,
       content && !canSeeGradingContent ? toLearnerExerciseContent(content) : content,
     );
+    // Người học không thấy quy trình duyệt: bài đang sống là `published`, ghi chú của tác giả
+    // và lý do duyệt không rời khỏi studio.
+    if (!canSeeGradingContent && exercise.isPublic) {
+      Object.assign(view, { status: 'published', rejectionReason: null, submitNote: null });
+    }
+    return view;
   }
 }

@@ -19,7 +19,7 @@ export class GetExerciseReferencesUseCase {
     const exercise = await this.exercises.findById(id);
     if (exercise === null) throw new NotFound('Bài tập', id);
 
-    if (!canViewExercise(user, { author_id: exercise.authorId, visibility: exercise.visibility, status: exercise.status })) {
+    if (!canViewExercise(user, { author_id: exercise.authorId, visibility: exercise.visibility, status: exercise.isPublic ? 'published' : exercise.status })) {
       throw new NotFound('Bài tập', id);
     }
 
