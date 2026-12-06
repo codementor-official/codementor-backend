@@ -23,6 +23,7 @@ interface ArticleRow {
   content_ref: string | null;
   rejection_reason: string | null;
   live_during_review: boolean;
+  edited_since_review: boolean;
   published_at: Date | null;
   created_at: Date;
   updated_at: Date;
@@ -42,7 +43,7 @@ export class PrismaArticleRepository implements ArticleRepository {
   async findById(id: string): Promise<Article | null> {
     const rows = await this.prisma.$queryRaw<ArticleRow[]>`
       SELECT id, slug::text AS slug, title, excerpt, takeaway, cover_image_url, author_id, tag_id,
-             read_minutes, ${WORKFLOW_STATUS} AS status, (review_requested_at IS NOT NULL) AS live_during_review,
+             read_minutes, ${WORKFLOW_STATUS} AS status, (review_requested_at IS NOT NULL) AS live_during_review, edited_since_review,
              content_ref, rejection_reason,
              published_at, created_at, updated_at
       FROM articles a WHERE id = ${id}::uuid LIMIT 1`;
@@ -52,7 +53,7 @@ export class PrismaArticleRepository implements ArticleRepository {
   async findBySlug(slug: string): Promise<Article | null> {
     const rows = await this.prisma.$queryRaw<ArticleRow[]>`
       SELECT id, slug::text AS slug, title, excerpt, takeaway, cover_image_url, author_id, tag_id,
-             read_minutes, ${WORKFLOW_STATUS} AS status, (review_requested_at IS NOT NULL) AS live_during_review,
+             read_minutes, ${WORKFLOW_STATUS} AS status, (review_requested_at IS NOT NULL) AS live_during_review, edited_since_review,
              content_ref, rejection_reason,
              published_at, created_at, updated_at
       FROM articles a WHERE slug = ${slug}::citext LIMIT 1`;
@@ -92,7 +93,9 @@ export class PrismaArticleRepository implements ArticleRepository {
     return this.prisma.$queryRaw<ArticleListItem[]>`
       SELECT a.id, a.slug::text AS slug, a.title, a.excerpt,
              ${filter.publishedOnly ? Prisma.sql`a.status::text` : WORKFLOW_STATUS} AS status,
-             (a.review_requested_at IS NOT NULL) AS "liveDuringReview",
+             -- Danh mục công khai không lộ quy trình duyệt.
+             ${filter.publishedOnly ? Prisma.sql`false` : Prisma.sql`(a.review_requested_at IS NOT NULL)`} AS "liveDuringReview",
+             ${filter.publishedOnly ? Prisma.sql`false` : Prisma.sql`a.edited_since_review`} AS "editedSinceReview",
              a.cover_image_url AS "coverImageUrl",
              a.read_minutes AS "readMinutes", a.author_id AS "authorId",
              u.display_name AS "authorName", (a.status = 'published' AND a.review_requested_at IS NULL AND a.rejection_reason IS NOT NULL) AS "removalRequested",
@@ -142,14 +145,14 @@ export class PrismaArticleRepository implements ArticleRepository {
       await this.prisma.$executeRaw`
         INSERT INTO articles (id, slug, title, excerpt, takeaway, cover_image_url, author_id, tag_id,
                               read_minutes, status, content_ref, rejection_reason,
-                              published_at, created_at, updated_at, review_requested_at)
+                              published_at, created_at, updated_at, review_requested_at, edited_since_review)
         VALUES (${article.id}::uuid, ${article.slug}::citext, ${article.title},
                 ${article.excerpt}, ${article.takeaway}, ${article.coverImageUrl},
                 ${article.authorId}::uuid, ${article.tagId}::uuid,
                 ${article.readMinutes}, ${article.liveDuringReview ? 'published' : article.status}::content_status,
                 ${article.contentRef}, ${article.rejectionReason}, ${article.publishedAt},
                 ${article.createdAt}, ${article.updatedAt},
-                ${article.liveDuringReview ? new Date() : null}::timestamptz)
+                ${article.liveDuringReview ? new Date() : null}::timestamptz, ${article.editedSinceReview})
         ON CONFLICT (id) DO UPDATE SET
           slug = EXCLUDED.slug, title = EXCLUDED.title, excerpt = EXCLUDED.excerpt,
           takeaway = EXCLUDED.takeaway, cover_image_url = EXCLUDED.cover_image_url,
@@ -159,6 +162,7 @@ export class PrismaArticleRepository implements ArticleRepository {
           published_at = EXCLUDED.published_at,
           review_requested_at = CASE WHEN EXCLUDED.review_requested_at IS NULL THEN NULL
                                      ELSE COALESCE(articles.review_requested_at, EXCLUDED.review_requested_at) END,
+          edited_since_review = EXCLUDED.edited_since_review,
           updated_at = EXCLUDED.updated_at`;
     } catch (error) {
       throw mapDatabaseError(error);
@@ -194,6 +198,7 @@ function toEntity(row: ArticleRow): Article {
     contentRef: row.content_ref,
     rejectionReason: row.rejection_reason,
     liveDuringReview: row.live_during_review,
+      editedSinceReview: row.edited_since_review,
     publishedAt: row.published_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,

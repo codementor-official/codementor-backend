@@ -152,7 +152,8 @@ export class PrismaExerciseRepository implements ExerciseRepository {
       SELECT e.id, e.slug::text AS slug, e.title, e.summary, e.kind::text AS kind,
              e.difficulty::text AS difficulty,
              ${filter.publishedOnly ? Prisma.sql`e.status::text` : WORKFLOW_STATUS} AS status,
-             (e.review_requested_at IS NOT NULL) AS "liveDuringReview",
+             -- Danh mục công khai không lộ quy trình duyệt.
+             ${filter.publishedOnly ? Prisma.sql`false` : Prisma.sql`(e.review_requested_at IS NOT NULL)`} AS "liveDuringReview",
              e.visibility::text AS visibility,
              e.author_id AS "authorId", u.display_name AS "authorName",
              COALESCE((

@@ -22,6 +22,7 @@ model articles {
   content_ref  String?
   published_at DateTime?      @db.Timestamptz(6)
   review_requested_at DateTime?    @db.Timestamptz(6)
+  edited_since_review Boolean      @default(false)
   created_at   DateTime       @default(now()) @db.Timestamptz(6)
   updated_at   DateTime       @default(now()) @db.Timestamptz(6)
   users        users?         @relation(fields: [author_id], references: [id], onUpdate: NoAction)
@@ -170,6 +171,7 @@ model courses {
   created_by                         String?               @db.Uuid
   published_at                       DateTime?             @db.Timestamptz(6)
   review_requested_at                DateTime?             @db.Timestamptz(6)
+  edited_since_review                Boolean               @default(false)
   created_at                         DateTime              @default(now()) @db.Timestamptz(6)
   updated_at                         DateTime              @default(now()) @db.Timestamptz(6)
   rejection_reason                   String?
@@ -652,6 +654,7 @@ model roadmaps {
   created_by           String?                @db.Uuid
   published_at         DateTime?              @db.Timestamptz(6)
   review_requested_at  DateTime?              @db.Timestamptz(6)
+  edited_since_review  Boolean                @default(false)
   created_at           DateTime               @default(now()) @db.Timestamptz(6)
   updated_at           DateTime               @default(now()) @db.Timestamptz(6)
   rejection_reason     String?

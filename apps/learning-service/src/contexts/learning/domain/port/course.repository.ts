@@ -49,6 +49,8 @@ export interface CourseListItem {
   removalRequested: boolean;
   /** `pending_review` nhưng vẫn công khai: bản đang sống chờ duyệt lại. */
   liveDuringReview: boolean;
+  /** Bản công khai có thay đổi đã lưu mà chưa gửi duyệt lại. `false` ở danh mục công khai. */
+  editedSinceReview: boolean;
   updatedAt: Date;
 }
 
@@ -123,6 +125,8 @@ export interface CourseRepository extends AuthorNameLookup {
    * kiểm điều kiện gửi duyệt.
    */
   setLessonContentRef(lessonId: string, contentRef: string): Promise<void>;
+  /** Bản công khai vừa có thay đổi ngoài aggregate (thân bài học). Không đổi gì nếu đang chờ duyệt. */
+  markEdited(courseId: string): Promise<void>;
   save(course: Course, pricingReview?: { approve: boolean; actorId: string; reason: string; expectedUpdatedAt: Date }): Promise<void>;
   delete(id: string): Promise<void>;
   /** `viewerId` null = thấy hết (admin). */

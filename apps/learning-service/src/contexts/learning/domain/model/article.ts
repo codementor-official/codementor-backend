@@ -17,6 +17,8 @@ interface ArticleProps {
   rejectionReason: string | null;
   /** Đang chờ duyệt lại một bài viết đã công khai: học viên vẫn thấy nó. Chỉ `true` khi `pending_review`. */
   liveDuringReview: boolean;
+  /** Bản đang công khai có thay đổi đã lưu mà chưa gửi duyệt lại. Quyết định nút "Gửi duyệt lại". */
+  editedSinceReview: boolean;
   /**
    * Đặt ở lần công khai ĐẦU TIÊN và không bao giờ bị xoá, kể cả khi gỡ xuống rồi đăng
    * lại. Đây chính là thứ quyết định có phát `evt.article.published.v1` hay không —
@@ -96,6 +98,7 @@ export class Article extends AggregateRoot<string> {
         contentRef: null,
         rejectionReason: null,
         liveDuringReview: false,
+        editedSinceReview: false,
         publishedAt: null,
         createdAt: now,
         updatedAt: now,
@@ -142,6 +145,7 @@ export class Article extends AggregateRoot<string> {
     }
 
     this.props.updatedAt = new Date();
+    this.markEdited();
     return Result.ok(true);
   }
 
@@ -182,6 +186,7 @@ export class Article extends AggregateRoot<string> {
       return Result.fail(new BusinessRuleViolation('Đang chờ duyệt yêu cầu xin gỡ'));
     }
     this.props.liveDuringReview = this.props.status === 'published';
+    this.props.editedSinceReview = false;
     this.props.status = 'pending_review';
     this.props.rejectionReason = null;
     this.props.updatedAt = new Date();
@@ -212,6 +217,7 @@ export class Article extends AggregateRoot<string> {
       this.props.status = 'pending_review';
       this.props.rejectionReason = null;
       this.props.liveDuringReview = false;
+      this.props.editedSinceReview = false;
       this.props.updatedAt = new Date();
       return Result.ok({ firstPublish: false });
     }
@@ -229,6 +235,7 @@ export class Article extends AggregateRoot<string> {
       this.props.status = 'archived';
       this.props.rejectionReason = reason.trim();
       this.props.liveDuringReview = false;
+      this.props.editedSinceReview = false;
       this.props.updatedAt = new Date();
       return Result.ok({ firstPublish: false });
     }
@@ -264,6 +271,7 @@ export class Article extends AggregateRoot<string> {
       const firstPublish = this.props.publishedAt === null;
       this.props.status = 'published';
       this.props.liveDuringReview = false;
+      this.props.editedSinceReview = false;
       this.props.publishedAt ??= new Date();
       this.props.rejectionReason = null;
       this.props.updatedAt = new Date();
@@ -276,6 +284,7 @@ export class Article extends AggregateRoot<string> {
     // Từ chối/yêu cầu sửa bài viết đang sống là ẩn nó — xem `Course.moderate`.
     this.props.status = decision === 'reject' ? 'rejected' : 'changes_requested';
     this.props.liveDuringReview = false;
+    this.props.editedSinceReview = false;
     this.props.rejectionReason = reason.trim();
     this.props.updatedAt = new Date();
     return Result.ok({ firstPublish: false });
@@ -286,6 +295,8 @@ export class Article extends AggregateRoot<string> {
     if (this.props.status !== 'pending_review') {
       return Result.fail(new BusinessRuleViolation('Bài viết không ở trạng thái chờ duyệt'));
     }
+    // Bản chỉnh vẫn nằm trên bản đang sống mà chưa ai duyệt: gửi lại phải còn đường.
+    this.props.editedSinceReview = this.props.liveDuringReview;
     this.props.status = this.props.liveDuringReview ? 'published' : 'draft';
     this.props.liveDuringReview = false;
     this.props.rejectionReason = null;
@@ -299,6 +310,7 @@ export class Article extends AggregateRoot<string> {
     }
     this.props.status = 'archived';
     this.props.liveDuringReview = false;
+    this.props.editedSinceReview = false;
     this.props.updatedAt = new Date();
     return Result.ok(true);
   }
@@ -370,6 +382,16 @@ export class Article extends AggregateRoot<string> {
   }
   get publishedAt(): Date | null {
     return this.props.publishedAt;
+  }
+  get editedSinceReview(): boolean {
+    return this.props.editedSinceReview;
+  }
+  /**
+   * Ghi nhận một thay đổi đã lưu trên bản đang công khai — kể cả thay đổi không đi qua `edit()`
+   * (chương trình học, danh sách khoá, thân bài viết). Bản chưa công khai thì nút gửi luôn hiện.
+   */
+  markEdited(): void {
+    if (this.props.status === 'published') this.props.editedSinceReview = true;
   }
   get liveDuringReview(): boolean {
     return this.props.liveDuringReview;

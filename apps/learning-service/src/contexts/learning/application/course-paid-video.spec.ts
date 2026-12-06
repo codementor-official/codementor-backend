@@ -20,6 +20,7 @@ describe('CourseUseCases — khoá trả phí nhận mọi URL video', () => {
       {
         findById: jest.fn().mockResolvedValue({ id: 'c1', createdBy: lecturer.id, isLockedForReview: false, submit }),
         findCurriculum: jest.fn().mockResolvedValue([{ lessons: [lesson] }]),
+        markEdited: jest.fn(),
       } as never,
       { findByLessonId: jest.fn().mockResolvedValue({ media }), upsert } as never,
       {} as never,

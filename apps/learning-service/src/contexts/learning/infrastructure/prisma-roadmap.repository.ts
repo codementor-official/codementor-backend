@@ -39,6 +39,7 @@ interface RoadmapRow {
   created_by: string | null;
   rejection_reason: string | null;
   live_during_review: boolean;
+  edited_since_review: boolean;
   published_at: Date | null;
   tag_ids?: string[] | null;
   updated_at: Date;
@@ -60,7 +61,7 @@ export class PrismaRoadmapRepository implements RoadmapRepository {
       SELECT r.id, r.slug::text AS slug, r.title, r.short_description, r.description,
              r.field::text AS field, r.level::text AS level, r.cover_image_url, r.estimated_hours,
              r.progression_mode::text AS progression_mode, r.prerequisite_note,
-             ${WORKFLOW_STATUS} AS status, (r.review_requested_at IS NOT NULL) AS live_during_review,
+             ${WORKFLOW_STATUS} AS status, (r.review_requested_at IS NOT NULL) AS live_during_review, r.edited_since_review,
              r.created_by, r.rejection_reason, r.published_at,
              r.updated_at,
              COALESCE(
@@ -132,7 +133,9 @@ export class PrismaRoadmapRepository implements RoadmapRepository {
              r.short_description AS "shortDescription", r.cover_image_url AS "coverImageUrl",
              r.field::text AS field, r.level::text AS level,
              ${filter.publishedOnly ? Prisma.sql`r.status::text` : WORKFLOW_STATUS} AS status,
-             (r.review_requested_at IS NOT NULL) AS "liveDuringReview",
+             -- Danh mục công khai không lộ quy trình duyệt.
+             ${filter.publishedOnly ? Prisma.sql`false` : Prisma.sql`(r.review_requested_at IS NOT NULL)`} AS "liveDuringReview",
+             ${filter.publishedOnly ? Prisma.sql`false` : Prisma.sql`r.edited_since_review`} AS "editedSinceReview",
              r.estimated_hours AS "estimatedHours",
              (SELECT count(*)::int FROM roadmap_courses rc WHERE rc.roadmap_id = r.id) AS "courseCount",
              COALESCE((
@@ -235,14 +238,14 @@ export class PrismaRoadmapRepository implements RoadmapRepository {
         this.prisma.$executeRaw`
         INSERT INTO roadmaps (id, slug, title, short_description, description, field, level,
                               cover_image_url, estimated_hours, progression_mode, prerequisite_note,
-                              status, created_by, rejection_reason, published_at, review_requested_at)
+                              status, created_by, rejection_reason, published_at, review_requested_at, edited_since_review)
         VALUES (${roadmap.id}::uuid, ${roadmap.slug}::citext, ${roadmap.title},
                 ${roadmap.shortDescription}, ${roadmap.description}, ${roadmap.field}::roadmap_field,
                 ${roadmap.level}::current_level, ${roadmap.coverImageUrl}, ${roadmap.estimatedHours},
                 ${roadmap.progressionMode}::progression_mode, ${roadmap.prerequisiteNote},
                 ${roadmap.liveDuringReview ? 'published' : roadmap.status}::content_status, ${roadmap.createdBy}::uuid,
                 ${roadmap.rejectionReason}, ${roadmap.publishedAt},
-                ${roadmap.liveDuringReview ? new Date() : null}::timestamptz)
+                ${roadmap.liveDuringReview ? new Date() : null}::timestamptz, ${roadmap.editedSinceReview})
         ON CONFLICT (id) DO UPDATE SET
           slug              = EXCLUDED.slug,
           title             = EXCLUDED.title,
@@ -259,6 +262,7 @@ export class PrismaRoadmapRepository implements RoadmapRepository {
           published_at      = EXCLUDED.published_at,
           review_requested_at = CASE WHEN EXCLUDED.review_requested_at IS NULL THEN NULL
                                      ELSE COALESCE(roadmaps.review_requested_at, EXCLUDED.review_requested_at) END,
+          edited_since_review = EXCLUDED.edited_since_review,
           updated_at        = now()`,
         this.prisma.$executeRaw`
           DELETE FROM roadmap_tags
@@ -332,6 +336,7 @@ export class PrismaRoadmapRepository implements RoadmapRepository {
       createdBy: row.created_by,
       rejectionReason: row.rejection_reason,
       liveDuringReview: row.live_during_review,
+      editedSinceReview: row.edited_since_review,
       publishedAt: row.published_at,
       updatedAt: row.updated_at,
     });
