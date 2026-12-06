@@ -12,6 +12,11 @@ import { notifyAdmins, notifyCommerce } from '../infrastructure/commerce-notific
 import { discountedPrice, listPriceViolation, salePriceViolation, scaledSalePrice, type PromotionPriceMode } from '../domain/money';
 
 const REVIEW_QUEUE_URL = '/moderation?kind=pricing';
+/**
+ * Trạng thái duyệt của khoá: khoá đang công khai mà gửi duyệt lại vẫn lưu `published` +
+ * `review_requested_at` (xem `prisma-course.repository.ts`), nhưng với giá thì nó đang chờ duyệt.
+ */
+const COURSE_STATUS = Prisma.sql`(CASE WHEN c.review_requested_at IS NULL THEN c.status::text ELSE 'pending_review' END)`;
 
 type PriceRow = { price_vnd: number; pending_price_vnd: number | null; version: number };
 type PromotionRow = { sale_price_vnd: number; label: string; starts_at: Date; ends_at: Date; is_active: boolean };
@@ -204,16 +209,17 @@ export class CommerceAccessService {
       if (published) {
         const [saved] = await tx.$queryRaw<{ pending_config_id: string; version: number }[]>`
           INSERT INTO course_prices(course_id,price_vnd,pending_price_vnd,pending_price_requested_at,pending_config_id)
-          VALUES (${courseId}::uuid,0,${price},now(),gen_random_uuid())
+          VALUES (${courseId}::uuid,0,${price},NULL,gen_random_uuid())
           ON CONFLICT(course_id) DO UPDATE SET pending_price_vnd=EXCLUDED.pending_price_vnd,
-            pending_price_requested_at=now(),pending_config_id=gen_random_uuid(),updated_at=now()
+            pending_price_requested_at=NULL,pending_config_id=gen_random_uuid(),updated_at=now()
           RETURNING pending_config_id,version`;
         if (sale !== null) await this.insertRequest(tx, courseId, actorId, carried!, sale, price, saved.version, saved.pending_config_id);
         else if (removal) await tx.$executeRaw`
           INSERT INTO course_promotion_requests(course_id,action,status,requested_by,base_price_version,base_price_vnd,price_config_id)
           VALUES (${courseId}::uuid,'remove','pending',${actorId}::uuid,${saved.version},${price},${saved.pending_config_id}::uuid)`;
+        // Giá mới là NHÁP (`pending_price_requested_at` rỗng): chưa tới Admin. Nó đi cùng lượt
+        // "Gửi duyệt" khoá học, hoặc khi giảng viên tự gửi khuyến mãi kèm giá (`markPriceSubmitted`).
         await audit(tx, 'course.price.requested', courseId, actorId, { currentPriceVnd: current, requestedPriceVnd: price, promotion: choice ?? null, salePriceVnd: sale });
-        await notifyAdmins(tx, courseId, 'Có đề xuất giá mới', 'Giảng viên đã đề xuất đổi giá một khóa học.', REVIEW_QUEUE_URL);
         return { priceVnd: current, pendingPriceVnd: price, requiresReview: true };
       }
 
@@ -251,7 +257,7 @@ export class CommerceAccessService {
   private async editableCourse(tx: Tx, user: AuthenticatedUser, courseId: string) {
     const [course] = await tx.$queryRaw<
       { created_by: string; status: string; published_at: Date | null }[]
-    >`SELECT created_by,status::text,published_at FROM courses WHERE id=${courseId}::uuid FOR UPDATE`;
+    >`SELECT c.created_by,${COURSE_STATUS} AS status,c.published_at FROM courses c WHERE c.id=${courseId}::uuid FOR UPDATE`;
     if (!course) throw new NotFoundException('Không tìm thấy khóa học');
     if (course.created_by !== requireHumanId(user) && user.role !== 'admin')
       throw new ForbiddenException();
@@ -270,6 +276,12 @@ export class CommerceAccessService {
     await tx.$executeRaw`UPDATE course_promotion_requests SET status='cancelled',review_reason='Đã rút đề xuất giá.',updated_at=now()
       WHERE course_id=${courseId}::uuid AND status='pending' AND price_config_id IS NOT NULL`;
     await audit(tx, 'course.price.cancelled', courseId, actorId);
+  }
+
+  /** Giảng viên tự gửi khuyến mãi tính trên giá nháp: giá nháp đi cùng tới hàng chờ Admin. */
+  private async markPriceSubmitted(tx: Tx, courseId: string) {
+    await tx.$executeRaw`UPDATE course_prices SET pending_price_requested_at=now()
+      WHERE course_id=${courseId}::uuid AND pending_price_vnd IS NOT NULL AND pending_price_requested_at IS NULL`;
   }
 
   /** Giá ưu đãi đi cùng giá niêm yết mới, hoặc `null` nếu gỡ. Không bao giờ tự quyết thay giảng viên. */
@@ -297,7 +309,7 @@ export class CommerceAccessService {
   /** Mọi thứ đang chờ Admin về tiền: giá đề xuất và/hoặc đề xuất khuyến mãi, một dòng mỗi khóa. */
   private async reviewRows(db: Pick<Tx, '$queryRaw'>, courseId: string | null) {
     const rows = await db.$queryRaw<ReviewRow[]>`
-      SELECT c.id AS course_id,c.slug::text,c.title,c.cover_image_url,c.status::text AS course_status,c.created_by,
+      SELECT c.id AS course_id,c.slug::text,c.title,c.cover_image_url,${COURSE_STATUS} AS course_status,c.created_by,
         u.display_name AS author_name,COALESCE(p.price_vnd,0) AS list_price,p.pending_price_vnd AS pending_price,
         pr.sale_price_vnd AS sale_price,pr.label AS promotion_label,pr.starts_at AS promotion_starts_at,
         pr.ends_at AS promotion_ends_at,pr.is_active AS promotion_active,
@@ -308,10 +320,12 @@ export class CommerceAccessService {
       LEFT JOIN course_promotions pr ON pr.course_id=c.id
       LEFT JOIN course_promotion_requests req ON req.course_id=c.id AND req.status='pending'
       LEFT JOIN users u ON u.id=c.created_by
-      WHERE (p.pending_price_vnd IS NOT NULL OR req.id IS NOT NULL)
+      -- Giá nháp (chưa gửi) và khuyến mãi gắn với nó chưa phải việc của Admin.
+      WHERE ((p.pending_price_vnd IS NOT NULL AND p.pending_price_requested_at IS NOT NULL)
+          OR (req.id IS NOT NULL AND (req.price_config_id IS NULL OR p.pending_price_requested_at IS NOT NULL)))
         AND (${courseId}::uuid IS NULL OR c.id=${courseId}::uuid)
         -- Giá của khóa đang chờ duyệt nội dung đi cùng lượt duyệt khóa, không đếm hai lần.
-        AND (${courseId}::uuid IS NOT NULL OR p.pending_price_vnd IS NULL OR c.status<>'pending_review')
+        AND (${courseId}::uuid IS NOT NULL OR p.pending_price_vnd IS NULL OR ${COURSE_STATUS}<>'pending_review')
       ORDER BY review_updated_at,c.id
       LIMIT 500`;
     return rows;
@@ -496,7 +510,7 @@ export class CommerceAccessService {
       await lock(tx, `course:${courseId}`);
       const [course] = await tx.$queryRaw<
         { created_by: string; price_vnd: number; pending_price_vnd: number | null; pending_config_id: string | null; version: number; status: string }[]
-      >`SELECT c.created_by,c.status::text,p.price_vnd,p.pending_price_vnd,p.pending_config_id,p.version FROM courses c JOIN course_prices p ON p.course_id=c.id
+      >`SELECT c.created_by,${COURSE_STATUS} AS status,p.price_vnd,p.pending_price_vnd,p.pending_config_id,p.version FROM courses c JOIN course_prices p ON p.course_id=c.id
         WHERE c.id=${courseId}::uuid FOR UPDATE`;
       if (!course) throw new NotFoundException('Khóa học chưa có giá bán');
       if (course.created_by !== requireHumanId(user) && user.role !== 'admin')
@@ -536,6 +550,7 @@ export class CommerceAccessService {
           base_price_version=EXCLUDED.base_price_version,base_price_vnd=EXCLUDED.base_price_vnd,price_config_id=EXCLUDED.price_config_id,
           review_reason=NULL,reviewed_by=NULL,reviewed_at=NULL,updated_at=now()
         RETURNING id`;
+      await this.markPriceSubmitted(tx, courseId);
       await audit(tx, 'course.promotion.requested', request.id, actorId, { courseId, ...input });
       const admins = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM users WHERE role='admin'::platform_role`;
       for (const admin of admins) {
@@ -555,7 +570,7 @@ export class CommerceAccessService {
     return this.store.transaction(async (tx) => {
       await lock(tx, `course:${courseId}`);
       const [course] = await tx.$queryRaw<{ created_by: string; pending_config_id: string | null; pending_price_vnd: number | null; price_vnd: number; version: number; status: string }[]>`
-        SELECT c.created_by,c.status::text,p.pending_config_id,p.pending_price_vnd,p.price_vnd,p.version
+        SELECT c.created_by,${COURSE_STATUS} AS status,p.pending_config_id,p.pending_price_vnd,p.price_vnd,p.version
         FROM courses c LEFT JOIN course_prices p ON p.course_id=c.id WHERE c.id=${courseId}::uuid FOR UPDATE OF c`;
       if (!course) throw new NotFoundException('Không tìm thấy khóa học');
       if (course.created_by !== requireHumanId(user) && user.role !== 'admin')
@@ -589,6 +604,7 @@ export class CommerceAccessService {
           base_price_version=EXCLUDED.base_price_version,base_price_vnd=EXCLUDED.base_price_vnd,price_config_id=EXCLUDED.price_config_id,
           review_reason=NULL,reviewed_by=NULL,reviewed_at=NULL,updated_at=now()
         RETURNING id`;
+      await this.markPriceSubmitted(tx, courseId);
       await audit(tx, 'course.promotion.removal.requested', request.id, actorId, { courseId });
       const admins = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM users WHERE role='admin'::platform_role`;
       for (const admin of admins) {
