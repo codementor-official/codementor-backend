@@ -1,0 +1,59 @@
+Checklist review code frontend
+
+Bản nháp của Nhóm Lập trình Web Fullstack, danh sách điểm cần xem khi review pull request React, tham khảo tài liệu Thinking in React (https://react.dev/learn/thinking-in-react). Đang chờ chủ nhóm duyệt trước khi áp dụng chính thức. Mục tiêu của review không phải bắt lỗi chính tả mà là bảo vệ chất lượng, chia sẻ kiến thức và giữ cho mã dễ bảo trì.
+
+1. Nguyên tắc của người review
+
+Review mã, không review con người. Đưa nhận xét dưới dạng câu hỏi hoặc đề xuất kèm lý do: "Mình thấy cách này có thể gây render dư vì..., bạn thử ... xem sao". Phân biệt rõ mức độ: chặn việc gộp (blocking), nên sửa, và gợi ý nhỏ (nit). Khen những chỗ làm tốt. Mỗi pull request nên nhỏ, dưới khoảng bốn trăm dòng thay đổi, và người review phản hồi trong vòng một ngày làm việc.
+
+2. Mô tả pull request
+
+Người gửi viết mô tả gồm: mục đích và bối cảnh, những gì đã thay đổi, cách kiểm thử, ảnh chụp hoặc ghi hình màn hình trước và sau nếu thay đổi giao diện, và các việc chưa làm. Liên kết đến tác vụ trong hệ thống quản lý công việc. Không có mô tả đủ rõ thì người review có quyền yêu cầu bổ sung trước khi xem mã.
+
+3. Cấu trúc component
+
+Mỗi component có một trách nhiệm rõ ràng. Component quá dài, trên khoảng hai trăm dòng, hoặc nhận quá nhiều props, có thể cần tách. Tên component dùng danh từ, viết hoa chữ cái đầu, tên tệp khớp tên component. Không định nghĩa component bên trong component khác. Logic dữ liệu nên tách khỏi phần trình bày bằng hook tùy chỉnh. Kiểm tra component có thể tái sử dụng chưa hay đang cứng mã cho một ngữ cảnh.
+
+4. State và dữ liệu
+
+State đặt ở đúng chỗ: đủ cao để các component cần chia sẻ truy cập, nhưng không cao hơn cần thiết. Không lưu trong state những giá trị tính ra được từ props hoặc state khác. Không sao chép props vào state một cách vô ý. Cập nhật state bất biến, không sửa trực tiếp mảng hoặc đối tượng. Dùng dạng hàm của setState khi giá trị mới phụ thuộc giá trị cũ. Dữ liệu từ máy chủ nên dùng thư viện như TanStack Query thay vì tự quản lý bằng useEffect và useState ở mọi nơi.
+
+5. Hook và hiệu ứng
+
+Hook chỉ gọi ở cấp cao nhất, không trong điều kiện hay vòng lặp. Kiểm tra mảng phụ thuộc của useEffect có đầy đủ và quy tắc lint react-hooks/exhaustive-deps không bị tắt tùy tiện. Mỗi effect có hàm dọn dẹp khi đăng ký sự kiện, đặt bộ đếm hoặc gọi API. Hỏi lại: việc này có thật sự cần effect không, hay xử lý trong hàm sự kiện, hay tính trong lúc render. useMemo và useCallback chỉ thêm khi có lý do đo được, đừng bọc mọi thứ.
+
+6. Danh sách, key và hiệu năng
+
+Danh sách render bằng map phải có key ổn định và duy nhất, không dùng chỉ số mảng nếu danh sách có thể đổi thứ tự. Danh sách rất dài cần ảo hóa. Tránh tạo đối tượng hoặc hàm mới trong props của component con đã bọc React.memo vì làm vô hiệu hóa memo. Ảnh có kích thước, thuộc tính alt và tải lười (loading="lazy") khi ở dưới màn hình đầu tiên. Kiểm tra kích thước gói JavaScript khi thêm thư viện mới.
+
+7. Gọi API và xử lý lỗi
+
+Mọi lời gọi API có đủ ba trạng thái: đang tải, lỗi và thành công, kể cả danh sách rỗng. Kiểm tra res.ok khi dùng fetch. Hủy hoặc bỏ qua kết quả cũ khi component gỡ hoặc tham số đổi để tránh điều kiện chạy đua. Hiển thị thông báo lỗi thân thiện thay vì để trắng trang. Không ghi token hoặc dữ liệu cá nhân ra console. Đường dẫn API và khóa cấu hình lấy từ biến môi trường, không viết cứng.
+
+8. Biểu mẫu và kiểm tra dữ liệu
+
+Kiểm tra dữ liệu ở cả phía máy khách để phản hồi nhanh và phía máy chủ để bảo mật. Hiển thị lỗi gần trường liên quan và liên kết bằng aria-describedby. Vô hiệu nút gửi trong lúc đang xử lý để tránh gửi hai lần. Giữ nguyên dữ liệu người dùng đã nhập khi có lỗi. Ô nhập có nhãn label gắn đúng bằng htmlFor.
+
+9. Khả năng truy cập
+
+Dùng thẻ ngữ nghĩa: button cho hành động, a cho điều hướng, không dùng div có onClick. Mọi tương tác dùng được bằng bàn phím và có viền focus nhìn thấy. Ảnh có alt mô tả, hoặc alt rỗng nếu chỉ trang trí. Độ tương phản màu đạt tối thiểu 4,5 trên 1. Thông tin không chỉ truyền đạt bằng màu. Thông báo động như lỗi dùng vùng aria-live. Kiểm tra nhanh bằng cách thử duyệt cả trang chỉ với phím Tab.
+
+10. Bảo mật phía frontend
+
+Tránh dangerouslySetInnerHTML với nội dung không tin cậy, và nếu bắt buộc phải làm sạch bằng thư viện như DOMPurify. Không đặt bí mật như khóa API riêng tư trong mã frontend vì ai cũng đọc được. Kiểm tra liên kết mở tab mới có rel="noopener noreferrer". Token xác thực ưu tiên cookie HttpOnly thay vì localStorage. Không tin dữ liệu trong URL hoặc từ máy chủ khi hiển thị mà không mã hóa.
+
+11. TypeScript và chất lượng mã
+
+Tránh any, mô tả kiểu cho props và dữ liệu từ API. Dùng kiểu liên hợp thay cho chuỗi tự do khi tập giá trị có hạn. Không có cảnh báo ESLint mới. Đặt tên biến và hàm nói rõ ý định. Xóa mã chú thích bỏ dở, console.log và biến không dùng. Hằng số ma thuật như 86400000 nên có tên. Định dạng tự động bằng Prettier để review không bàn chuyện thụt lề.
+
+12. Kiểm thử
+
+Có kiểm thử cho logic quan trọng và cho hành vi người dùng nhìn thấy, ưu tiên React Testing Library truy vấn theo vai trò và nhãn thay vì chi tiết cài đặt. Kiểm thử cả trường hợp lỗi và rỗng. Sửa lỗi thì thêm kiểm thử tái hiện lỗi đó. Giao diện quan trọng có thể kiểm thử hồi quy trực quan. Chạy toàn bộ bộ kiểm thử và build trước khi gửi.
+
+13. Quy trình
+
+Người gửi tự review trước một lượt. CI chạy kiểm thử, lint và build, phải xanh mới review. Cần ít nhất một người duyệt, với thay đổi lớn hoặc nhạy cảm cần hai người. Người gửi không tự gộp khi còn nhận xét chặn chưa xử lý. Dùng squash merge với thông điệp commit rõ ràng theo quy ước conventional commits như feat, fix, refactor.
+
+14. Trạng thái và bước tiếp theo
+
+Tài liệu này đang ở trạng thái chờ duyệt. Chủ nhóm xem lại phần quy tắc thời gian phản hồi và số người duyệt, sau đó đăng chính thức để thành viên áp dụng cho các pull request của dự án quản lý công việc.

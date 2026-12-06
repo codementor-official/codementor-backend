@@ -1,0 +1,51 @@
+Lời giải cũ cần viết lại: quy hoạch động và độ phức tạp bộ nhớ
+
+Tài liệu này của Nhóm Luyện phỏng vấn Thuật toán gồm hai lời giải quy hoạch động bị ẩn vì chưa chuẩn độ phức tạp bộ nhớ, kèm bản viết lại. Kiến thức tham chiếu từ bài Knapsack Problem của cp-algorithms (https://cp-algorithms.com/dynamic_programming/knapsack.html). Trạng thái: đã ẩn, chờ chủ nhóm xác nhận trước khi đăng lại. Mục đích là rút kinh nghiệm để các lời giải sau không lặp lại sai sót.
+
+1. Vì sao hai lời giải bị ẩn
+
+Lời giải thứ nhất là bài Longest Common Subsequence viết bằng bảng hai chiều đầy đủ, ghi chú rằng bộ nhớ là O(n) trong khi thực tế là O(m nhân n). Lời giải thứ hai là bài Partition Equal Subset Sum dùng mảng một chiều nhưng duyệt sức chứa theo chiều tăng dần, dẫn đến một phần tử bị dùng nhiều lần và cho đáp án sai trên một số ví dụ. Cả hai đều đạt các ví dụ nhỏ trong đề nên người viết không phát hiện ra.
+
+2. Bài một: Longest Common Subsequence
+
+Đề: cho hai chuỗi text1 và text2, trả về độ dài dãy con chung dài nhất. Trạng thái dp[i][j] là độ dài dãy con chung dài nhất của i ký tự đầu của text1 và j ký tự đầu của text2. Công thức: nếu text1[i-1] bằng text2[j-1] thì dp[i][j] = dp[i-1][j-1] + 1, ngược lại dp[i][j] = max(dp[i-1][j], dp[i][j-1]). Cơ sở: hàng và cột 0 bằng 0. Đáp án dp[m][n]. Thời gian O(m nhân n). Bộ nhớ của bản bảng đầy đủ là O(m nhân n), không phải O(n) như lời giải cũ ghi nhầm.
+
+3. Tối ưu bộ nhớ cho bài một
+
+Vì dp[i][*] chỉ phụ thuộc dp[i-1][*] và dp[i][j-1], ta chỉ cần hai hàng. Dùng prev và curr là hai mảng độ dài n + 1. Với mỗi i, tính curr[j] từ prev[j-1], prev[j] và curr[j-1], xong hoán đổi prev và curr. Bộ nhớ O(min(m, n)) nếu chọn chuỗi ngắn hơn làm chiều cột. Đánh đổi: bản hai hàng không cho phép truy vết dãy con chung cụ thể. Nếu đề yêu cầu in dãy con, giữ bảng đầy đủ hoặc dùng thuật toán Hirschberg chia để trị với bộ nhớ O(n) và thời gian vẫn O(m nhân n).
+
+4. Ví dụ chạy tay bài một
+
+text1 là abcde, text2 là ace. Bảng dp có sáu hàng và bốn cột, hàng và cột đầu bằng 0. Hàng a: so với a khớp nên dp[1][1] = 1, các ô sau là 1, 1. Hàng b: dp[2][1] = 1, dp[2][2] = 1 vì b khác c nên lấy lớn nhất của ô trên và ô trái, dp[2][3] = 1. Hàng c: dp[3][2] = dp[2][1] + 1 = 2 vì c khớp c. Hàng d: dp[4][2] = 2, dp[4][3] = 2. Hàng e: dp[5][3] = dp[4][2] + 1 = 3 vì e khớp e. Đáp án 3, dãy con chung là ace.
+
+5. Bài hai: Partition Equal Subset Sum
+
+Đề: cho mảng số nguyên dương nums, hỏi có thể chia thành hai tập con có tổng bằng nhau không. Gọi T là tổng. Nếu T lẻ thì trả false. Ngược lại cần tìm tập con có tổng T chia 2, một bài tổng tập con. Trạng thái dp[s] là đúng nếu tạo được tổng s từ các số đã xét. Cơ sở dp[0] = true.
+
+6. Lỗi của lời giải cũ
+
+Mã cũ: for x in nums: for s in range(x, target + 1): dp[s] = dp[s] or dp[s - x]. Vòng trong duyệt s tăng dần. Khi đó dp[s - x] có thể vừa được cập nhật ở cùng vòng của x, tức là số x đã được dùng rồi mà vẫn được dùng thêm lần nữa. Ví dụ nums = [3], target = 6: ở vòng x = 3, dp[3] thành true, rồi dp[6] = dp[6] hoặc dp[3] cũng thành true, báo sai là tạo được tổng 6 từ một số 3. Với bài này mỗi số chỉ được dùng một lần nên phải duyệt s giảm dần để dp[s - x] còn là giá trị của vòng trước.
+
+7. Bản sửa đúng
+
+Mã đúng: for x in nums: for s in range(target, x - 1, -1): dp[s] = dp[s] or dp[s - x]. Chiều giảm đảm bảo dp[s - x] chưa bị vòng của x chạm tới. Độ phức tạp thời gian O(n nhân target), bộ nhớ O(target). Có thể thêm tối ưu thoát sớm khi dp[target] đã đúng. Một phiên bản khác dùng dịch bit: bits = 1; for x in nums: bits |= bits << x; đáp án là bit thứ target của bits có bằng 1 không. Trong Python, số nguyên lớn tùy ý làm cách này rất ngắn và nhanh.
+
+8. Kiểm thử đã bỏ sót
+
+Bộ kiểm thử cần có các ca: mảng một phần tử như [3] (false), mảng có tổng lẻ như [1, 2, 4] (false), mảng cho kết quả đúng như [1, 5, 11, 5] (true với tập 1, 5, 5 và 11), mảng chứa phần tử lớn hơn target như [100, 1, 1] (false), và mảng toàn số bằng nhau như [2, 2, 2, 2] (true). Ca [3] sẽ lộ ngay lỗi duyệt tăng dần của lời giải cũ. Bài học: ngoài các ví dụ trong đề, luôn thêm ca biên tự nghĩ ra, đặc biệt với dp một chiều.
+
+9. Phân tích độ phức tạp bộ nhớ trong ghi chú
+
+Quy ước nhóm khi ghi độ phức tạp: luôn ghi thời gian và bộ nhớ riêng, và nêu rõ bộ nhớ có tính cả ngăn xếp đệ quy hay đầu ra không. Khi tối ưu từ hai chiều xuống một chiều, nêu cả điều kiện đi kèm như chiều duyệt và mất khả năng truy vết. Không ghi O(n) cho bộ nhớ nếu bảng có hai chỉ số.
+
+10. Danh sách kiểm tra trước khi đăng lời giải DP
+
+Định nghĩa trạng thái được viết bằng lời. Công thức truy hồi và trường hợp cơ sở đầy đủ. Thứ tự tính hoặc chiều duyệt được giải thích. Độ phức tạp thời gian và bộ nhớ đúng. Có ít nhất ba ca kiểm thử gồm một ca biên. Nếu có tối ưu bộ nhớ, ghi rõ hệ quả. Một thành viên khác đã chạy thử mã trước khi đăng.
+
+11. Kế hoạch xử lý
+
+Người viết ban đầu chuyển hai bản viết lại ở trên thành lời giải chính thức kèm mã bằng Python và C++. Chủ nhóm đối chiếu độ phức tạp và đáp án với đề gốc. Sau khi xác nhận, đổi trạng thái hai tài liệu cũ từ ẩn thành lưu trữ kèm ghi chú liên kết tới bản mới, và tài liệu này được giữ lại như ví dụ cho buổi chia sẻ về lỗi thường gặp khi giải DP.
+
+12. Câu hỏi tự kiểm tra
+
+Vì sao bảng LCS đầy đủ có bộ nhớ O(m nhân n)? Cách giảm xuống hai hàng và cái giá phải trả? Vì sao duyệt tăng dần làm hỏng bài tổng tập con 0/1? Kỹ thuật dịch bit thay thế vòng lặp trong bài này thế nào? Cần kiểm thử những ca nào để phát hiện lỗi chiều duyệt?

@@ -1,0 +1,63 @@
+Lộ trình NeetCode theo chủ đề
+
+Ghi chú của Nhóm Luyện phỏng vấn Thuật toán về lộ trình luyện đề theo chủ đề, dựa trên trang NeetCode Roadmap (https://neetcode.io/roadmap) và kinh nghiệm của các thành viên. Lộ trình này sắp xếp các chủ đề thuật toán theo thứ tự phụ thuộc: học nền tảng trước, chủ đề nâng cao sau, mỗi chủ đề kèm các bài tiêu biểu. Mục tiêu của tài liệu là giúp thành viên mới biết nên bắt đầu từ đâu và đừng nhảy sang quy hoạch động quá sớm.
+
+1. Cấu trúc tổng thể
+
+Lộ trình chia thành các cụm: mảng và băm, hai con trỏ, ngăn xếp, tìm kiếm nhị phân, cửa sổ trượt, danh sách liên kết, cây, heap và hàng đợi ưu tiên, quay lui, trie, đồ thị, quy hoạch động một chiều và hai chiều, tham lam, khoảng (intervals), toán và thao tác bit. Thứ tự gợi ý trong sơ đồ: mảng và băm dẫn đến hai con trỏ, ngăn xếp, tìm kiếm nhị phân và cửa sổ trượt; danh sách liên kết dẫn đến cây; cây dẫn đến heap, quay lui, trie, đồ thị; sau cùng mới đến quy hoạch động và các chủ đề nâng cao.
+
+2. Mảng và băm (array, hash map)
+
+Nền tảng cho mọi thứ. Kỹ thuật chính: dùng bảng băm để tra cứu O(1), đếm tần suất, tìm phần tử đã gặp. Bài tiêu biểu: Contains Duplicate, Valid Anagram, Two Sum, Group Anagrams, Top K Frequent Elements, Product of Array Except Self, Longest Consecutive Sequence. Bài Two Sum minh họa mẫu quen thuộc: duyệt một lần, với mỗi phần tử x tra bảng băm xem target - x đã có chưa, O(n) thay cho O(n bình phương). Dành cho tuần đầu tiên, khoảng 7 đến 10 bài.
+
+3. Hai con trỏ (two pointers)
+
+Dùng hai chỉ số duyệt mảng, thường từ hai đầu vào giữa hoặc cùng chiều với tốc độ khác nhau. Yêu cầu thường là mảng đã sắp xếp hoặc cấu trúc đối xứng. Bài tiêu biểu: Valid Palindrome, Two Sum II, 3Sum, Container With Most Water, Trapping Rain Water. Ý tưởng của Container With Most Water: bắt đầu hai đầu, luôn di chuyển con trỏ ở thanh thấp hơn vì di chuyển thanh cao hơn không thể làm tăng diện tích. O(n) thay vì O(n bình phương).
+
+4. Cửa sổ trượt (sliding window)
+
+Duy trì một đoạn liên tiếp [l, r] và mở rộng r, thu hẹp l để thỏa điều kiện. Dùng cho bài về đoạn con liên tiếp tối ưu. Bài tiêu biểu: Best Time to Buy and Sell Stock, Longest Substring Without Repeating Characters, Longest Repeating Character Replacement, Permutation in String, Minimum Window Substring. Mỗi phần tử vào và ra cửa sổ tối đa một lần nên độ phức tạp O(n). Dấu hiệu nhận biết: đề hỏi đoạn con hoặc chuỗi con liên tiếp dài nhất hoặc ngắn nhất thỏa một điều kiện.
+
+5. Ngăn xếp (stack)
+
+LIFO, hợp với bài về lồng nhau, đối xứng và phần tử lớn kế tiếp. Bài tiêu biểu: Valid Parentheses, Min Stack, Evaluate Reverse Polish Notation, Daily Temperatures, Largest Rectangle in Histogram. Mẫu ngăn xếp đơn điệu: duy trì ngăn xếp có thứ tự tăng hoặc giảm để tìm phần tử lớn hơn kế tiếp trong O(n), mỗi phần tử được đẩy vào và lấy ra một lần.
+
+6. Tìm kiếm nhị phân
+
+Không chỉ tìm giá trị trong mảng sắp xếp mà còn tìm câu trả lời nhỏ nhất thỏa một điều kiện đơn điệu (binary search on answer). Bài tiêu biểu: Binary Search, Search a 2D Matrix, Koko Eating Bananas, Find Minimum in Rotated Sorted Array, Search in Rotated Sorted Array, Median of Two Sorted Arrays. Cẩn thận chỉ số lệch một và vòng lặp vô hạn: dùng mid = l + (r - l) / 2 và quy ước rõ khoảng đóng hay nửa mở.
+
+7. Danh sách liên kết
+
+Con trỏ nhanh chậm (Floyd) phát hiện chu trình và tìm điểm giữa. Bài tiêu biểu: Reverse Linked List, Merge Two Sorted Lists, Reorder List, Remove Nth Node From End, Linked List Cycle, LRU Cache. Mẹo dùng nút giả (dummy head) để bỏ các trường hợp biên khi chèn hoặc xóa nút đầu. LRU Cache kết hợp bảng băm và danh sách liên kết hai chiều để đạt O(1) cho cả get và put.
+
+8. Cây nhị phân và cây tìm kiếm
+
+Hầu hết bài dùng đệ quy DFS hoặc duyệt theo tầng BFS. Bài tiêu biểu: Invert Binary Tree, Maximum Depth, Diameter of Binary Tree, Balanced Binary Tree, Same Tree, Lowest Common Ancestor, Level Order Traversal, Validate Binary Search Tree, Kth Smallest in a BST, Construct Binary Tree from Preorder and Inorder. Mẫu hỏi: tại mỗi nút cần thông tin gì từ cây con trái và phải, và trả về gì cho nút cha. Với kiểm tra BST, truyền xuống khoảng giá trị hợp lệ thay vì chỉ so với nút con.
+
+9. Heap và hàng đợi ưu tiên
+
+Lấy phần tử nhỏ nhất hoặc lớn nhất trong O(log n). Bài tiêu biểu: Kth Largest Element in a Stream, Last Stone Weight, K Closest Points to Origin, Task Scheduler, Find Median from Data Stream. Mẫu top-k: giữ min-heap kích thước k, phần tử mới lớn hơn đỉnh thì thay vào, độ phức tạp O(n log k). Bài trung vị dòng dùng hai heap, max-heap cho nửa nhỏ và min-heap cho nửa lớn.
+
+10. Quay lui, trie và đồ thị
+
+Quay lui thử từng lựa chọn rồi hoàn tác: Subsets, Combination Sum, Permutations, Word Search, N-Queens, Palindrome Partitioning. Trie cho tiền tố chuỗi: Implement Trie, Design Add and Search Words, Word Search II. Đồ thị: Number of Islands, Clone Graph, Max Area of Island, Rotting Oranges, Course Schedule (sắp xếp topo), Pacific Atlantic Water Flow, Number of Connected Components, Graph Valid Tree, Word Ladder, Dijkstra qua Network Delay Time và Cheapest Flights Within K Stops. Học nhận dạng bài nào dùng BFS cho đường ngắn nhất không trọng số và DFS cho thành phần liên thông.
+
+11. Quy hoạch động
+
+Chỉ nên bắt đầu khi đã vững các chủ đề trên. Một chiều: Climbing Stairs, House Robber, Coin Change, Longest Increasing Subsequence, Word Break, Decode Ways. Hai chiều: Unique Paths, Longest Common Subsequence, Edit Distance, Target Sum, Partition Equal Subset Sum. Học theo mẫu: với mỗi bài viết định nghĩa trạng thái bằng lời trước khi viết mã.
+
+12. Chủ đề còn lại: tham lam, khoảng, toán, bit
+
+Tham lam: Jump Game, Gas Station, Hand of Straights, Partition Labels. Khoảng: Insert Interval, Merge Intervals, Non-overlapping Intervals, Meeting Rooms. Toán và hình học: Rotate Image, Spiral Matrix, Set Matrix Zeroes, Happy Number, Pow(x, n). Bit: Single Number, Number of 1 Bits, Counting Bits, Reverse Bits, Missing Number, Sum of Two Integers.
+
+13. Kế hoạch tám tuần của nhóm
+
+Tuần một: mảng, băm. Tuần hai: hai con trỏ, ngăn xếp. Tuần ba: tìm kiếm nhị phân, cửa sổ trượt. Tuần bốn: danh sách liên kết, cây. Tuần năm: heap, quay lui, trie. Tuần sáu: đồ thị. Tuần bảy: quy hoạch động một chiều và hai chiều. Tuần tám: tham lam, khoảng, bit và ôn tập chéo. Mỗi tuần làm khoảng mười lăm bài, mỗi ngày ba đến bốn bài kèm một buổi mock interview cuối tuần. Đặt mục tiêu thời gian: bài dễ trong mười lăm phút, trung bình hai mươi lăm đến ba mươi phút.
+
+14. Phương pháp học hiệu quả
+
+Giải xong không phải là xong: ghi lại mẫu và lỗi, xem lại sau ba ngày và hai tuần theo lịch lặp lại ngắt quãng. Ưu tiên hiểu mẫu hơn chạy theo số lượng bài, vì ba trăm bài chép lời giải kém giá trị hơn một trăm bài tự nghĩ. Khi bí, xem gợi ý rồi tự code lại không nhìn. Luyện nói to hướng giải như trong phỏng vấn thật.
+
+15. Câu hỏi tự kiểm tra
+
+Vì sao nên học hai con trỏ và cửa sổ trượt trước quy hoạch động? Dấu hiệu nhận biết bài cửa sổ trượt là gì? Mẫu top-k dùng cấu trúc dữ liệu nào và độ phức tạp ra sao? Khi nào dùng BFS thay vì DFS? Vì sao nên lặp lại bài đã giải theo lịch ngắt quãng?

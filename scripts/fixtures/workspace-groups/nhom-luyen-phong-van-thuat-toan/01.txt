@@ -1,0 +1,59 @@
+Giới thiệu quy hoạch động
+
+Ghi chú của Nhóm Luyện phỏng vấn Thuật toán dựa trên bài Introduction to Dynamic Programming của cp-algorithms (https://cp-algorithms.com/dynamic_programming/intro-to-dp.html). Quy hoạch động (dynamic programming, viết tắt DP) là kỹ thuật giải bài toán bằng cách chia thành các bài toán con gối nhau, giải mỗi bài toán con một lần và lưu kết quả để dùng lại. Đây là chủ đề được hỏi nhiều nhất trong phỏng vấn thuật toán ở mức trung bình và khó.
+
+1. Dấu hiệu nhận biết bài toán DP
+
+Hai tính chất cần có. Cấu trúc con tối ưu: lời giải tối ưu của bài toán lớn được xây từ lời giải tối ưu của các bài toán con. Bài toán con gối nhau: cùng một bài toán con xuất hiện lặp đi lặp lại khi giải đệ quy ngây thơ. Dấu hiệu trong đề: yêu cầu đếm số cách, tìm giá trị lớn nhất hoặc nhỏ nhất, hoặc kiểm tra có tồn tại cách nào không, và dữ liệu có thứ tự hoặc có ràng buộc lựa chọn nối tiếp. Nếu tìm kiếm vét cạn có độ phức tạp mũ nhưng số trạng thái khác nhau chỉ đa thức, DP rất có thể là lời giải.
+
+2. Ví dụ nhập môn: dãy Fibonacci
+
+Công thức F(n) = F(n-1) + F(n-2) với F(0) = 0 và F(1) = 1. Đệ quy thuần túy tính F(40) mất hàng trăm triệu lời gọi vì tính lại cùng các giá trị, độ phức tạp thời gian mũ xấp xỉ 2 mũ n. Có ba cách tăng tốc. Cách một, đệ quy có nhớ (top-down, memoization): lưu kết quả đã tính trong mảng hoặc bảng băm, mỗi F(k) chỉ tính một lần, độ phức tạp O(n). Cách hai, lập bảng (bottom-up, tabulation): lặp từ nhỏ đến lớn điền mảng dp[i] = dp[i-1] + dp[i-2], cũng O(n). Cách ba, tối ưu bộ nhớ: chỉ cần hai giá trị gần nhất nên dùng hai biến, bộ nhớ O(1).
+
+3. Quy trình năm bước giải bài DP
+
+Bước một, định nghĩa trạng thái: dp[i] hoặc dp[i][j] biểu diễn điều gì, bằng một câu rõ ràng. Đây là bước quan trọng nhất. Bước hai, tìm công thức truy hồi liên hệ trạng thái với các trạng thái nhỏ hơn. Bước ba, xác định các trường hợp cơ sở. Bước bốn, xác định thứ tự tính để khi cần dp của trạng thái nào thì nó đã được tính. Bước năm, xác định đáp án nằm ở đâu, có thể là dp[n] hoặc giá trị lớn nhất trong bảng. Cuối cùng phân tích độ phức tạp: số trạng thái nhân với chi phí chuyển trạng thái, và xét tối ưu bộ nhớ.
+
+4. Ví dụ: leo cầu thang
+
+Bài toán: có n bậc, mỗi lần leo một hoặc hai bậc, hỏi có bao nhiêu cách leo lên đỉnh. Trạng thái dp[i] là số cách đến bậc i. Công thức dp[i] = dp[i-1] + dp[i-2], vì bậc i đến từ bậc i-1 hoặc i-2. Cơ sở dp[0] = 1, dp[1] = 1. Đáp án dp[n]. Với n = 5 được 8 cách. Chính là dãy Fibonacci trượt một vị trí. Độ phức tạp O(n) thời gian và O(1) bộ nhớ nếu chỉ giữ hai giá trị.
+
+5. Ví dụ: đổi tiền ít xu nhất
+
+Bài toán: cho các mệnh giá coins và số tiền amount, tìm số đồng xu ít nhất để đổi đúng amount, hoặc -1 nếu không thể. Trạng thái dp[x] là số xu ít nhất để tạo x. Công thức dp[x] = min(dp[x - c] + 1) với mọi mệnh giá c thỏa c <= x. Cơ sở dp[0] = 0, các giá trị khác khởi tạo bằng vô cùng. Ví dụ coins = [1, 2, 5], amount = 11: dp[11] = 3 (5 + 5 + 1). Thuật toán tham lam chọn mệnh giá lớn nhất trước có thể sai với bộ mệnh giá như [1, 3, 4] và amount = 6, tham lam cho 4 + 1 + 1 (ba xu) trong khi tối ưu là 3 + 3 (hai xu), nên đây là bài DP chứ không tham lam. Độ phức tạp O(amount nhân số mệnh giá).
+
+6. Ví dụ: dãy con tăng dài nhất
+
+Cho mảng a, tìm độ dài dãy con tăng ngặt dài nhất, các phần tử không cần liên tiếp. Trạng thái dp[i] là độ dài dãy con tăng dài nhất kết thúc tại vị trí i. Công thức dp[i] = 1 + max(dp[j]) với mọi j < i mà a[j] < a[i], nếu không có j thì dp[i] = 1. Đáp án là giá trị lớn nhất trong dp. Độ phức tạp O(n bình phương). Phiên bản O(n log n) dùng mảng đuôi và tìm kiếm nhị phân. Ví dụ [10, 9, 2, 5, 3, 7, 101, 18] cho đáp án 4 với dãy 2, 3, 7, 18.
+
+7. Ví dụ DP hai chiều: dãy con chung dài nhất
+
+Cho hai chuỗi s và t, tìm độ dài dãy con chung dài nhất. Trạng thái dp[i][j] cho s[0..i) và t[0..j). Nếu s[i-1] bằng t[j-1] thì dp[i][j] = dp[i-1][j-1] + 1, ngược lại dp[i][j] = max(dp[i-1][j], dp[i][j-1]). Cơ sở dp[0][j] = dp[i][0] = 0. Độ phức tạp O(m nhân n), có thể giảm bộ nhớ xuống hai hàng. Biến thể quen thuộc là khoảng cách chỉnh sửa (edit distance) và đếm số đường đi trên lưới.
+
+8. Top-down hay bottom-up
+
+Top-down dễ viết vì chuyển trực tiếp từ công thức truy hồi, chỉ tính những trạng thái thật sự cần, nhưng tốn ngăn xếp đệ quy và có thể tràn khi độ sâu lớn. Bottom-up chạy vòng lặp nhanh, dễ tối ưu bộ nhớ, nhưng cần nghĩ đúng thứ tự tính. Trong phỏng vấn, nên bắt đầu từ đệ quy rõ ràng để thể hiện tư duy, thêm bộ nhớ đệm, rồi nếu còn thời gian chuyển sang bottom-up và tối ưu bộ nhớ.
+
+9. Tối ưu bộ nhớ
+
+Khi dp[i] chỉ phụ thuộc vài hàng hoặc vài phần tử trước, có thể giữ lại ít dữ liệu. Với dp hai chiều mà dp[i][*] chỉ phụ thuộc dp[i-1][*], dùng hai mảng một chiều hoặc thậm chí một mảng nếu duyệt đúng chiều. Đánh đổi: không còn bảng đầy đủ để truy vết ra lời giải cụ thể. Nếu cần in ra phương án, giữ mảng truy vết hoặc dùng kỹ thuật chia để trị.
+
+10. Truy vết lời giải
+
+Nhiều bài hỏi không chỉ giá trị tối ưu mà cả phương án. Lưu thêm trạng thái trước (parent) cho mỗi ô hoặc quay lui từ đáp án: tại mỗi bước xét lại công thức xem lựa chọn nào dẫn đến giá trị hiện tại. Ví dụ với đổi tiền, lưu loại xu đã chọn tại dp[x] rồi lần ngược từ amount về 0.
+
+11. Các lỗi thường gặp
+
+Định nghĩa trạng thái mơ hồ nên công thức sai. Quên trường hợp cơ sở hoặc khởi tạo sai, ví dụ dùng 0 thay vì vô cùng cho bài tìm nhỏ nhất. Tính sai thứ tự nên dùng giá trị chưa được tính. Nhầm chỉ số lệch một. Tràn số nguyên khi đếm số cách, đề thường yêu cầu lấy dư cho 1.000.000.007. Dùng DP cho bài cần tham lam hoặc ngược lại. Quên tối ưu khi n lớn, ví dụ n bình phương với n bằng một trăm nghìn là quá chậm.
+
+12. Phân loại các bài DP phổ biến
+
+Một chiều trên dãy: leo cầu thang, tên cướp nhà (house robber), dãy con tăng. Hai chiều trên lưới: số đường đi, đường đi có tổng nhỏ nhất. Trên hai chuỗi: dãy con chung, khoảng cách chỉnh sửa. Cái túi: cái túi 0/1, tổng tập con, chia đều tập con. Đổi tiền và đếm số cách. Trên khoảng: nhân dãy ma trận, tách chuỗi. Trên cây và đồ thị: số tập độc lập lớn nhất. Trên mặt nạ bit cho số phần tử nhỏ. Học theo từng nhóm giúp nhận dạng nhanh.
+
+13. Cách luyện tập của nhóm
+
+Mỗi tuần chọn một nhóm bài và làm ba bài từ dễ đến khó. Trước khi xem lời giải phải viết ra định nghĩa trạng thái bằng lời. Sau khi giải xong, tự giải thích cho một thành viên khác trong buổi mock interview. Ghi vào sổ tay các mẫu công thức truy hồi đã gặp. Nếu bí quá mười lăm phút thì xem gợi ý, không xem ngay lời giải đầy đủ.
+
+14. Câu hỏi tự kiểm tra
+
+Hai tính chất nào cho phép dùng DP? Top-down và bottom-up khác nhau ở điểm nào? Vì sao đổi tiền không thể giải bằng tham lam với mọi bộ mệnh giá? Khi nào có thể giảm bộ nhớ của DP hai chiều? Các bước chuẩn để thiết kế lời giải DP là gì?

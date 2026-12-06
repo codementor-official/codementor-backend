@@ -1,0 +1,59 @@
+Bảng nhận xét mock interview tuần 5
+
+Bản nháp của Nhóm Luyện phỏng vấn Thuật toán tổng hợp nhận xét chéo từ các buổi mock interview của tuần 5, dựa trên lộ trình luyện đề (https://neetcode.io/practice). Đang chờ chủ nhóm duyệt trước khi đăng. Tuần 5 tập trung chủ đề quay lui, heap và bắt đầu đồ thị. Tài liệu ghi các điểm mạnh, điểm cần cải thiện và hành động cụ thể cho từng cặp, ẩn danh bớt để mọi người đọc thoải mái.
+
+1. Thông tin buổi mock
+
+Thời gian: tối thứ Bảy, bốn mươi lăm phút mỗi người, chia thành hai lượt đổi vai người phỏng vấn và ứng viên. Bốn cặp tham gia: Bích và Phước, Dung và Vũ, Tâm và Sơn, Hằng và Tài. Mỗi cặp nhận đề độ khó trung bình do người phỏng vấn chọn trước từ danh sách chủ đề tuần: Subsets, Combination Sum, Kth Largest Element, Number of Islands, Course Schedule, Task Scheduler. Người phỏng vấn ghi nhận xét theo bảng bốn tiêu chí, mỗi tiêu chí chấm từ một đến năm: giải quyết vấn đề, mã, giao tiếp, kiểm thử.
+
+2. Cặp một: bài Subsets và Combination Sum
+
+Điểm mạnh: ứng viên nhận ra ngay đây là bài quay lui và vẽ được cây quyết định cho ví dụ nhỏ, giúp người phỏng vấn dễ theo dõi. Mã gọn, dùng hàm phụ backtrack với tham số chỉ số bắt đầu để tránh sinh trùng tổ hợp. Điểm cần cải thiện: lúc đầu quên sao chép danh sách hiện tại trước khi thêm vào kết quả nên mọi phần tử trong kết quả cùng trỏ đến một danh sách, một lỗi quen thuộc khi dùng danh sách có thể thay đổi. Chưa nêu độ phức tạp, đáng lẽ phải nói O(2 mũ n nhân n) cho Subsets. Hành động: viết thành thói quen result.append(list(path)) và luôn kết thúc bằng phân tích độ phức tạp.
+
+3. Cặp hai: bài Kth Largest Element
+
+Điểm mạnh: ứng viên đi từ sắp xếp O(n log n) sang min-heap kích thước k với O(n log k), giải thích rõ vì sao giữ đỉnh là phần tử nhỏ nhất trong k phần tử lớn nhất. Giao tiếp tốt, hỏi lại về trường hợp có phần tử trùng. Điểm cần cải thiện: chưa biết thuật toán chọn nhanh quickselect trung bình O(n) khi được hỏi cách tối ưu hơn nữa. Kiểm thử còn sơ sài, chưa thử k bằng độ dài mảng và k bằng một. Hành động: học quickselect, hiểu vì sao xấu nhất O(n bình phương) và cách chọn trục ngẫu nhiên để tránh.
+
+4. Cặp ba: bài Number of Islands
+
+Điểm mạnh: giải bằng DFS đệ quy đúng ngay, đánh dấu ô đã thăm bằng cách đổi 1 thành 0 để tiết kiệm bộ nhớ, và nêu rõ rằng đã sửa đầu vào, hỏi xem có được phép không. Điểm cần cải thiện: bỏ sót kiểm tra biên khi ở hàng cuối, gây lỗi chỉ số. Chưa nhắc rằng với lưới rất lớn đệ quy có thể tràn ngăn xếp và nên dùng BFS hoặc DFS lặp. Hành động: luyện mẫu kiểm tra biên ở đầu hàm đệ quy, và chuẩn bị phiên bản BFS dùng deque.
+
+5. Cặp bốn: bài Course Schedule
+
+Điểm mạnh: nhận ra đây là phát hiện chu trình trong đồ thị có hướng và đề xuất cả hai cách: sắp xếp topo bằng thuật toán Kahn (BFS với bậc vào) và DFS ba màu. Giải thích Kahn rõ ràng: đưa các môn bậc vào bằng 0 vào hàng đợi, lấy ra giảm bậc vào của các môn phụ thuộc, nếu số môn xử lý ít hơn tổng thì có chu trình. Điểm cần cải thiện: xây danh sách kề hơi chậm, mất nhiều thời gian suy nghĩ cấu trúc, nên chuẩn bị sẵn đoạn mã dựng đồ thị. Hành động: luyện viết nhanh bước dựng danh sách kề và mảng bậc vào, đặt giới hạn năm phút.
+
+6. Các điểm chung cả nhóm làm tốt
+
+Hầu hết ứng viên đã biết hỏi lại ràng buộc trước khi giải, tiến bộ rõ so với tuần 2. Nhiều bạn dùng ví dụ nhỏ để chạy tay. Giao tiếp tự tin hơn, nói to hướng giải. Người phỏng vấn đưa nhận xét tử tế, nêu cả điểm tốt trước điểm cần cải thiện, tạo không khí học tập tích cực.
+
+7. Các lỗi lặp lại cần chú ý
+
+Quên phân tích độ phức tạp ở cuối, xuất hiện ở ba trên bốn cặp. Kiểm thử sơ sài, ít khi thử trường hợp biên. Lỗi sao chép danh sách khi quay lui. Không nêu cách tiếp cận thay thế khi người phỏng vấn hỏi còn cách nào khác không. Thời gian viết mã còn dài, một số bạn mất hơn hai mươi lăm phút cho bài trung bình, mục tiêu là dưới hai mươi phút.
+
+8. Số liệu tổng hợp
+
+Điểm trung bình theo tiêu chí trên thang năm: giải quyết vấn đề 3,9, mã 3,6, giao tiếp 4,1, kiểm thử 3,0. Kiểm thử là tiêu chí thấp nhất nên được chọn làm trọng tâm cải thiện của tuần 6. Thời gian trung bình để có lời giải hoàn chỉnh là 31 phút so với mục tiêu 25 phút. Số bài giải hoàn chỉnh không cần gợi ý là sáu trên tám lượt.
+
+9. Mục tiêu cải thiện cho tuần 6
+
+Mỗi người ghi ra ba hành động cụ thể từ nhận xét của mình. Bắt buộc ở mỗi bài: nói độ phức tạp thời gian và bộ nhớ ở cuối, chạy tay ít nhất một trường hợp biên, và dành năm phút cuối cho kiểm thử. Luyện thêm ba bài đồ thị: Clone Graph, Pacific Atlantic Water Flow, Word Ladder. Thành viên nào chưa dùng quickselect hãy làm bài Kth Largest bằng quickselect.
+
+10. Cách viết nhận xét hữu ích
+
+Nhóm thống nhất khung nhận xét cho các tuần sau: một điều làm tốt cụ thể, một điều cần cải thiện cụ thể kèm ví dụ trong buổi, một gợi ý hành động đo được. Tránh nhận xét chung chung như code ổn hoặc cần giải thích rõ hơn mà không nói chỗ nào. Nói về hành vi quan sát được, không đánh giá con người.
+
+11. Phản hồi từ người được nhận xét
+
+Nhiều bạn cho biết nhận xét về kiểm thử và độ phức tạp hữu ích nhất, vì chính họ không nhận ra mình hay bỏ qua. Một số đề xuất có người ghi hình buổi mock để xem lại, nhóm sẽ thử với sự đồng ý của người tham gia và chỉ lưu nội bộ, xóa sau khi xem.
+
+12. Việc chờ duyệt
+
+Chủ nhóm xác nhận số liệu tổng hợp và duyệt phần nhận xét trước khi đăng, đảm bảo nội dung phù hợp để chia sẻ cho cả nhóm. Sau khi duyệt, bảng này sẽ chuyển thành trạng thái đã đăng và dùng làm cơ sở so sánh với tuần 6.
+
+13. Bài tập cho tuần tiếp theo
+
+Bài một: giải lại một bài đã làm tuần này bằng cách tiếp cận khác và so sánh. Bài hai: viết bộ kiểm thử gồm năm trường hợp biên cho mỗi bài. Bài ba: ghi lại thời gian từng giai đoạn của buổi mock tuần sau để thấy mình mất thời gian nhiều nhất ở đâu.
+
+14. Câu hỏi tự kiểm tra
+
+Lỗi lặp lại nhiều nhất trong tuần 5 là gì? Vì sao tiêu chí kiểm thử có điểm thấp nhất và cải thiện thế nào? Thuật toán Kahn phát hiện chu trình ra sao? Quickselect có độ phức tạp trung bình và xấu nhất là gì? Khung nhận xét hữu ích gồm những phần nào?

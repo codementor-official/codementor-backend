@@ -1,0 +1,59 @@
+Bài toán cái túi (knapsack)
+
+Ghi chú của Nhóm Luyện phỏng vấn Thuật toán về bài toán cái túi và các biến thể, dựa trên bài Knapsack problem (https://en.wikipedia.org/wiki/Knapsack_problem). Đây là mẫu DP kinh điển, gốc của rất nhiều bài khác như chia tập con có tổng bằng nhau, đổi tiền và chọn công việc có ràng buộc ngân sách.
+
+1. Phát biểu bài toán
+
+Cho n món đồ, món thứ i có trọng lượng w[i] và giá trị v[i], và một cái túi chịu được tối đa W đơn vị trọng lượng. Chọn tập món để tổng trọng lượng không vượt quá W và tổng giá trị lớn nhất. Trong biến thể 0/1 mỗi món chỉ được lấy tối đa một lần, có hoặc không. Ví dụ W = 10 với các món (w, v) = (5, 10), (4, 40), (6, 30), (3, 50): lấy món hai và món bốn được trọng lượng 7 và giá trị 90; thêm món một sẽ vượt túi vì 7 + 5 = 12 lớn hơn 10, còn thêm món ba cũng vượt vì 7 + 6 = 13. Các phương án khác đều kém hơn, như món hai cộng món ba (trọng lượng 10, giá trị 70) hay món ba cộng món bốn (trọng lượng 9, giá trị 80). Đáp án tối ưu là 90.
+
+2. Vì sao tham lam thất bại
+
+Một ý tưởng hấp dẫn là chọn món có tỷ lệ giá trị trên trọng lượng cao nhất trước. Với biến thể phân số, nơi được lấy một phần món, cách này cho lời giải tối ưu. Nhưng với 0/1, nó có thể sai. Ví dụ W = 50 với các món (10, 60), (20, 100), (30, 120): tỷ lệ là 6, 5, 4. Tham lam lấy món một và hai được giá trị 160, trọng lượng 30, còn dư chỗ 20 không đủ cho món ba. Nhưng lấy món hai và ba cho trọng lượng 50 và giá trị 220, tốt hơn. Vì vậy cần DP.
+
+3. Trạng thái và công thức truy hồi
+
+Đặt dp[i][c] là giá trị lớn nhất khi chỉ xét i món đầu tiên và sức chứa là c. Với món thứ i, có hai lựa chọn. Không lấy: dp[i][c] = dp[i-1][c]. Lấy, nếu w[i] <= c: dp[i][c] = dp[i-1][c - w[i]] + v[i]. Chọn giá trị lớn hơn. Cơ sở dp[0][c] = 0 và dp[i][0] = 0. Đáp án là dp[n][W]. Độ phức tạp thời gian O(n nhân W), bộ nhớ O(n nhân W). Chú ý đây là độ phức tạp giả đa thức, vì W là giá trị chứ không phải kích thước dữ liệu vào, nên với W rất lớn thuật toán không dùng được, và bài toán tổng quát là NP-khó.
+
+4. Tối ưu bộ nhớ xuống một chiều
+
+Vì dp[i][*] chỉ dùng dp[i-1][*], ta dùng một mảng dp[c] và duyệt sức chứa từ lớn xuống nhỏ: for mỗi món i, for c từ W xuống w[i]: dp[c] = max(dp[c], dp[c - w[i]] + v[i]). Chiều duyệt giảm dần là then chốt: nó bảo đảm dp[c - w[i]] vẫn là giá trị của vòng trước, tức món i chưa bị dùng, nên mỗi món được lấy tối đa một lần. Nếu duyệt tăng dần, dp[c - w[i]] có thể đã chứa món i và món bị lấy nhiều lần, tức là chuyển thành cái túi không giới hạn. Bộ nhớ O(W). Đây là điểm hỏi hay gặp trong phỏng vấn.
+
+5. Cái túi không giới hạn (unbounded)
+
+Mỗi món lấy được bao nhiêu lần tùy ý. Công thức một chiều giống hệt nhưng duyệt c theo chiều tăng dần: dp[c] = max(dp[c], dp[c - w[i]] + v[i]). Ví dụ bài đổi tiền là biến thể không giới hạn. Với đổi tiền ít xu nhất, giá trị là số xu và ta lấy cực tiểu. Với đếm số cách đổi (tổ hợp), vòng ngoài duyệt mệnh giá, vòng trong duyệt tổng, để không tính trùng các hoán vị; nếu đảo hai vòng sẽ đếm số hoán vị.
+
+6. Cái túi bị chặn (bounded)
+
+Món i có tối đa k[i] bản sao. Cách đơn giản là tách thành k[i] món 0/1 giống nhau, độ phức tạp thêm hệ số tổng số bản sao. Cách tốt hơn là tách theo lũy thừa của hai (kỹ thuật nhị phân): k bản sao được biểu diễn bằng các gói 1, 2, 4, ..., phần dư, để tổ hợp các gói tạo ra mọi số từ 0 đến k. Khi đó mỗi món sinh ra khoảng log k món 0/1.
+
+7. Biến thể: tổng tập con (subset sum)
+
+Cho mảng số nguyên dương và số S, có tập con nào có tổng đúng bằng S không. Đây là cái túi mà trọng lượng bằng giá trị, dp[c] là đúng sai: dp[0] = true, rồi for mỗi số x, for c từ S xuống x: dp[c] = dp[c] hoặc dp[c - x]. Độ phức tạp O(n nhân S). Có thể dùng dịch bit để nén: dùng một số nguyên lớn làm tập bit và cập nhật bits |= bits << x, rất nhanh trong thực tế.
+
+8. Biến thể: chia mảng thành hai tập có tổng bằng nhau
+
+Bài hay gặp trong phỏng vấn: cho mảng, hỏi có thể chia thành hai tập con có tổng bằng nhau không. Nếu tổng T lẻ thì không thể. Nếu chẵn, bài toán trở thành: có tập con nào có tổng T chia 2 không, tức tổng tập con. Ví dụ [1, 5, 11, 5] có T = 22 nên cần tổng 11, tập {1, 5, 5} thỏa. Biến thể liên quan: chia thành hai tập có hiệu nhỏ nhất, tính các tổng tập con khả thi rồi chọn tổng gần T chia 2 nhất.
+
+9. Biến thể: đếm số cách đạt mục tiêu
+
+Bài Target Sum: cho mảng và mục tiêu, gán dấu cộng hoặc trừ cho mỗi số sao cho tổng bằng mục tiêu, đếm số cách. Gọi P là tập số mang dấu cộng, N là tập mang dấu trừ, ta có P - N = mục tiêu và P + N = T, nên P = (T + mục tiêu) chia 2. Bài toán đưa về đếm số tập con có tổng P, một dạng cái túi đếm với dp[c] += dp[c - x]. Nếu (T + mục tiêu) lẻ hoặc âm, đáp án 0.
+
+10. Truy vết các món đã chọn
+
+Với bảng hai chiều, bắt đầu từ dp[n][W]: nếu dp[i][c] bằng dp[i-1][c] thì món i không được lấy, ngược lại món i được lấy và chuyển sang dp[i-1][c - w[i]]. Lặp đến i bằng 0. Với phiên bản một chiều không truy vết được, cần giữ bảng boolean cho các quyết định hoặc dùng kỹ thuật Hirschberg.
+
+11. Khi W quá lớn
+
+Nếu W cực lớn nhưng tổng giá trị nhỏ, đổi vai: đặt dp[v] là trọng lượng nhỏ nhất để đạt giá trị v, độ phức tạp O(n nhân tổng giá trị). Với n nhỏ khoảng 40, kỹ thuật gặp nhau ở giữa (meet in the middle) chia thành hai nửa, liệt kê các tập con từng nửa rồi ghép bằng sắp xếp và hai con trỏ, độ phức tạp khoảng O(2 mũ n/2 nhân n). Cho bài toán cực lớn, dùng thuật toán xấp xỉ có lược đồ xấp xỉ thời gian đa thức hoàn toàn (FPTAS).
+
+12. Mẫu mã tham chiếu
+
+Mã giả cái túi 0/1 một chiều: dp = mảng W+1 phần tử toàn 0; for i in 0..n-1: for c in W..w[i] giảm dần: dp[c] = max(dp[c], dp[c - w[i]] + v[i]); return dp[W]. Chỉ có ba dòng cốt lõi, nhưng phải nhớ chiều duyệt. Kiểm thử với ví dụ nhỏ: W = 5, w = [2, 3, 4], v = [3, 4, 5] cho đáp án 7 (lấy món một và hai).
+
+13. Các lỗi thường gặp
+
+Duyệt sức chứa sai chiều. Khởi tạo dp bằng 0 cho bài yêu cầu đúng bằng W, nơi cần khởi tạo các ô khác bằng âm vô cùng và chỉ dp[0] bằng 0. Nhầm đếm tổ hợp với đếm hoán vị. Không xử lý món có w lớn hơn W. Bỏ qua trường hợp mảng chứa số 0 trong bài tổng tập con, khiến số cách nhân đôi.
+
+14. Câu hỏi tự kiểm tra
+
+Công thức truy hồi của cái túi 0/1 là gì? Vì sao duyệt giảm dần khi dùng một chiều? Khác biệt giữa túi 0/1 và túi không giới hạn trong code là gì? Bài chia hai tập bằng nhau quy về bài toán nào? Vì sao độ phức tạp O(nW) được gọi là giả đa thức?

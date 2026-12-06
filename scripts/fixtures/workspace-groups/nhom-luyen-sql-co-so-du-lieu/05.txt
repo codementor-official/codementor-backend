@@ -1,0 +1,59 @@
+Đọc kết quả EXPLAIN ANALYZE trong PostgreSQL
+
+Tài liệu của Nhóm Luyện SQL & Cơ sở dữ liệu về cách đọc plan thực thi, dựa trên phần EXPLAIN của PostgreSQL (https://www.postgresql.org/docs/current/sql-explain.html) và các buổi thực hành của nhóm. Biết đọc plan là kỹ năng cốt lõi để biết vì sao một truy vấn chậm thay vì đoán mò.
+
+1. EXPLAIN và EXPLAIN ANALYZE
+
+EXPLAIN hiển thị plan mà bộ tối ưu dự định dùng, kèm chi phí ước tính, nhưng không chạy truy vấn. EXPLAIN ANALYZE chạy truy vấn thật và bổ sung thời gian, số dòng thực tế. Vì thế EXPLAIN ANALYZE với INSERT, UPDATE hoặc DELETE sẽ thật sự thay đổi dữ liệu. Cách an toàn là bọc trong giao dịch: BEGIN; EXPLAIN ANALYZE UPDATE ...; ROLLBACK;. Tùy chọn BUFFERS cho biết số trang đọc từ bộ nhớ đệm và từ đĩa, rất hữu ích. Dạng đầy đủ nhóm hay dùng là EXPLAIN (ANALYZE, BUFFERS).
+
+2. Cấu trúc một plan
+
+Plan là cây các nút. Dòng thụt vào sâu nhất được thực thi trước và đẩy dòng lên nút cha. Mỗi nút có dạng: tên nút, cost=khởi_đầu..tổng, rows=số_dòng_ước_tính, width=số_byte_mỗi_dòng. Khi có ANALYZE, thêm actual time=khởi_đầu..tổng, rows=số_dòng_thật, loops=số_lần_chạy. Thời gian thực tế của một nút là giá trị mỗi lần nhân với loops.
+
+3. Cost là gì
+
+Cost không phải mili giây mà là đơn vị tùy ý do bộ tối ưu quy đổi: đọc một trang tuần tự tính 1, đọc trang ngẫu nhiên tính mặc định 4, xử lý một dòng 0,01 và v.v. Hai con số là chi phí để trả dòng đầu tiên và chi phí để hoàn thành. Chỉ dùng cost để so sánh các plan với nhau, không quy ra thời gian.
+
+4. Các nút quét bảng
+
+Seq Scan đọc toàn bộ bảng từ đầu đến cuối, kèm Filter nếu có điều kiện, trong đó dòng Rows Removed by Filter cho biết số dòng bị loại. Index Scan tra index rồi đọc dòng trong bảng. Index Only Scan trả kết quả từ index mà ít hoặc không đọc bảng, thể hiện qua Heap Fetches. Bitmap Index Scan kết hợp Bitmap Heap Scan thu thập vị trí các dòng khớp rồi đọc theo thứ tự vật lý, hợp khi số dòng trung bình.
+
+5. Các nút JOIN
+
+Nested Loop lặp qua từng dòng bên ngoài và tìm dòng bên trong, tốt nếu bên ngoài ít dòng và bên trong có index. Hash Join xây bảng băm từ bên nhỏ (nút Hash) rồi dò bên lớn. Merge Join trộn hai đầu vào đã sắp xếp. Để ý loops của nút bên trong Nested Loop: nếu bằng hàng chục nghìn mà mỗi lần tốn một mili giây thì tổng đã là hàng chục giây.
+
+6. Sort, Aggregate và các nút khác
+
+Sort có Sort Method cho biết sắp xếp trong bộ nhớ (quicksort, top-N heapsort) hay tràn ra đĩa (external merge, kèm Disk). Tràn đĩa báo hiệu work_mem nhỏ so với dữ liệu. HashAggregate và GroupAggregate dùng cho GROUP BY. Limit dừng sớm khi đủ dòng. Gather và Gather Merge cho thấy truy vấn chạy song song với các worker.
+
+7. So sánh ước tính với thực tế
+
+Đây là kỹ năng quan trọng nhất. Nếu rows ước tính là 10 mà actual rows là 500.000, bộ tối ưu đã chọn plan dựa trên thông tin sai, ví dụ chọn Nested Loop thay vì Hash Join. Nguyên nhân thường là thống kê cũ, khắc phục bằng ANALYZE tên_bảng, hoặc điều kiện kết hợp nhiều cột tương quan, khắc phục bằng thống kê mở rộng CREATE STATISTICS. Chênh lệch lớn từ mười lần trở lên là dấu hiệu cần điều tra.
+
+8. Đọc ví dụ cụ thể
+
+Giả sử plan có nút Seq Scan on orders (cost=0.00..18334.00 rows=50 width=40) (actual time=0.020..95.300 rows=48 loops=1) kèm Filter: (customer_id = 7) và Rows Removed by Filter: 999952. Ý nghĩa: bảng có khoảng một triệu dòng, truy vấn đọc hết để giữ 48 dòng và mất khoảng 95 mili giây. Selectivity rất cao, nên index trên customer_id gần như chắc chắn giúp. Sau khi tạo index, plan chuyển thành Index Scan với actual time khoảng 0.05 mili giây, nhanh hơn nghìn lần.
+
+9. Planning Time và Execution Time
+
+Cuối kết quả có hai dòng. Planning Time là thời gian bộ tối ưu chọn plan. Execution Time là thời gian chạy thật. Với truy vấn rất đơn giản chạy hàng nghìn lần mỗi giây, thời gian lập plan cũng đáng kể, và câu lệnh chuẩn bị sẵn (prepared statement) giúp giảm bớt.
+
+10. Buffers: shared hit và read
+
+Shared hit là số trang lấy từ bộ nhớ đệm của PostgreSQL, read là số trang đọc từ hệ điều hành hoặc đĩa. Một truy vấn chạy lần đầu thường có nhiều read, chạy lại có nhiều hit vì dữ liệu đã nằm trong bộ đệm. Khi so sánh trước và sau tối ưu, hãy chạy mỗi phiên bản vài lần để loại ảnh hưởng của bộ đệm lạnh.
+
+11. Checklist khi plan chậm
+
+Một, có Seq Scan trên bảng lớn mà điều kiện chọn lọc cao không. Hai, rows ước tính có lệch xa thực tế không. Ba, có nút Sort tràn đĩa không. Bốn, loops của nút bên trong Nested Loop có quá lớn không. Năm, Rows Removed by Filter có chiếm gần hết số dòng đọc không. Sáu, truy vấn có đọc cột không cần thiết, ví dụ SELECT * kèm cột văn bản lớn không. Bảy, có bước nào gọi hàm tốn kém cho từng dòng không.
+
+12. Công cụ hỗ trợ
+
+Có thể dán kết quả EXPLAIN vào công cụ trực quan như explain.dalibo.com hoặc explain.depesz.com để thấy nút nào tốn nhiều thời gian nhất. Mô-đun auto_explain ghi plan của các truy vấn chậm vào log, còn pg_stat_statements thống kê tổng thời gian theo từng loại truy vấn.
+
+13. Bài thực hành
+
+Bài một: tạo bảng orders một triệu dòng bằng generate_series, chạy truy vấn lọc theo customer_id khi chưa có index, ghi lại plan. Bài hai: tạo index, chạy ANALYZE và so sánh. Bài ba: viết truy vấn JOIN ba bảng, dự đoán loại JOIN sẽ được chọn rồi kiểm chứng. Bài bốn: làm ORDER BY trên cột không có index với work_mem nhỏ để quan sát Sort tràn đĩa.
+
+14. Câu hỏi tự kiểm tra
+
+EXPLAIN khác EXPLAIN ANALYZE ở điểm nào và rủi ro khi chạy với UPDATE là gì? Đơn vị của cost là gì? Vì sao cần nhân thời gian với loops? Chênh lệch giữa rows ước tính và thực tế gợi ý nguyên nhân nào? Sort Method external merge Disk nói lên điều gì?

@@ -1,0 +1,59 @@
+Routing cơ bản với Express
+
+Ghi chú của Nhóm Lập trình Web Fullstack dựa trên phần Basic routing của Express (https://expressjs.com/en/starter/basic-routing.html) và các buổi code cùng nhau để xây API danh sách công việc. Express là framework web tối giản cho Node.js, cung cấp định tuyến và hệ thống middleware.
+
+1. Khởi tạo ứng dụng
+
+import express from 'express'; const app = express(); app.use(express.json()); app.listen(3000, () => console.log('Đang chạy ở cổng 3000')). Dòng express.json() là middleware phân tích body JSON thành req.body; thiếu nó, req.body sẽ là undefined. Cài bằng npm install express.
+
+2. Định nghĩa route
+
+Cấu trúc: app.PHƯƠNG_THỨC(đường_dẫn, hàm_xử_lý). Ví dụ app.get('/api/cong-viec', (req, res) => { res.json(danhSach); }). Tương tự app.post, app.put, app.patch, app.delete. Hàm xử lý nhận req (yêu cầu), res (phản hồi) và tùy chọn next. Mỗi yêu cầu khớp route đầu tiên theo thứ tự khai báo, và phải kết thúc bằng một lệnh phản hồi, nếu không yêu cầu treo đến khi hết thời gian.
+
+3. Tham số trong đường dẫn
+
+Dùng dấu hai chấm: app.get('/api/cong-viec/:id', (req, res) => { const id = Number(req.params.id); ... }). req.params.id luôn là chuỗi nên cần ép kiểu và kiểm tra hợp lệ. Có thể có nhiều tham số như /nguoi-dung/:uid/cong-viec/:id. Tham số truy vấn sau dấu hỏi chấm nằm trong req.query, ví dụ /api/cong-viec?trang=2&trang_thai=xong cho req.query.trang bằng '2'. Giá trị cũng là chuỗi.
+
+4. Đọc body và gửi phản hồi
+
+req.body chứa dữ liệu JSON đã phân tích: const { tieuDe } = req.body. Phản hồi bằng res.json(đối_tượng), res.send(văn_bản), res.sendStatus(204), hoặc res.status(201).json(moi) để đặt mã rồi gửi. Mã trạng thái nên đúng ngữ nghĩa: 201 khi tạo, 204 khi xóa thành công, 404 khi không thấy, 400 khi dữ liệu sai. Trả về JSON nhất quán, ví dụ lỗi luôn có dạng { loi: 'thông báo' }.
+
+5. Ví dụ CRUD cho công việc
+
+Với mảng trong bộ nhớ: lấy danh sách bằng GET /api/cong-viec trả mảng. Lấy một việc bằng GET /api/cong-viec/:id, trả 404 nếu không thấy. Tạo bằng POST, kiểm tra tieuDe là chuỗi không rỗng rồi trả 201 kèm bản ghi mới. Cập nhật bằng PATCH /api/cong-viec/:id chỉ đổi trường được gửi. Xóa bằng DELETE /api/cong-viec/:id, trả 204. Khi thay mảng bằng cơ sở dữ liệu thật, cấu trúc route giữ nguyên, chỉ đổi phần truy cập dữ liệu.
+
+6. Middleware
+
+Middleware là hàm (req, res, next) chạy trước route để xử lý chung: ghi log, xác thực, phân tích body, chặn lỗi. Gọi next() để chuyển cho phần xử lý tiếp theo, hoặc kết thúc phản hồi để dừng chuỗi. Đăng ký bằng app.use(mw) cho mọi route, hoặc gắn vào từng route: app.get('/ca-nhan', xacThuc, (req, res) => ...). Thứ tự khai báo rất quan trọng: middleware phải đứng trước route cần dùng nó. Ví dụ middleware ghi log: app.use((req, res, next) => { console.log(req.method, req.url); next(); }).
+
+7. Router: chia route thành mô-đun
+
+express.Router() tạo nhóm route có thể gắn vào tiền tố: const router = express.Router(); router.get('/', ...); router.post('/', ...); app.use('/api/cong-viec', router). Mỗi tài nguyên một tệp router giúp mã gọn và dễ tìm. Cấu trúc thư mục gợi ý của nhóm: routes cho định tuyến, controllers cho xử lý yêu cầu, services cho nghiệp vụ, và models hoặc repositories cho truy cập dữ liệu.
+
+8. Xử lý lỗi
+
+Middleware xử lý lỗi có bốn tham số (err, req, res, next) và đặt sau cùng: app.use((err, req, res, next) => { console.error(err); res.status(err.status || 500).json({ loi: 'Lỗi máy chủ' }); }). Trong Express 4, lỗi ném ra trong hàm async không tự được bắt, cần gọi next(err) hoặc bọc bằng hàm hỗ trợ; từ Express 5 các hàm xử lý trả về Promise bị từ chối sẽ tự chuyển đến middleware lỗi. Đừng lộ chi tiết lỗi nội bộ như stack trace cho người dùng ở môi trường thật. Thêm một middleware 404 trước middleware lỗi: app.use((req, res) => res.status(404).json({ loi: 'Không tìm thấy' })).
+
+9. Kiểm tra dữ liệu đầu vào
+
+Không bao giờ tin dữ liệu từ máy khách. Dùng thư viện zod: const Schema = z.object({ tieuDe: z.string().min(1).max(200) }); const ket_qua = Schema.safeParse(req.body); nếu không thành công trả 400 kèm chi tiết lỗi. Đưa việc kiểm tra thành middleware tái sử dụng cho nhiều route. Kiểm tra cả kiểu của tham số đường dẫn và truy vấn, như id phải là số nguyên dương.
+
+10. CORS và bảo mật
+
+Với frontend ở origin khác trong lúc phát triển, dùng gói cors: app.use(cors({ origin: 'http://localhost:5173', credentials: true })). Chỉ liệt kê origin cần thiết. Thêm helmet để đặt các header bảo mật, và express-rate-limit để giới hạn số yêu cầu mỗi địa chỉ. Tắt header lộ phiên bản bằng app.disable('x-powered-by'), đã được helmet làm sẵn.
+
+11. Phục vụ tệp tĩnh
+
+app.use(express.static('public')) phục vụ tệp trong thư mục public như ảnh, CSS. Với ứng dụng React đã build, trỏ thư mục dist và thêm route bắt mọi đường dẫn còn lại trả về index.html để định tuyến phía client hoạt động. Trong sản xuất, nên để Nginx hoặc CDN phục vụ tệp tĩnh nếu có thể.
+
+12. Kiểm thử route
+
+Dùng thư viện supertest để gọi trực tiếp ứng dụng mà không cần mở cổng: await request(app).get('/api/cong-viec').expect(200). Tách việc tạo app khỏi app.listen để có thể import app trong kiểm thử. Kiểm thử các trường hợp thành công, dữ liệu sai, không tìm thấy và chưa xác thực.
+
+13. Lỗi thường gặp
+
+Lỗi một: quên express.json() nên req.body undefined. Lỗi hai: quên gọi next() hoặc quên trả phản hồi nên yêu cầu treo. Lỗi ba: gửi phản hồi hai lần gây lỗi Cannot set headers after they are sent, thường do thiếu return sau res.json trong nhánh điều kiện. Lỗi bốn: khai báo route có tham số, như /:id, trước route cố định như /thong-ke nên route cố định không bao giờ khớp. Lỗi năm: dùng tham số chuỗi mà không ép kiểu.
+
+14. Câu hỏi tự kiểm tra
+
+Middleware là gì và vì sao thứ tự quan trọng? Tham số đường dẫn khác tham số truy vấn thế nào? Vì sao phải đặt express.json() trước route? Middleware xử lý lỗi nhận mấy tham số? Làm sao tránh lỗi gửi phản hồi hai lần?

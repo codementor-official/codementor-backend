@@ -1,0 +1,59 @@
+Định tuyến RIP và OSPF
+
+Tài liệu ôn thi của Nhóm Ôn thi Mạng máy tính so sánh hai giao thức định tuyến nội miền RIP và OSPF, dựa trên bài Open Shortest Path First (https://en.wikipedia.org/wiki/Open_Shortest_Path_First) và giáo trình. Đề thi thường yêu cầu so sánh hai giao thức, mô tả cách chọn đường hoặc tính chi phí.
+
+1. Định tuyến là gì
+
+Router quyết định chuyển gói tin ra cổng nào dựa trên bảng định tuyến, trong đó mỗi dòng gồm mạng đích, mặt nạ, chặng kế tiếp (next hop), giao diện ra và metric. Router chọn dòng có tiền tố khớp dài nhất (longest prefix match). Bảng có thể được cấu hình thủ công (định tuyến tĩnh) hoặc học tự động bằng giao thức định tuyến động. Định tuyến tĩnh đơn giản và an toàn cho mạng nhỏ, nhưng không tự thích ứng khi liên kết hỏng.
+
+2. Hệ tự trị và phân loại giao thức
+
+Internet gồm nhiều hệ tự trị (AS), mỗi AS là một tập mạng do một tổ chức quản lý chung, có số hiệu AS. Giao thức định tuyến nội miền (IGP) chạy bên trong một AS: RIP, OSPF, EIGRP, IS-IS. Giao thức định tuyến liên miền (EGP) chạy giữa các AS: BGP. Về thuật toán có hai họ: vector khoảng cách (distance vector) như RIP, và trạng thái liên kết (link state) như OSPF.
+
+3. Vector khoảng cách và RIP
+
+Mỗi router chỉ biết khoảng cách và hướng đi đến các đích, và định kỳ gửi toàn bộ bảng cho các láng giềng. Thuật toán Bellman-Ford: khoảng cách đến đích bằng chi phí đến láng giềng cộng khoảng cách láng giềng báo. RIP (Routing Information Protocol) dùng số chặng (hop count) làm metric, tối đa 15 chặng, giá trị 16 nghĩa là không thể đến. Cập nhật định kỳ mỗi 30 giây qua UDP cổng 520. RIPv1 là có lớp (không gửi mặt nạ), RIPv2 hỗ trợ CIDR và gửi cập nhật bằng multicast 224.0.0.9. Ưu điểm: đơn giản, dễ cấu hình. Nhược điểm: hội tụ chậm, giới hạn 15 chặng, không xét băng thông nên có thể chọn đường chậm hơn nếu ít chặng hơn.
+
+4. Vấn đề đếm đến vô cùng
+
+Khi một liên kết hỏng, thông tin sai có thể quay vòng giữa các router, khoảng cách tăng dần mỗi vòng cập nhật cho đến khi chạm giới hạn 16. Các biện pháp: đặt giới hạn tối đa nhỏ, chia cắt chân trời (split horizon) không quảng bá tuyến ngược lại cổng mà nó được học, đầu độc ngược (poison reverse) quảng bá tuyến đó với metric 16, và cập nhật kích hoạt (triggered update) gửi ngay khi có thay đổi thay vì chờ chu kỳ, cộng thêm bộ đếm giữ (hold-down).
+
+5. Trạng thái liên kết và OSPF
+
+Mỗi router tìm hiểu toàn bộ topo mạng: nó mô tả các liên kết của mình trong thông điệp LSA, tràn (flood) đến mọi router trong vùng, và mọi router xây dựng cơ sở dữ liệu trạng thái liên kết giống hệt nhau. Sau đó mỗi router tự chạy thuật toán Dijkstra để tính cây đường đi ngắn nhất với chính nó là gốc. OSPF chạy trực tiếp trên IP, giao thức số 89, dùng multicast 224.0.0.5 cho mọi router OSPF và 224.0.0.6 cho router chỉ định.
+
+6. Metric của OSPF
+
+OSPF dùng chi phí (cost) dựa trên băng thông: cost bằng băng thông tham chiếu chia cho băng thông của cổng, mặc định băng thông tham chiếu là 100 Mbps. Cổng 100 Mbps có cost 1, cổng 10 Mbps có cost 10. Với liên kết nhanh hơn 100 Mbps như Gigabit, cost đều làm tròn thành 1, nên thực tế cần tăng băng thông tham chiếu. Chi phí của một đường là tổng chi phí các cổng ra dọc đường. Nếu có nhiều đường cùng chi phí nhỏ nhất, OSPF cân bằng tải trên các đường này.
+
+7. Hoạt động của OSPF
+
+Router gửi gói Hello định kỳ, mặc định mỗi 10 giây trên mạng quảng bá, để tìm láng giềng và duy trì quan hệ, nếu không nghe Hello trong thời gian Dead, mặc định 40 giây, thì coi láng giềng mất. Các router thiết lập quan hệ kề (adjacency) và đồng bộ cơ sở dữ liệu bằng gói DBD, LSR, LSU, LSAck. Trên mạng nhiều truy cập như Ethernet, bầu chọn router chỉ định DR và dự phòng BDR để giảm lượng trao đổi, các router khác chỉ thiết lập quan hệ kề với DR và BDR. Router có ID là địa chỉ IPv4 lớn nhất của cổng loopback, hoặc của cổng vật lý đang hoạt động nếu không có loopback, hoặc cấu hình thủ công.
+
+8. Vùng trong OSPF
+
+Mạng lớn được chia thành các vùng (area). Vùng 0 là xương sống (backbone), mọi vùng khác phải nối trực tiếp tới vùng 0. Router biên vùng ABR nối nhiều vùng, router biên AS (ASBR) đưa tuyến từ giao thức khác vào OSPF. Chia vùng giảm kích thước cơ sở dữ liệu, giới hạn phạm vi tràn LSA và rút ngắn thời gian tính toán, giúp OSPF mở rộng cho mạng lớn.
+
+9. Bảng so sánh RIP và OSPF
+
+Thuật toán: RIP dùng vector khoảng cách (Bellman-Ford), OSPF dùng trạng thái liên kết (Dijkstra). Metric: RIP là số chặng, OSPF là chi phí theo băng thông. Giới hạn: RIP tối đa 15 chặng, OSPF không giới hạn thực tế. Hội tụ: RIP chậm, OSPF nhanh. Cập nhật: RIP gửi toàn bộ bảng định kỳ 30 giây, OSPF chỉ gửi thay đổi khi có biến động và làm mới mỗi 30 phút. Tài nguyên: RIP nhẹ, OSPF cần nhiều bộ nhớ và CPU hơn. Phạm vi: RIP cho mạng nhỏ, OSPF cho mạng vừa và lớn. Chuẩn hóa: cả hai là chuẩn mở. Vận chuyển: RIP trên UDP 520, OSPF trên IP giao thức 89.
+
+10. Độ ưu tiên giữa các nguồn tuyến
+
+Khi router học cùng một đích từ nhiều nguồn, nó dùng khoảng cách quản trị (administrative distance): kết nối trực tiếp 0, tĩnh 1, EIGRP nội bộ 90, OSPF 110, RIP 120, BGP bên ngoài 20. Giá trị nhỏ hơn được tin cậy hơn. Vì vậy OSPF thắng RIP khi cùng quảng bá một mạng. Chỉ khi cùng giao thức mới so sánh metric.
+
+11. BGP trong một đoạn
+
+BGP là giao thức vector đường đi giữa các AS, quyết định định tuyến toàn Internet dựa trên chính sách chứ không chỉ khoảng cách. Chạy trên TCP cổng 179. Sự cố cấu hình BGP từng làm nhiều dịch vụ lớn mất kết nối trong nhiều giờ. Trong phạm vi môn học thường chỉ cần biết vai trò và khác biệt với IGP.
+
+12. Ví dụ tính toán đường đi
+
+Giả sử bốn router A, B, C, D. Liên kết A-B băng thông 100 Mbps, B-D 100 Mbps, A-C 10 Mbps và C-D 10 Mbps. Với RIP, đường A-B-D và A-C-D đều hai chặng nên tải chia đều dù đường qua C chậm gấp mười. Với OSPF, cost A-B-D bằng 1 + 1 = 2 còn A-C-D bằng 10 + 10 = 20, nên chọn A-B-D. Đây là ví dụ minh họa lợi thế của metric theo băng thông.
+
+13. Lệnh cấu hình tối thiểu thường gặp
+
+Trên router Cisco, bật RIP: router rip, version 2, network 192.168.1.0. Bật OSPF: router ospf 1, network 192.168.1.0 0.0.0.255 area 0. Kiểm tra bằng show ip route, show ip ospf neighbor và show ip protocols. Đề thực hành thường yêu cầu cấu hình cho các router trong sơ đồ rồi dùng ping kiểm tra liên thông.
+
+14. Câu hỏi tự kiểm tra
+
+Vector khoảng cách khác trạng thái liên kết ở điểm nào? Giới hạn của RIP và ý nghĩa metric 16? Split horizon giải quyết vấn đề gì? OSPF tính đường đi bằng thuật toán nào và metric là gì? Vì sao cần chia vùng và vùng 0 có vai trò gì? Khoảng cách quản trị dùng để làm gì?

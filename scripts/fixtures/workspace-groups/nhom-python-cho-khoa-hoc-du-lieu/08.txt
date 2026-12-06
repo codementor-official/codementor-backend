@@ -1,0 +1,59 @@
+Mẫu notebook cho mini project số 2
+
+Bản nháp của Nhóm Python cho Khoa học dữ liệu, mô tả cấu trúc một notebook Jupyter cho mini project số 2 về giá thuê nhà, dựa trên tài liệu Jupyter (https://docs.jupyter.org/en/latest/). Đang chờ chủ nhóm duyệt trước khi chia sẻ rộng. Mục tiêu là mọi thành viên nộp notebook cùng khung, dễ đọc, dễ chạy lại và dễ nhận xét chéo.
+
+1. Nguyên tắc chung
+
+Notebook là một bài báo ngắn có thể chạy được, không phải nơi nháp lộn xộn. Người đọc cần hiểu câu hỏi, dữ liệu, phương pháp và kết luận mà không phải đoán. Ba tiêu chí chấm của nhóm: tái lập được (chạy từ đầu đến cuối không lỗi), dễ hiểu (có giải thích bằng văn xuôi), và kết luận có dẫn chứng bằng số liệu hoặc biểu đồ.
+
+2. Phần 1: tiêu đề và câu hỏi nghiên cứu
+
+Ô markdown đầu tiên gồm tên dự án, tác giả, ngày và một đoạn tóm tắt hai ba câu. Tiếp theo nêu rõ câu hỏi cần trả lời, ví dụ: những yếu tố nào ảnh hưởng nhiều nhất đến giá thuê căn hộ ở Hà Nội và Thành phố Hồ Chí Minh, và có dự đoán được giá thuê trong sai số dưới hai triệu đồng không. Câu hỏi cụ thể sẽ định hướng mọi phân tích phía sau.
+
+3. Phần 2: nhập thư viện và cấu hình
+
+Một ô code duy nhất ở đầu để import mọi thư viện: pandas, numpy, matplotlib, seaborn và các lớp của scikit-learn. Đặt hạt giống ngẫu nhiên ở đây, ví dụ SEED = 42, và dùng nó khắp nơi để kết quả lặp lại. Cấu hình hiển thị như pd.set_option('display.max_columns', 50) và sns.set_theme. Ghi phiên bản thư viện bằng pd.__version__ để người khác tái lập.
+
+4. Phần 3: nạp và mô tả dữ liệu
+
+Nạp tệp CSV bằng đường dẫn tương đối để notebook chạy được trên máy khác. Mô tả nguồn dữ liệu, ngày thu thập, ý nghĩa từng cột và đơn vị. In shape, head, info và describe. Ghi chú những điểm bất thường ngay khi thấy, chẳng hạn cột diện tích có giá trị 0 hoặc giá thuê âm. Nêu rõ giới hạn của dữ liệu, như chỉ gồm tin đăng chứ không phải giao dịch thực.
+
+5. Phần 4: làm sạch dữ liệu
+
+Mỗi bước làm sạch cần một ô riêng kèm một câu giải thích lý do. Các việc thường gặp: bỏ dòng trùng lặp, chuẩn hóa tên quận bằng strip và lower, ép kiểu số cho cột giá, xử lý giá trị thiếu và loại ngoại lai vô lý. Luôn ghi số dòng trước và sau mỗi bước để người đọc biết đã loại bao nhiêu dữ liệu. Giữ lại bản dữ liệu gốc trong biến riêng và làm việc trên bản sao bằng df.copy().
+
+6. Phần 5: phân tích khám phá
+
+Vẽ phân phối của biến mục tiêu là giá thuê, nhận xét độ lệch phải và cân nhắc biến đổi logarit. Xem giá thuê theo quận bằng boxplot, quan hệ giữa diện tích và giá bằng biểu đồ phân tán, ma trận tương quan giữa các biến số. Mỗi biểu đồ có tiêu đề, nhãn trục kèm đơn vị và một đoạn nhận xét ngắn nêu điều rút ra, không chỉ dán biểu đồ rồi bỏ đó.
+
+7. Phần 6: tạo đặc trưng
+
+Ví dụ đặc trưng giá trên mét vuông, khoảng cách đến trung tâm, cờ có nội thất và nhóm diện tích theo khoảng. Giải thích vì sao đặc trưng mới có thể hữu ích. Cẩn thận không dùng thông tin từ biến mục tiêu để tạo đặc trưng, vì đó là rò rỉ dữ liệu khiến mô hình đẹp giả tạo.
+
+8. Phần 7: mô hình hóa
+
+Tách tập huấn luyện và kiểm tra trước khi làm bất cứ bước nào học từ dữ liệu. Bắt đầu với đường cơ sở đơn giản như dự đoán giá trung vị, rồi hồi quy tuyến tính, sau đó rừng ngẫu nhiên hoặc gradient boosting. Dùng Pipeline kèm ColumnTransformer để xử lý biến số và biến phân loại. Đánh giá bằng kiểm định chéo năm lần, báo cáo MAE, RMSE và R bình phương, kèm độ lệch chuẩn giữa các lần. Bảng so sánh mô hình nên nằm gọn trong một DataFrame.
+
+9. Phần 8: diễn giải kết quả
+
+Đây là phần nhiều bạn bỏ qua. Với mô hình tuyến tính, xem hệ số. Với rừng ngẫu nhiên, xem mức quan trọng của đặc trưng hoặc dùng permutation_importance. Vẽ biểu đồ giá trị dự đoán so với thực tế và biểu đồ phần dư để thấy mô hình sai ở đâu, chẳng hạn kém ở các căn rất đắt. Nêu những hạn chế: dữ liệu theo thời điểm, thiếu yếu tố như tình trạng nhà, khả năng mô hình không áp dụng được cho khu vực khác.
+
+10. Phần 9: kết luận và bước tiếp theo
+
+Trả lời lại câu hỏi ở phần đầu bằng số liệu cụ thể, trong khoảng năm câu. Liệt kê ba hướng cải thiện, như thu thập thêm dữ liệu vị trí, thử mô hình khác hoặc kiểm chứng trên dữ liệu mới. Không kết luận quá mức: tương quan không phải quan hệ nhân quả.
+
+11. Thực hành tốt khi viết notebook
+
+Chạy Restart and Run All trước khi nộp để chắc chắn notebook chạy theo đúng thứ tự từ đầu. Tránh phụ thuộc vào trạng thái ẩn do chạy các ô không theo thứ tự. Mỗi ô code nên làm một việc và ngắn. Đặt tên biến có nghĩa thay vì df2, df3. Đưa các hàm lặp lại vào ô riêng có docstring. Không để lộ khóa API hoặc mật khẩu trong notebook. Xóa đầu ra lớn không cần thiết để tệp gọn, vì tệp ipynb lưu cả kết quả.
+
+12. Quản lý phiên bản và chia sẻ
+
+Lưu notebook vào kho Git của nhóm cùng tệp requirements.txt liệt kê thư viện và phiên bản. Vì ipynb là JSON dài nên khó so sánh, có thể dùng công cụ nbstripout để loại đầu ra trước khi commit, hoặc xuất bản HTML để người khác xem mà không cần cài môi trường. Đặt tên tệp theo quy ước ngay-ten-chu-de, như 2026-12-ten-gia-thue-nha.ipynb.
+
+13. Tiêu chí nhận xét chéo
+
+Người nhận xét trả lời sáu câu hỏi: câu hỏi nghiên cứu có rõ không, bước làm sạch có hợp lý và được giải thích không, biểu đồ có đọc được không, mô hình có đường cơ sở và kiểm định chéo không, có dấu hiệu rò rỉ dữ liệu không, kết luận có bám sát số liệu không. Mỗi câu cho một nhận xét tích cực và một đề xuất cải thiện.
+
+14. Lịch nộp
+
+Hạn nộp bản đầu là cuối tuần thứ hai, trình bày năm phút vào buổi cuối tuần sau đó, nhận xét chéo trong ba ngày và nộp bản cuối ngay sau. Tài liệu này đang ở trạng thái chờ duyệt, thành viên chỉ nên tham khảo sau khi chủ nhóm xác nhận.

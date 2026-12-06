@@ -1,0 +1,59 @@
+Tìm đường ngắn nhất với BFS
+
+Ghi chú của Nhóm Luyện phỏng vấn Thuật toán về duyệt theo chiều rộng (Breadth-First Search, BFS), dựa trên bài Breadth First Search của cp-algorithms (https://cp-algorithms.com/graph/breadth-first-search.html). BFS là thuật toán nền tảng trên đồ thị và lưới, đặc biệt mạnh cho bài tìm đường đi ngắn nhất khi mọi cạnh có cùng chi phí, những bài thường gặp như mê cung, Word Ladder hay Rotting Oranges.
+
+1. Ý tưởng cốt lõi
+
+BFS thăm các đỉnh theo từng lớp khoảng cách từ đỉnh nguồn: trước hết nguồn, rồi mọi đỉnh cách nguồn một cạnh, rồi mọi đỉnh cách hai cạnh, và cứ thế. Cấu trúc dữ liệu là hàng đợi (queue) FIFO: đỉnh nào được phát hiện trước sẽ được xử lý trước. Nhờ đó khi BFS lần đầu chạm tới một đỉnh, đường đi tìm được có số cạnh ít nhất. Tính chất này không đúng với DFS.
+
+2. Mã giả chuẩn
+
+dist là mảng khởi tạo vô cùng, dist[nguồn] = 0, đưa nguồn vào hàng đợi. Trong khi hàng đợi chưa rỗng: lấy đỉnh u ở đầu hàng đợi; với mỗi đỉnh kề v của u: nếu dist[v] còn vô cùng thì gán dist[v] = dist[u] + 1, ghi parent[v] = u và đưa v vào hàng đợi. Mảng dist đồng thời làm vai trò mảng đã thăm. Độ phức tạp O(V + E) thời gian, O(V) bộ nhớ, với V là số đỉnh và E là số cạnh khi dùng danh sách kề.
+
+3. Đánh dấu đã thăm đúng thời điểm
+
+Lỗi phổ biến là đánh dấu đã thăm lúc lấy ra khỏi hàng đợi thay vì lúc đưa vào. Khi đó cùng một đỉnh có thể bị đưa vào hàng đợi nhiều lần, làm tăng thời gian và trong lưới lớn có thể dẫn đến tràn bộ nhớ hoặc quá thời gian. Quy tắc: đánh dấu ngay khi đưa vào hàng đợi.
+
+4. Truy vết đường đi
+
+Để in đường đi thay vì chỉ độ dài, lưu parent[v] khi phát hiện v. Sau BFS, lần ngược từ đích bằng parent cho tới nguồn, rồi đảo ngược danh sách. Nếu dist[đích] còn vô cùng thì không có đường. Với đề chỉ cần độ dài, bỏ qua parent cho gọn.
+
+5. BFS theo từng lớp
+
+Nhiều bài cần biết số bước, nên xử lý theo từng lớp: tại mỗi vòng ngoài, ghi size = số phần tử hiện có trong hàng đợi và xử lý đúng size phần tử đó, rồi tăng bước thêm một. Cách này tránh dùng mảng dist và hợp cho bài mô phỏng theo thời gian như Rotting Oranges, nơi mỗi phút là một lớp. Mẫu: while queue: for _ in range(len(queue)): pop, mở rộng; steps += 1.
+
+6. BFS trên lưới
+
+Lưới ma trận là đồ thị ngầm: mỗi ô là một đỉnh, kề với bốn ô lân cận (trên, dưới, trái, phải), hoặc tám ô nếu tính cả chéo. Khai báo mảng hướng đi dirs = [(1,0), (-1,0), (0,1), (0,-1)] rồi duyệt. Phải kiểm tra biên 0 <= r < số hàng và 0 <= c < số cột, ô không phải tường, và chưa thăm. Ví dụ bài mê cung: tìm số bước ít nhất từ góc trên trái đến góc dưới phải, ô 1 là tường, ô 0 là đường. Bắt đầu từ (0, 0) với dist 1 nếu đếm cả ô đầu, đáp án là dist của ô đích hoặc -1 nếu không tới được.
+
+7. BFS nhiều nguồn
+
+Khi có nhiều điểm xuất phát đồng thời, đưa tất cả vào hàng đợi từ đầu với khoảng cách 0. Thuật toán tự tính khoảng cách đến nguồn gần nhất cho mọi ô. Bài tiêu biểu: Rotting Oranges, nơi mọi quả cam thối lan sang cam tươi ở bốn hướng mỗi phút, đáp án là số phút cho tới khi hết cam tươi, hoặc -1 nếu còn cam không thể bị lan tới. Bài 01 Matrix tính khoảng cách đến số 0 gần nhất cũng làm bằng BFS nhiều nguồn, rất gọn so với chạy BFS riêng cho từng ô.
+
+8. Bài Word Ladder
+
+Cho từ bắt đầu, từ kết thúc và từ điển, mỗi bước đổi đúng một chữ cái để được một từ nằm trong từ điển, tìm số bước ít nhất. Đồ thị ngầm: mỗi từ là một đỉnh, hai từ kề nhau nếu khác đúng một ký tự. Để sinh các từ kề nhanh, thay từng vị trí bằng mỗi chữ cái a đến z rồi kiểm tra có trong tập từ điển không, độ phức tạp khoảng O(N nhân L nhân 26) với N từ, độ dài L. Thêm tối ưu BFS hai chiều: chạy đồng thời từ đầu và từ cuối, luôn mở rộng phía có ít đỉnh hơn.
+
+9. BFS trên đồ thị có trọng số 0 và 1
+
+Khi trọng số cạnh chỉ có 0 hoặc 1, dùng BFS 0-1 với hàng đợi hai đầu (deque): cạnh trọng số 0 đẩy vào đầu, cạnh trọng số 1 đẩy vào cuối. Độ phức tạp O(V + E), nhanh hơn Dijkstra. Với trọng số nguyên nhỏ bất kỳ có thể mở rộng thành nhiều hàng đợi. Với trọng số không âm tùy ý, phải dùng Dijkstra với hàng đợi ưu tiên.
+
+10. Các ứng dụng khác của BFS
+
+Kiểm tra đồ thị hai phía bằng cách tô màu xen kẽ theo lớp. Tìm thành phần liên thông. Tìm chu trình ngắn nhất trong đồ thị vô hướng không trọng số. Duyệt cây theo tầng (level order traversal). Tính độ sâu và đường kính cây. Tìm đường đi trong trò chơi đố như trượt ô số, mỗi trạng thái bàn cờ là một đỉnh. Phát hiện khả năng khoảng cách trong mạng xã hội, ví dụ bậc kết nối giữa hai người.
+
+11. So sánh BFS và DFS
+
+BFS dùng hàng đợi, thăm theo lớp, tìm đường ngắn nhất theo số cạnh, tốn bộ nhớ theo độ rộng lớn nhất của đồ thị. DFS dùng ngăn xếp hoặc đệ quy, đi sâu hết một nhánh mới quay lại, tiết kiệm bộ nhớ theo độ sâu, hợp bài về thành phần liên thông, chu trình, sắp xếp topo, quay lui. Quy tắc chọn: cần đường ngắn nhất không trọng số hoặc từng lớp thì BFS, cần khám phá toàn bộ cấu trúc hoặc thử mọi phương án thì DFS.
+
+12. Cài đặt hàng đợi hiệu quả
+
+Trong Python, dùng collections.deque với popleft O(1), tránh list.pop(0) vì O(n). Trong Java dùng ArrayDeque hoặc LinkedList cài đặt Queue. Trong C++ dùng std::queue. Trong JavaScript mảng shift có thể O(n) ở bản cũ, nên dùng chỉ số đầu hàng thay vì shift cho dữ liệu lớn.
+
+13. Lỗi thường gặp
+
+Đánh dấu đã thăm muộn gây trùng lặp. Quên kiểm tra biên lưới. Dùng DFS cho bài đường ngắn nhất. Quên trường hợp nguồn bằng đích, đáp án 0. Không xử lý đồ thị không liên thông nên dist của đích còn vô cùng. Sai thứ tự (hàng, cột) khi khai báo hướng đi. Khi lưới lớn dùng đệ quy thay vì hàng đợi gây tràn ngăn xếp.
+
+14. Câu hỏi tự kiểm tra
+
+Vì sao BFS đảm bảo đường ngắn nhất theo số cạnh? Độ phức tạp của BFS là bao nhiêu? Vì sao phải đánh dấu đã thăm khi đưa vào hàng đợi? BFS nhiều nguồn khác BFS thường thế nào? BFS 0-1 dùng cấu trúc dữ liệu nào?

@@ -1,0 +1,59 @@
+Fetch API trong thực tế
+
+Ghi chú của Nhóm Lập trình Web Fullstack dựa trên bài Using the Fetch API của MDN (https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API/Using_Fetch). Fetch là API gốc của trình duyệt và Node.js từ phiên bản 18 để gọi HTTP, trả về Promise. Tài liệu này tập trung vào những điều dễ sai khi dùng fetch trong ứng dụng React của nhóm.
+
+1. Cú pháp cơ bản
+
+const res = await fetch('/api/cong-viec'); const du_lieu = await res.json();. fetch trả về Promise phân giải thành đối tượng Response ngay khi nhận được header, chưa cần chờ body. Gọi res.json() để đọc body thành JSON, cũng là Promise. Các phương thức đọc body khác gồm text(), blob(), arrayBuffer() và formData(). Mỗi body chỉ đọc được một lần, nếu cần đọc hai lần phải gọi res.clone() trước.
+
+2. Điều quan trọng nhất: fetch không ném lỗi với mã 4xx và 5xx
+
+Promise của fetch chỉ bị từ chối (reject) khi có lỗi mạng, như mất kết nối hay không phân giải được tên miền. Phản hồi 404 hay 500 vẫn là thành công về mặt Promise. Vì vậy phải kiểm tra res.ok (true khi mã từ 200 đến 299) hoặc res.status. Mẫu chuẩn: if (!res.ok) throw new Error('HTTP ' + res.status). Quên bước này là lỗi phổ biến nhất của người mới, dẫn đến việc cố gọi res.json() trên trang lỗi HTML và nhận SyntaxError khó hiểu.
+
+3. Gửi dữ liệu JSON
+
+await fetch('/api/cong-viec', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tieuDe: 'Viết báo cáo' }) }). Nếu quên header Content-Type, nhiều máy chủ không phân tích được body. Cho PUT, PATCH và DELETE chỉ cần đổi method. Với DELETE thường phản hồi 204 không có body, nên đừng gọi res.json() trong trường hợp đó.
+
+4. Gửi biểu mẫu và tệp
+
+Với tệp, dùng FormData: const fd = new FormData(); fd.append('anh', tep); fetch(url, { method: 'POST', body: fd }). Không tự đặt Content-Type, trình duyệt sẽ thêm multipart/form-data cùng chuỗi ranh giới boundary đúng. Tự đặt thủ công làm hỏng boundary. Với dữ liệu mã hóa dạng biểu mẫu thông thường dùng new URLSearchParams({ a: 1 }) làm body.
+
+5. Truyền tham số truy vấn
+
+Dùng URLSearchParams để mã hóa an toàn: const q = new URLSearchParams({ trang: 2, tu_khoa: 'báo cáo' }); fetch('/api/cong-viec?' + q). Tránh tự nối chuỗi vì ký tự đặc biệt như & hoặc dấu cách sẽ phá hỏng URL hoặc gây lỗ hổng chèn tham số.
+
+6. Gửi cookie và xác thực
+
+Mặc định fetch chỉ gửi cookie cho cùng origin (credentials: 'same-origin'). Với yêu cầu chéo origin có cookie, đặt credentials: 'include' và máy chủ phải trả Access-Control-Allow-Credentials: true cùng origin cụ thể. Với token, gửi qua header Authorization: Bearer cùng token. Đừng nối token vào URL vì nó sẽ lọt vào nhật ký máy chủ và lịch sử trình duyệt.
+
+7. Hủy yêu cầu bằng AbortController
+
+const ac = new AbortController(); fetch(url, { signal: ac.signal }); ac.abort() hủy yêu cầu, và Promise bị từ chối với lỗi tên AbortError. Cần thiết khi người dùng gõ tìm kiếm liên tục và chỉ muốn kết quả của lần gõ cuối, hoặc khi component bị gỡ trước khi yêu cầu xong. Trong React, tạo AbortController trong useEffect và gọi abort trong hàm dọn dẹp. Với giới hạn thời gian dùng AbortSignal.timeout(5000), hủy sau năm giây.
+
+8. Mẫu bọc fetch dùng chung
+
+Nhóm viết một hàm api() dùng chung: thêm tiền tố địa chỉ gốc, tự đặt Content-Type khi body là đối tượng, tự thêm Authorization, kiểm tra res.ok, đọc thông điệp lỗi từ body nếu có và ném một lỗi có thuộc tính status. Nhờ vậy các component chỉ việc await api('/cong-viec') và bắt lỗi ở một nơi, thay vì lặp lại kiểm tra ở mọi chỗ. Cũng nên xử lý riêng mã 401 để chuyển người dùng về trang đăng nhập hoặc làm mới token.
+
+9. Quản lý trạng thái tải trong React
+
+Một component gọi API cần ba trạng thái: đang tải, lỗi và dữ liệu. Mẫu: const [du_lieu, setDuLieu] = useState(null); const [loi, setLoi] = useState(null); const [dangTai, setDangTai] = useState(true). Trong useEffect gọi fetch với signal, cập nhật state khi xong, và bỏ qua AbortError. Thư viện như TanStack Query hay SWR xử lý giúp việc này kèm lưu đệm, thử lại và đồng bộ, nên dự án lớn nên dùng thay vì tự viết.
+
+10. Điều kiện chạy đua (race condition)
+
+Nếu gửi yêu cầu A rồi B và A phản hồi sau B, giao diện sẽ hiển thị dữ liệu cũ của A, sai với lựa chọn mới nhất. Cách tránh: hủy yêu cầu cũ bằng AbortController, hoặc dùng cờ bỏ qua kết quả trong hàm dọn dẹp của effect. Đây là lỗi tinh vi chỉ xuất hiện khi mạng chậm.
+
+11. Xử lý lỗi mạng và thử lại
+
+Bọc trong try/catch để bắt lỗi mạng. Với yêu cầu idempotent như GET có thể thử lại vài lần với độ trễ tăng dần (exponential backoff), nhưng với POST phải cẩn thận để không tạo bản ghi trùng; dùng khóa idempotency nếu máy chủ hỗ trợ. Hiển thị thông báo thân thiện và nút thử lại cho người dùng thay vì để trống.
+
+12. Đọc luồng và tải lên có tiến độ
+
+res.body là ReadableStream, cho phép xử lý dữ liệu lớn từng phần, như hiển thị phản hồi AI theo từng đoạn. Fetch không có sự kiện tiến độ tải lên, nếu cần thanh tiến độ khi upload hãy dùng XMLHttpRequest hoặc thư viện như axios.
+
+13. So sánh với axios
+
+axios tự ném lỗi với mã không thành công, tự phân tích JSON, hỗ trợ bộ chặn (interceptor) và tiến độ upload. Đổi lại thêm một phụ thuộc. Fetch đã đủ cho phần lớn nhu cầu nếu bạn viết một lớp bọc mỏng như ở trên. Quyết định của nhóm: dùng fetch cộng lớp bọc api() của dự án.
+
+14. Câu hỏi tự kiểm tra
+
+Vì sao fetch không ném lỗi với mã 404? Khi gửi FormData có nên đặt Content-Type thủ công không? credentials: 'include' dùng khi nào? AbortController giúp tránh lỗi nào? Race condition trong gọi API là gì?

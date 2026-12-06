@@ -1,0 +1,59 @@
+Bắt gói tin với Wireshark
+
+Bản nháp của Nhóm Ôn thi Mạng máy tính về cách bắt và phân tích gói tin bằng Wireshark, dựa trên Wireshark User's Guide (https://www.wireshark.org/docs/wsug_html_chunked/). Đang chờ chủ nhóm duyệt. Bài thực hành này giúp nhìn thấy tận mắt các khái niệm trong lý thuyết như bắt tay ba bước, truy vấn DNS và bắt tay TLS, rất hữu ích cho việc ôn thi.
+
+1. Wireshark là gì
+
+Wireshark là công cụ phân tích giao thức mã nguồn mở, bắt các gói tin đi qua một giao diện mạng và hiển thị chi tiết từng tầng giao thức. Nó dựa trên thư viện bắt gói libpcap hoặc Npcap trên Windows, và lưu tệp ở định dạng pcap hoặc pcapng. Phiên bản dòng lệnh là tshark. Chỉ bắt gói trên mạng của bạn hoặc mạng được cho phép, vì ghi lại lưu lượng của người khác mà không có sự đồng ý là vi phạm quy định và pháp luật.
+
+2. Giao diện chính
+
+Cửa sổ chia ba ngăn. Ngăn danh sách gói hiển thị mỗi gói một dòng với số thứ tự, thời gian, địa chỉ nguồn, địa chỉ đích, giao thức, độ dài và thông tin tóm tắt. Ngăn chi tiết gói phân rã gói đang chọn theo từng tầng: Frame, Ethernet, IP, TCP, ứng dụng. Ngăn byte thô hiển thị nội dung dạng hex và ASCII. Chọn một trường ở ngăn chi tiết sẽ làm nổi bật các byte tương ứng.
+
+3. Bắt gói đầu tiên
+
+Chọn giao diện mạng đang hoạt động, như Wi-Fi hoặc Ethernet, bấm biểu tượng bắt đầu, thực hiện thao tác cần quan sát như mở một trang web, rồi bấm dừng. Hạn chế lượng gói bằng bộ lọc bắt (capture filter) cú pháp BPF đặt trước khi bắt, như host 192.168.1.10 hoặc tcp port 443. Bộ lọc bắt loại bỏ gói ngay từ đầu nên tệp nhỏ, còn bộ lọc hiển thị chỉ ẩn gói đã bắt.
+
+4. Bộ lọc hiển thị
+
+Cú pháp của Wireshark khác BPF. Ví dụ ip.addr == 192.168.1.10 lọc mọi gói liên quan đến địa chỉ, ip.src và ip.dst lọc theo chiều. tcp.port == 443 lọc theo cổng. http, dns, tls lọc theo giao thức. Kết hợp bằng and, or, not hoặc &&, ||, !. Ví dụ dns.qry.name contains "example" tìm truy vấn chứa chuỗi. tcp.flags.syn == 1 and tcp.flags.ack == 0 chỉ lấy đoạn SYN đầu tiên của các kết nối. Thanh lọc chuyển sang màu xanh khi cú pháp đúng, đỏ khi sai.
+
+5. Quan sát bắt tay ba bước
+
+Lọc tcp.flags.syn == 1 để thấy các đoạn SYN. Chọn một kết nối rồi dùng chuột phải và chọn Follow, TCP Stream, hoặc lọc theo tcp.stream eq 0. Ba gói đầu của luồng là SYN, SYN-ACK và ACK. Ở mỗi gói, mở phần TCP để xem số thứ tự (Sequence Number) và số xác nhận (Acknowledgment Number). Mặc định Wireshark hiển thị số thứ tự tương đối bắt đầu từ 0 cho dễ đọc, có thể tắt trong tùy chọn giao thức TCP để thấy giá trị thật. Quan sát tùy chọn MSS, SACK permitted, Window Scale trong gói SYN. Ở cuối luồng sẽ thấy các gói FIN và ACK, hoặc RST nếu bị hủy đột ngột.
+
+6. Quan sát DNS
+
+Lọc dns, sau đó gõ một tên miền chưa truy cập vào trình duyệt. Bạn thấy truy vấn từ máy bạn qua UDP cổng 53 và phản hồi chứa các bản ghi trong phần Answers với TTL. Dùng dns.flags.response == 1 chỉ lấy phản hồi và dns.qry.type == 28 cho truy vấn AAAA. Thử nslookup với các loại bản ghi MX hoặc TXT để thấy sự khác nhau. Quan sát thời gian giữa truy vấn và phản hồi ở cột thời gian.
+
+7. Quan sát HTTP và TLS
+
+Với HTTP không mã hóa, lọc http để đọc trực tiếp dòng yêu cầu như GET /index.html, các header và mã phản hồi. Với HTTPS, lọc tls: bạn thấy Client Hello, Server Hello, và chứng chỉ ở dạng rõ trong TLS 1.2, còn dữ liệu ứng dụng là Application Data đã mã hóa. Trong Client Hello có thể đọc tên máy chủ SNI, các bộ mã hóa được đề nghị. Muốn giải mã lưu lượng TLS của chính trình duyệt trong lab, có thể đặt biến môi trường SSLKEYLOGFILE rồi trỏ Wireshark tới tệp đó trong tùy chọn TLS, nhưng chỉ làm với lưu lượng của chính bạn.
+
+8. Quan sát ICMP và ARP
+
+Lọc icmp rồi chạy ping để thấy Echo Request và Echo Reply với thời gian khứ hồi, hoặc traceroute để thấy các thông điệp Time Exceeded từ từng router khi TTL giảm về 0. Lọc arp để thấy máy hỏi ai có địa chỉ IP này, hãy cho tôi biết địa chỉ MAC và câu trả lời. Xóa bộ đệm ARP rồi ping lại để thấy lại trao đổi này, làm rõ vai trò của ARP giữa tầng 2 và tầng 3.
+
+9. Phân tích sự cố bằng thống kê
+
+Menu Statistics có nhiều công cụ. Conversations liệt kê các cặp giao tiếp theo lưu lượng. Protocol Hierarchy cho biết tỷ lệ từng giao thức. IO Graphs vẽ lưu lượng theo thời gian. Mục Analyze, Expert Information cảnh báo các dấu hiệu như truyền lại, ACK trùng, cửa sổ đầy, gói ngoài thứ tự. Bộ lọc tcp.analysis.retransmission chỉ lấy các gói truyền lại, giúp thấy mạng mất gói. tcp.analysis.zero_window cho thấy người nhận quá tải bộ đệm.
+
+10. Đo thời gian khứ hồi và độ trễ
+
+Trong chi tiết TCP, trường tcp.analysis.ack_rtt cho thời gian khứ hồi của từng cặp gói và xác nhận. Biểu đồ Statistics, TCP Stream Graphs, Round Trip Time vẽ biến thiên. Đổi cột thời gian sang thời gian kể từ gói trước trong cùng luồng (tcp.time_delta) để dễ thấy khoảng dừng. Khi trang web chậm, xem độ trễ nằm ở DNS, bắt tay TCP, bắt tay TLS hay thời gian chờ phản hồi từ máy chủ.
+
+11. Lưu và chia sẻ kết quả
+
+Lưu tệp pcapng để phân tích lại. Có thể xuất các gói được lọc, xuất đối tượng HTTP, hoặc trích dữ liệu đã theo dõi luồng. Trước khi chia sẻ tệp bắt gói cho người khác, nhớ rằng nó có thể chứa mật khẩu, cookie và dữ liệu cá nhân ở các giao thức không mã hóa. Làm sạch hoặc chỉ chia sẻ lưu lượng của môi trường thử nghiệm.
+
+12. Bài thực hành đề xuất
+
+Bài một: bắt một lần truy cập trang web, tìm ba gói bắt tay TCP, ghi số thứ tự và xác nhận, đối chiếu với lý thuyết. Bài hai: bắt DNS khi truy cập tên miền mới, ghi TTL của câu trả lời. Bài ba: chạy ping và traceroute, giải thích từng dòng ICMP. Bài bốn: tìm Client Hello và ghi lại SNI và bộ mã hóa. Bài năm: giả lập mất gói bằng tc netem trên Linux và quan sát truyền lại.
+
+13. Lưu ý đạo đức và pháp lý
+
+Chỉ phân tích lưu lượng trên mạng của mình hoặc được cho phép bằng văn bản. Không bắt gói trên Wi-Fi công cộng để đọc dữ liệu của người khác. Với bài thực hành của lớp, dùng mạng phòng lab hoặc máy ảo do giảng viên cung cấp.
+
+14. Trạng thái và câu hỏi tự kiểm tra
+
+Tài liệu đang chờ chủ nhóm duyệt. Câu hỏi tự kiểm tra: bộ lọc bắt khác bộ lọc hiển thị thế nào? Làm sao thấy bắt tay ba bước trong Wireshark? Vì sao số thứ tự hiển thị bắt đầu từ 0? Làm sao phát hiện mất gói trong tệp bắt? Vì sao không đọc được nội dung HTTPS?

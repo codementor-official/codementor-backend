@@ -1,0 +1,65 @@
+Vẽ biểu đồ với Matplotlib pyplot
+
+Ghi chú của Nhóm Python cho Khoa học dữ liệu dựa trên hướng dẫn Pyplot tutorial của Matplotlib (https://matplotlib.org/stable/tutorials/pyplot.html). Quy ước: import matplotlib.pyplot as plt và import numpy as np. Mục tiêu là vẽ được các loại biểu đồ phổ biến và chỉnh nhãn, màu, bố cục để biểu đồ đọc được.
+
+1. Hai cách dùng Matplotlib
+
+Cách thứ nhất là giao diện pyplot kiểu trạng thái, gọi plt.plot, plt.xlabel liên tiếp và thư viện tự tạo figure, axes hiện hành. Cách thứ hai là giao diện hướng đối tượng, tạo fig, ax = plt.subplots() rồi gọi ax.plot, ax.set_xlabel. Nhóm khuyên dùng cách thứ hai cho mọi thứ ngoài thử nghiệm nhanh, vì rõ ràng và dễ kiểm soát khi có nhiều biểu đồ con.
+
+2. Figure và Axes
+
+Figure là toàn bộ cửa sổ hoặc ảnh, Axes là một vùng vẽ với trục tọa độ riêng. Một figure có thể chứa nhiều axes. plt.subplots(2, 3, figsize=(12, 6)) tạo lưới hai hàng ba cột và trả về mảng axes. figsize tính bằng inch, dpi quyết định độ phân giải khi lưu. Gọi fig.tight_layout() hoặc dùng constrained_layout=True để các nhãn không đè lên nhau.
+
+3. Biểu đồ đường
+
+x = np.linspace(0, 10, 100); ax.plot(x, np.sin(x)) vẽ đường. Tham số thường dùng gồm color, linewidth, linestyle ('-', '--', ':', '-.'), marker ('o', 's', '^') và label. Chuỗi định dạng nhanh 'ro--' nghĩa là màu đỏ, điểm tròn và nét đứt. Gọi ax.legend() để hiển thị chú giải từ các label. Có thể vẽ nhiều đường trên cùng axes bằng nhiều lệnh plot.
+
+4. Biểu đồ phân tán
+
+ax.scatter(x, y, s=kích_thước, c=màu, alpha=độ_trong) vẽ các điểm rời. Tham số c có thể là mảng giá trị để tô màu theo biến thứ ba kèm thanh màu fig.colorbar. Khi có hàng nghìn điểm chồng nhau, giảm alpha xuống khoảng 0,3 hoặc dùng ax.hexbin để gộp thành ô lục giác theo mật độ. Biểu đồ phân tán phù hợp để xem mối quan hệ giữa hai biến số.
+
+5. Biểu đồ cột
+
+ax.bar(nhãn, giá_trị) vẽ cột dọc, ax.barh cho cột ngang rất hợp khi nhãn dài. Để vẽ nhóm cột cạnh nhau, tính vị trí x lệch nhau bằng độ rộng cột. Cột chồng dùng tham số bottom. Quy tắc quan trọng: trục giá trị của biểu đồ cột phải bắt đầu từ 0, nếu không độ chênh lệch bị phóng đại gây hiểu sai. Sắp xếp cột theo giá trị giúp dễ so sánh hơn thứ tự bảng chữ cái, trừ khi nhãn có thứ tự tự nhiên như tháng.
+
+6. Biểu đồ phân phối
+
+ax.hist(dữ_liệu, bins=30) vẽ histogram cho thấy phân bố của biến số, và số bins ảnh hưởng đáng kể tới hình dạng nên hãy thử vài giá trị. ax.boxplot(dữ_liệu) cho hộp râu hiển thị trung vị, tứ phân vị và các điểm ngoại lai, thuận tiện so sánh phân phối giữa nhiều nhóm. Seaborn có sẵn violinplot và kdeplot, nhưng Matplotlib đã đủ để bắt đầu.
+
+7. Nhãn, tiêu đề và trục
+
+ax.set_title, ax.set_xlabel, ax.set_ylabel đặt chữ. ax.set_xlim và ax.set_ylim giới hạn khoảng trục. ax.set_xticks cùng ax.set_xticklabels đặt vạch chia tùy ý, và tham số rotation=45 xoay nhãn dài. ax.grid(True, alpha=0.3) bật lưới mờ. Luôn ghi đơn vị trong nhãn trục, ví dụ Doanh thu (triệu đồng). Với tiếng Việt, kiểm tra font hỗ trợ dấu để tránh ô vuông: plt.rcParams['font.family'] = 'DejaVu Sans' là lựa chọn có sẵn.
+
+8. Màu sắc và bảng màu
+
+Có thể truyền tên màu ('tab:blue'), mã hex ('#2a9d8f') hoặc bộ ba RGB. Chu kỳ màu mặc định tab10 gồm mười màu. Với dữ liệu liên tục, chọn colormap tuần tự như 'viridis' hoặc 'plasma', vốn nhìn đều theo độ sáng và thân thiện với người mù màu. Tránh 'jet' vì tạo ảo giác biên. Với dữ liệu có điểm giữa như chênh lệch dương âm, dùng bảng màu phân kỳ như 'coolwarm'.
+
+9. Chú thích và đánh dấu
+
+ax.annotate('Đỉnh', xy=(x0, y0), xytext=(x1, y1), arrowprops=dict(arrowstyle='->')) thêm chú thích có mũi tên vào điểm quan trọng. ax.axhline(y, linestyle='--') và ax.axvline vẽ đường tham chiếu ngang dọc như mức trung bình. ax.fill_between vùng tô giữa hai đường, hữu ích để thể hiện khoảng tin cậy. ax.text đặt chữ ở tọa độ bất kỳ.
+
+10. Trục kép và thang logarit
+
+ax2 = ax.twinx() tạo trục y thứ hai dùng chung trục x, hợp khi hai đại lượng khác đơn vị, nhưng đừng lạm dụng vì dễ gây hiểu nhầm. ax.set_yscale('log') chuyển sang thang logarit cho dữ liệu trải qua nhiều bậc độ lớn như doanh thu hay dân số.
+
+11. Lưu biểu đồ
+
+fig.savefig('bieu_do.png', dpi=200, bbox_inches='tight') lưu ảnh, trong đó bbox_inches='tight' cắt khoảng trắng thừa. Dùng định dạng .svg hoặc .pdf cho ảnh vector sắc nét khi chèn vào báo cáo. Gọi savefig trước plt.show(), vì sau show figure có thể bị đóng.
+
+12. Vẽ trực tiếp từ pandas
+
+df.plot(x='thang', y='doanh_thu', kind='line') dùng Matplotlib phía sau và trả về axes để tiếp tục chỉnh: ax = df.plot(...); ax.set_ylabel('...'). df['cot'].hist(), df.plot.bar(), df.plot.scatter(x, y) rất tiện cho khám phá nhanh. Truyền ax=ax để vẽ lên axes có sẵn trong lưới biểu đồ con.
+
+13. Nguyên tắc thiết kế biểu đồ dễ đọc
+
+Mỗi biểu đồ nên nêu một thông điệp, có tiêu đề diễn đạt thông điệp đó. Giảm mực thừa: bỏ viền trên và phải bằng ax.spines, lưới mờ, ít màu. Chọn loại biểu đồ theo câu hỏi: đường cho xu hướng theo thời gian, cột cho so sánh hạng mục, phân tán cho tương quan, histogram cho phân phối. Tránh biểu đồ tròn khi có nhiều hơn bốn năm phần.
+
+14. Câu hỏi tự kiểm tra
+
+Figure và Axes khác nhau thế nào? Vì sao nên dùng giao diện hướng đối tượng? Khi nào dùng hexbin thay cho scatter? Vì sao trục biểu đồ cột phải bắt đầu từ 0? Hai tham số nào giúp lưu ảnh sắc nét và không thừa lề?
+
+15. Ví dụ dựng một biểu đồ trình bày hoàn chỉnh
+
+Bài toán: vẽ doanh thu theo tháng của hai chi nhánh để trình bày trước nhóm. Bước một, tạo figure bằng fig, ax = plt.subplots(figsize=(9, 5), dpi=120). Bước hai, vẽ hai đường bằng ax.plot(thang, hanoi, color='#1d4ed8', marker='o', label='Hà Nội') và ax.plot(thang, danang, color='#ea580c', marker='s', label='Đà Nẵng'). Bước ba, đặt tiêu đề nêu thông điệp thay vì mô tả suông: ax.set_title('Đà Nẵng đuổi kịp Hà Nội vào tháng 6', loc='left', fontsize=14). Bước bốn, ghi nhãn trục ax.set_ylabel('Doanh thu (triệu đồng)') và ax.set_xlabel('Tháng'). Bước năm, thêm lưới mờ ax.grid(axis='y', alpha=0.3), bỏ viền thừa bằng ax.spines[['top', 'right']].set_visible(False) và hiển thị chú giải ax.legend(frameon=False). Bước sáu, chú thích điểm giao nhau bằng ax.annotate. Bước cuối, fig.savefig('doanh_thu_thang.png', bbox_inches='tight').
+
+Khi trình bày, nhóm thống nhất dùng chữ đủ lớn để người ngồi cuối phòng đọc được, tối đa ba màu, và luôn đính kèm nguồn dữ liệu ở góc dưới bằng fig.text. Một biểu đồ tốt có thể hiểu được trong khoảng mười giây mà không cần người trình bày giải thích thêm.

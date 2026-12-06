@@ -1,0 +1,65 @@
+GroupBy trong pandas: tách, áp dụng, gộp
+
+Ghi chú của Nhóm Python cho Khoa học dữ liệu dựa trên phần Group by: split-apply-combine của pandas (https://pandas.pydata.org/docs/user_guide/groupby.html). Dữ liệu ví dụ là bảng ban_hang gồm các cột vung (Bắc, Trung, Nam), san_pham, so_luong, doanh_thu và ngay.
+
+1. Mô hình tách, áp dụng, gộp
+
+groupby thực hiện ba bước. Tách (split): chia DataFrame thành các nhóm theo giá trị của một hoặc nhiều cột. Áp dụng (apply): tính một phép toán độc lập cho từng nhóm, như tổng, trung bình, đếm hoặc biến đổi. Gộp (combine): ghép các kết quả thành một cấu trúc dữ liệu mới. Đây là phiên bản pandas của GROUP BY trong SQL, nhưng linh hoạt hơn.
+
+2. Cú pháp cơ bản
+
+df.groupby('vung') tạo đối tượng DataFrameGroupBy, chưa tính gì cả cho tới khi gọi một phép tổng hợp. df.groupby('vung')['doanh_thu'].sum() cho tổng doanh thu mỗi vùng, trả về Series có index là tên vùng. df.groupby('vung')['doanh_thu'].mean(), .count(), .min(), .max(), .std(), .median() hoạt động tương tự. Nhóm theo nhiều cột: df.groupby(['vung', 'san_pham'])['doanh_thu'].sum() cho kết quả có MultiIndex hai cấp.
+
+3. Đặt as_index và reset_index
+
+Theo mặc định các cột nhóm trở thành index của kết quả. Khi cần DataFrame phẳng để tiếp tục xử lý hoặc xuất, dùng df.groupby('vung', as_index=False)['doanh_thu'].sum() hoặc gọi .reset_index() ở cuối. Với MultiIndex, unstack() xoay cấp trong cùng thành cột, tạo bảng chéo như hàng là vùng và cột là sản phẩm.
+
+4. agg: nhiều thống kê một lúc
+
+Phương thức agg nhận tên hàm, danh sách hàm hoặc từ điển. df.groupby('vung')['doanh_thu'].agg(['sum', 'mean', 'count']) cho ba cột thống kê. Cú pháp đặt tên cột kết quả rất tiện: df.groupby('vung').agg(tong_dt=('doanh_thu', 'sum'), tb_sl=('so_luong', 'mean'), so_don=('doanh_thu', 'count')). Mỗi đối số là cặp (cột nguồn, hàm), tên đối số là tên cột đầu ra. Có thể truyền hàm tùy chỉnh, ví dụ lambda s: s.max() - s.min() cho khoảng biến thiên, tuy chậm hơn hàm dựng sẵn.
+
+5. transform: giữ nguyên kích thước
+
+Khác agg rút gọn mỗi nhóm thành một dòng, transform trả kết quả cùng kích thước với dữ liệu gốc, mỗi dòng nhận giá trị tính cho nhóm của nó. Ví dụ thêm cột tỷ lệ doanh thu trên tổng vùng: df['ty_le'] = df['doanh_thu'] / df.groupby('vung')['doanh_thu'].transform('sum'). Hay điền giá trị thiếu bằng trung vị theo vùng: df['gia'] = df['gia'].fillna(df.groupby('vung')['gia'].transform('median')). Chuẩn hóa z-score theo nhóm: transform(lambda s: (s - s.mean()) / s.std()). Đây là công cụ mạnh thay thế vòng lặp hoặc apply chậm.
+
+6. filter: lọc nguyên nhóm
+
+df.groupby('san_pham').filter(lambda g: g['doanh_thu'].sum() > 1_000_000) giữ lại mọi dòng thuộc các nhóm thỏa điều kiện tính trên cả nhóm. Khác với lọc dòng thông thường, điều kiện ở đây áp dụng cho nhóm, và kết quả vẫn là các dòng gốc chứ không phải dòng tổng hợp.
+
+7. apply: linh hoạt nhất, chậm nhất
+
+apply nhận hàm nhận cả DataFrame con của mỗi nhóm và trả về DataFrame, Series hoặc giá trị. Ví dụ lấy hai dòng doanh thu cao nhất mỗi vùng: df.groupby('vung', group_keys=False).apply(lambda g: g.nlargest(2, 'doanh_thu')). Dùng apply khi các phương thức dựng sẵn không đáp ứng, vì nó chạy hàm Python cho từng nhóm và chậm hơn agg hay transform. Phương thức nlargest, head và cumcount của groupby thường thay thế được nhiều trường hợp apply.
+
+8. Các thao tác theo nhóm hữu ích khác
+
+groupby(...).size() đếm số dòng mỗi nhóm kể cả giá trị thiếu, còn count() chỉ đếm giá trị không thiếu theo từng cột. cumsum() và cumcount() cho tổng lũy kế và số thứ tự trong nhóm. rank() xếp hạng trong nhóm. shift() dịch dòng trong nhóm, giống LAG của SQL: df['dt_truoc'] = df.groupby('vung')['doanh_thu'].shift(1). pct_change tính phần trăm thay đổi theo nhóm.
+
+9. Nhóm theo thời gian
+
+Với cột ngày kiểu datetime, pd.Grouper cho phép nhóm theo tần suất: df.groupby(pd.Grouper(key='ngay', freq='M'))['doanh_thu'].sum() cho tổng theo tháng, cũng có thể kết hợp với cột khác: groupby(['vung', pd.Grouper(key='ngay', freq='M')]). Nếu ngày là index, dùng df.resample('M').sum(). Phần tần suất như 'W' cho tuần, 'Q' cho quý, 'D' cho ngày.
+
+10. Giá trị thiếu và thứ tự nhóm
+
+Mặc định các dòng có khóa nhóm là NaN bị loại khỏi kết quả. Nếu muốn giữ, truyền dropna=False. Kết quả sắp xếp theo khóa nhóm, tắt bằng sort=False để nhanh hơn và giữ thứ tự xuất hiện. Với cột kiểu category, mặc định groupby hiển thị mọi danh mục kể cả khi không có dòng nào, điều chỉnh bằng observed=True.
+
+11. pivot_table và crosstab
+
+pd.pivot_table(df, index='vung', columns='san_pham', values='doanh_thu', aggfunc='sum', fill_value=0) cho bảng chéo giống PivotTable của Excel, thực chất là groupby kết hợp unstack. pd.crosstab(df['vung'], df['san_pham']) đếm số dòng cho từng cặp. Thêm margins=True để có hàng và cột tổng.
+
+12. Ví dụ phân tích đầy đủ
+
+Mục tiêu: xác định sản phẩm bán chạy nhất mỗi vùng và tỷ trọng của nó. Bước một, tính tổng theo vùng và sản phẩm bằng groupby hai cột. Bước hai, dùng transform để tính tổng của vùng và suy ra tỷ trọng. Bước ba, dùng idxmax hoặc sort_values rồi drop_duplicates để lấy dòng đầu của mỗi vùng. Bước cuối, reset_index và xuất ra CSV hay vẽ biểu đồ.
+
+13. Lỗi thường gặp
+
+Lỗi một: chọn cột sau khi agg bằng cách sai tên dẫn đến MultiIndex cột khó dùng, nên ưu tiên cú pháp đặt tên. Lỗi hai: dùng apply cho thứ có thể làm bằng transform. Lỗi ba: quên NaN trong khóa nhóm bị loại. Lỗi bốn: so sánh count với size. Lỗi năm: gán kết quả agg trở lại DataFrame gốc làm lệch dòng, nơi cần transform.
+
+14. Câu hỏi tự kiểm tra
+
+Ba bước của split-apply-combine là gì? agg khác transform ở điểm nào? Khi nào dùng filter? shift trong groupby tương ứng hàm nào của SQL? Vì sao apply thường chậm?
+
+15. Ví dụ làm việc trọn vẹn với bảng ban_hang
+
+Giả sử bảng ban_hang có 5.000 dòng bán lẻ của ba vùng trong sáu tháng. Câu hỏi của quản lý: vùng nào tăng trưởng doanh thu nhanh nhất, và sản phẩm nào kéo tăng trưởng đó. Bước một, tạo cột thang bằng df['thang'] = df['ngay'].dt.to_period('M'). Bước hai, tính doanh thu theo vùng và tháng: bang = df.groupby(['vung', 'thang'], as_index=False)['doanh_thu'].sum(). Bước ba, thêm cột tăng trưởng so với tháng liền trước của cùng vùng bằng bang['tang_truong'] = bang.groupby('vung')['doanh_thu'].pct_change(). Bước bốn, lấy tăng trưởng trung bình mỗi vùng bằng bang.groupby('vung')['tang_truong'].mean().sort_values(ascending=False). Giả sử vùng Trung đạt 6,2 phần trăm mỗi tháng, vùng Nam 4,1 phần trăm và vùng Bắc 2,7 phần trăm. Bước năm, để tìm sản phẩm đóng góp nhiều nhất cho vùng Trung, lọc df theo vùng rồi groupby san_pham và so sánh doanh thu tháng cuối với tháng đầu.
+
+Điều đáng nhớ từ ví dụ này là mỗi câu hỏi kinh doanh thường được chia thành chuỗi các thao tác groupby nhỏ, mỗi bước cho ra một bảng trung gian có thể kiểm tra bằng mắt. Nếu một bước cho kết quả bất thường, như tăng trưởng hàng nghìn phần trăm, hãy kiểm tra tháng đầu có doanh thu gần bằng 0 hay không, vì phép chia cho một số rất nhỏ làm phóng đại tỷ lệ.

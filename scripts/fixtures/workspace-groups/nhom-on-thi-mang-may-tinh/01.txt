@@ -1,0 +1,59 @@
+Mô hình OSI 7 tầng
+
+Tài liệu ôn thi của Nhóm Ôn thi Mạng máy tính về mô hình tham chiếu OSI, dựa trên bài OSI model (https://en.wikipedia.org/wiki/OSI_model) và giáo trình của lớp. Mô hình OSI do tổ chức ISO công bố năm 1984 để chuẩn hóa cách các hệ thống mạng giao tiếp. Dù Internet thực tế chạy theo bộ giao thức TCP/IP, OSI vẫn là ngôn ngữ chung để mô tả và khắc phục sự cố mạng, và là nội dung chắc chắn có trong đề thi.
+
+1. Ý tưởng phân tầng
+
+Mạng là hệ thống rất phức tạp nên được chia thành các tầng. Mỗi tầng chỉ làm một nhóm nhiệm vụ, cung cấp dịch vụ cho tầng ngay trên và sử dụng dịch vụ của tầng ngay dưới. Lợi ích: tách biệt mối quan tâm, có thể thay đổi một tầng mà không ảnh hưởng tầng khác, và các nhà sản xuất khác nhau tương thích khi tuân theo cùng giao diện. Khi gửi dữ liệu, mỗi tầng thêm phần tiêu đề (header) của mình vào dữ liệu nhận từ tầng trên, quá trình này gọi là đóng gói (encapsulation). Phía nhận làm ngược lại, gỡ tiêu đề từng tầng, gọi là giải đóng gói.
+
+2. Bảy tầng từ trên xuống
+
+Tầng 7 là Ứng dụng (Application). Tầng 6 là Trình bày (Presentation). Tầng 5 là Phiên (Session). Tầng 4 là Giao vận (Transport). Tầng 3 là Mạng (Network). Tầng 2 là Liên kết dữ liệu (Data Link). Tầng 1 là Vật lý (Physical). Câu nhớ thứ tự từ tầng 7 xuống 1 theo tiếng Anh: All People Seem To Need Data Processing. Từ tầng 1 lên 7 thường dùng câu Please Do Not Throw Sausage Pizza Away.
+
+3. Tầng 1: Vật lý
+
+Truyền các bit thô qua môi trường truyền dẫn: cáp xoắn đôi, cáp quang, sóng vô tuyến. Quy định điện áp, tần số, đầu nối, tốc độ bit và cách điều chế tín hiệu. Thiết bị: hub, repeater, cáp, bộ chuyển đổi quang. Đơn vị dữ liệu là bit. Sự cố điển hình: cáp đứt, đầu nối lỏng, nhiễu.
+
+4. Tầng 2: Liên kết dữ liệu
+
+Truyền khung (frame) giữa hai nút nối trực tiếp trên cùng một mạng cục bộ. Chia thành hai tầng con: LLC và MAC. Dùng địa chỉ MAC dài 48 bit, viết dạng sáu cặp hex như 00:1A:2B:3C:4D:5E, để định danh card mạng. Phát hiện lỗi bằng CRC ở cuối khung. Kiểm soát truy cập đường truyền như CSMA/CD của Ethernet. Thiết bị: switch, cầu nối (bridge), card mạng. Giao thức: Ethernet, Wi-Fi 802.11, PPP, ARP thường xếp giữa tầng 2 và 3. Đơn vị dữ liệu là khung (frame).
+
+5. Tầng 3: Mạng
+
+Định tuyến gói tin (packet) từ nguồn đến đích qua nhiều mạng, dùng địa chỉ logic là địa chỉ IP. Nhiệm vụ chính: đánh địa chỉ, chọn đường (routing), phân mảnh gói. Thiết bị: router, switch tầng 3. Giao thức: IPv4, IPv6, ICMP (ping, traceroute), các giao thức định tuyến như RIP, OSPF, BGP. Đơn vị dữ liệu là gói tin (packet). Lưu ý khác biệt then chốt: MAC dùng cho chuyển tiếp trong cùng mạng, còn IP dùng để đi xuyên qua nhiều mạng.
+
+6. Tầng 4: Giao vận
+
+Truyền dữ liệu giữa các tiến trình (ứng dụng) trên hai máy đầu cuối, phân biệt bằng số hiệu cổng (port). TCP cung cấp dịch vụ tin cậy, hướng kết nối, có thứ tự, kiểm soát luồng và tắc nghẽn. UDP cung cấp dịch vụ không kết nối, không bảo đảm, nhưng nhẹ và nhanh, hợp với DNS, video trực tuyến, trò chơi. Đơn vị dữ liệu là đoạn (segment) với TCP và gói dữ liệu (datagram) với UDP. Thiết bị: tường lửa lọc theo cổng, cân bằng tải tầng 4.
+
+7. Tầng 5: Phiên
+
+Thiết lập, duy trì và kết thúc phiên giao tiếp giữa các ứng dụng, quản lý đồng bộ hóa và các điểm kiểm tra để khôi phục khi đứt giữa chừng. Ví dụ: NetBIOS, RPC, các cơ chế phiên của SQL. Trong thực tế tầng này thường được gộp vào ứng dụng.
+
+8. Tầng 6: Trình bày
+
+Chịu trách nhiệm biểu diễn dữ liệu: mã hóa ký tự (ASCII, UTF-8), nén, mã hóa và giải mã, chuyển đổi định dạng như JSON, XML, JPEG. TLS/SSL thường được xếp ở đây hoặc giữa tầng 4 và 7 tùy cách phân loại, vốn là chỗ gây tranh cãi, nên khi thi hãy ghi rõ cách bạn hiểu.
+
+9. Tầng 7: Ứng dụng
+
+Giao diện giữa mạng và ứng dụng của người dùng. Các giao thức: HTTP và HTTPS cho web, SMTP, POP3 và IMAP cho thư điện tử, FTP truyền tệp, DNS phân giải tên, SSH điều khiển từ xa, DHCP cấp địa chỉ. Chú ý tầng ứng dụng không phải là chính ứng dụng như trình duyệt mà là giao thức mà ứng dụng dùng.
+
+10. Mô hình TCP/IP so với OSI
+
+TCP/IP có bốn tầng: Truy cập mạng (Network Access) gộp tầng 1 và 2 của OSI, Internet tương ứng tầng 3, Giao vận tương ứng tầng 4, Ứng dụng gộp tầng 5, 6, 7. Một số tài liệu dùng mô hình năm tầng tách vật lý và liên kết dữ liệu ra. OSI là mô hình lý thuyết, còn TCP/IP là mô hình triển khai thực tế. Bảng đối chiếu này thường được hỏi trong đề thi.
+
+11. Ví dụ hành trình của một yêu cầu web
+
+Bạn gõ địa chỉ trang web. Ứng dụng tạo yêu cầu HTTP (tầng 7). Dữ liệu có thể được mã hóa TLS (tầng 6 hoặc 7). Tầng giao vận chia thành các đoạn TCP, thêm cổng nguồn ngẫu nhiên và cổng đích 443. Tầng mạng thêm tiêu đề IP với địa chỉ nguồn và đích. Tầng liên kết dữ liệu thêm tiêu đề Ethernet với địa chỉ MAC của router mặc định, và CRC ở cuối. Tầng vật lý phát các bit lên cáp hoặc sóng Wi-Fi. Tại mỗi router trên đường đi, khung được gỡ, tầng 3 đọc địa chỉ IP đích để chọn chặng tiếp theo, rồi đóng khung mới với địa chỉ MAC của chặng tiếp theo. Địa chỉ IP giữ nguyên từ đầu đến cuối, trong khi địa chỉ MAC đổi ở mỗi chặng.
+
+12. Khắc phục sự cố theo tầng
+
+Tiếp cận từ dưới lên: tầng 1 kiểm tra đèn tín hiệu và cáp. Tầng 2 kiểm tra địa chỉ MAC, bảng của switch, VLAN. Tầng 3 dùng ping để kiểm tra kết nối IP, traceroute để xem đường đi, kiểm tra cổng mặc định và bảng định tuyến. Tầng 4 kiểm tra cổng mở bằng telnet hoặc nc, cấu hình tường lửa. Tầng 7 kiểm tra dịch vụ có chạy, nhật ký ứng dụng, phân giải DNS. Cách làm này loại trừ dần phạm vi sự cố.
+
+13. Những nhầm lẫn thường gặp trong đề thi
+
+Nhầm đơn vị dữ liệu của từng tầng: bit, khung, gói tin, đoạn. Nhầm switch với router: switch làm việc ở tầng 2 theo MAC, router ở tầng 3 theo IP. Nhầm TLS thuộc tầng nào. Nhầm cổng với địa chỉ. Không phân biệt giao thức với thiết bị. Quên rằng hub là thiết bị tầng 1 phát mọi bit ra mọi cổng.
+
+14. Câu hỏi tự kiểm tra
+
+Kể tên bảy tầng theo thứ tự và đơn vị dữ liệu của từng tầng. Đóng gói và giải đóng gói là gì? Vì sao địa chỉ MAC đổi ở mỗi chặng còn IP thì không? Switch và router hoạt động ở tầng nào? Mô hình TCP/IP gộp các tầng của OSI như thế nào?

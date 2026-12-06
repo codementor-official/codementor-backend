@@ -1,0 +1,59 @@
+Các loại JOIN trong PostgreSQL: ghi chú của nhóm
+
+Tài liệu này tóm tắt cách dùng JOIN trong PostgreSQL dựa trên phần hướng dẫn chính thức (https://www.postgresql.org/docs/current/tutorial-join.html) và các buổi chữa bài của nhóm. Các ví dụ dùng hai bảng đơn giản: bảng customers (id, name, city) lưu khách hàng và bảng orders (id, customer_id, total, ordered_at) lưu đơn hàng. Mỗi đơn thuộc về một khách thông qua customer_id, và có khách chưa từng đặt đơn nào.
+
+1. JOIN làm gì
+
+Dữ liệu quan hệ được tách thành nhiều bảng để tránh lặp. JOIN ghép các dòng của hai bảng dựa trên một điều kiện, thường là khóa ngoại bằng khóa chính. Kết quả của JOIN là một bảng tạm với các cột của cả hai bên, rồi các mệnh đề WHERE, GROUP BY và SELECT tiếp tục xử lý trên bảng tạm đó.
+
+2. INNER JOIN
+
+Cú pháp: SELECT c.name, o.total FROM customers c INNER JOIN orders o ON o.customer_id = c.id. Từ khóa INNER có thể bỏ, chỉ viết JOIN cũng có nghĩa tương tự. Kết quả chỉ gồm các cặp dòng khớp điều kiện. Khách chưa có đơn nào không xuất hiện, và đơn có customer_id không khớp khách nào cũng bị loại. Nếu một khách có ba đơn thì tên khách xuất hiện ba lần, vì mỗi cặp khớp là một dòng kết quả.
+
+3. LEFT JOIN
+
+LEFT JOIN (hay LEFT OUTER JOIN) giữ mọi dòng của bảng bên trái. Với dòng không có đối tác bên phải, các cột bên phải mang giá trị NULL. Ví dụ SELECT c.name, o.total FROM customers c LEFT JOIN orders o ON o.customer_id = c.id trả về cả khách chưa mua hàng với total là NULL. Đây là cách chuẩn để tìm khách chưa có đơn: thêm WHERE o.id IS NULL. Mẫu này gọi là anti-join.
+
+4. RIGHT JOIN và FULL JOIN
+
+RIGHT JOIN đối xứng với LEFT JOIN: giữ mọi dòng bảng bên phải. Trong thực tế nhóm hầu như chỉ dùng LEFT JOIN và đổi thứ tự bảng khi cần, vì đọc từ trái sang phải dễ hơn. FULL JOIN giữ mọi dòng của cả hai bên, điền NULL ở phía không khớp, hữu ích khi đối chiếu hai nguồn dữ liệu để tìm dòng chỉ có ở một phía. Ví dụ so sánh danh sách khách từ hệ thống bán hàng và hệ thống chăm sóc khách hàng.
+
+5. CROSS JOIN
+
+CROSS JOIN trả về tích Descartes: mỗi dòng của bảng A ghép với mỗi dòng của bảng B. Nếu A có 100 dòng và B có 50 dòng thì kết quả có 5.000 dòng. Dùng chính đáng khi cần sinh mọi tổ hợp, ví dụ mọi cặp (sản phẩm, kích cỡ). Việc quên điều kiện ON ở một JOIN thông thường khiến kết quả bùng nổ thành tích Descartes ngoài ý muốn, và đó là nguyên nhân thường gặp của truy vấn chạy rất lâu.
+
+6. USING và NATURAL JOIN
+
+Nếu hai bảng có cột cùng tên, bạn có thể viết JOIN orders USING (customer_id) thay cho ON. Cột dùng để ghép chỉ xuất hiện một lần trong kết quả. NATURAL JOIN tự ghép theo mọi cột cùng tên, nhưng nhóm khuyên tránh vì khi ai đó thêm một cột trùng tên vào bảng, ý nghĩa của truy vấn âm thầm đổi.
+
+7. Self join
+
+Một bảng có thể JOIN với chính nó bằng hai bí danh khác nhau. Ví dụ bảng employees (id, name, manager_id) cho phép tìm tên người quản lý: SELECT e.name, m.name AS manager FROM employees e LEFT JOIN employees m ON e.manager_id = m.id. LEFT JOIN giữ cả nhân viên cao nhất không có quản lý.
+
+8. Điều kiện ở ON hay WHERE
+
+Với INNER JOIN, đặt điều kiện lọc ở ON hay WHERE cho cùng kết quả. Với LEFT JOIN thì khác hẳn. Giả sử bạn muốn liệt kê mọi khách kèm các đơn trên 100.000 đồng. Viết LEFT JOIN orders o ON o.customer_id = c.id AND o.total > 100000 giữ mọi khách, khách không có đơn lớn có total là NULL. Nhưng nếu đặt o.total > 100000 ở WHERE thì các dòng NULL bị loại vì NULL > 100000 không đúng, và LEFT JOIN biến thành INNER JOIN. Đây là lỗi kinh điển nhất của nhóm. Quy tắc: điều kiện lọc trên bảng bên phải của LEFT JOIN nên đặt trong ON, trừ khi bạn thực sự muốn kiểm tra IS NULL.
+
+9. Nhiều JOIN liên tiếp
+
+Có thể nối nhiều bảng: customers JOIN orders JOIN order_items JOIN products. Mỗi JOIN dùng kết quả của bước trước làm bên trái. Hãy đặt bí danh ngắn, nhất quán và luôn ghi tiền tố bí danh trước tên cột để tránh nhập nhằng khi hai bảng có cột cùng tên như id hoặc created_at. Khi trộn INNER và LEFT JOIN, thứ tự quan trọng: một INNER JOIN sau LEFT JOIN trên cột của bảng bên phải có thể loại mất các dòng NULL.
+
+10. JOIN và số dòng kết quả
+
+Một sai lầm hay gặp là JOIN theo quan hệ một-nhiều rồi dùng SUM, khiến giá trị bị nhân lên. Ví dụ JOIN orders với order_items rồi SUM(orders.total) sẽ cộng tổng đơn nhiều lần, mỗi lần cho một mặt hàng. Cách xử lý là tổng hợp ở bảng con trước bằng truy vấn con hoặc CTE, rồi mới JOIN, hoặc chỉ SUM cột thuộc bảng con. Luôn kiểm tra số dòng trước và sau JOIN để phát hiện sớm.
+
+11. Thuật toán JOIN phía sau
+
+PostgreSQL chọn một trong ba thuật toán. Nested Loop duyệt từng dòng bên ngoài và tìm dòng khớp bên trong, nhanh khi bên ngoài nhỏ và bên trong có index. Hash Join băm bảng nhỏ vào bộ nhớ rồi dò bảng lớn, phù hợp với phép so sánh bằng và dữ liệu lớn. Merge Join sắp xếp cả hai bên theo khóa rồi trộn, hiệu quả khi dữ liệu đã có thứ tự, ví dụ nhờ index. Bạn thấy lựa chọn này trong kết quả EXPLAIN. Thống kê lỗi thời có thể khiến bộ tối ưu chọn sai, và lệnh ANALYZE cập nhật thống kê.
+
+12. Index cho JOIN
+
+Cột khóa ngoại như orders.customer_id nên có index, vì PostgreSQL không tự tạo index cho khóa ngoại. Thiếu index ở phía nhiều thường khiến Nested Loop phải quét tuần tự bảng lớn cho từng dòng ngoài. Hãy so sánh thời gian trước và sau khi thêm index bằng EXPLAIN ANALYZE.
+
+13. Bộ bài tập tuần này
+
+Bài một: liệt kê mọi khách cùng số đơn của họ, khách chưa mua hiển thị 0. Bài hai: tìm khách chưa từng đặt đơn. Bài ba: tìm sản phẩm chưa bán được lần nào. Bài bốn: với bảng employees, liệt kê nhân viên và tên quản lý, gồm cả người không có quản lý. Bài năm: tính tổng doanh thu theo thành phố, đảm bảo không bị nhân đôi do JOIN với order_items. Lời giải mẫu sẽ được chữa vào tối thứ Sáu.
+
+14. Câu hỏi tự kiểm tra
+
+Khi nào LEFT JOIN và INNER JOIN cho cùng kết quả? Vì sao điều kiện ở WHERE phá vỡ LEFT JOIN? Tích Descartes xảy ra khi nào và dấu hiệu nhận biết là gì? FULL JOIN dùng trong tình huống nào? Làm sao tránh cộng trùng khi JOIN quan hệ một-nhiều?

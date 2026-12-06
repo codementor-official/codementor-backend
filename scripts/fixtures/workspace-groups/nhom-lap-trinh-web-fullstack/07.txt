@@ -1,0 +1,59 @@
+JWT: khi nào nên dùng
+
+Ghi chú của Nhóm Lập trình Web Fullstack dựa trên bài Introduction to JSON Web Tokens (https://jwt.io/introduction) và các buổi thảo luận về xác thực cho ứng dụng quản lý công việc. JWT là chuẩn mở RFC 7519 để truyền thông tin giữa các bên dưới dạng đối tượng JSON được ký số. Nó rất phổ biến nhưng cũng bị dùng sai nhiều, nên tài liệu này nhấn mạnh cả lợi ích lẫn rủi ro.
+
+1. JWT là gì
+
+JWT là một chuỗi gồm ba phần mã hóa Base64URL, cách nhau bằng dấu chấm: header.payload.signature. Header nêu thuật toán ký và loại token, ví dụ {"alg":"HS256","typ":"JWT"}. Payload chứa các claim, tức các khẳng định về người dùng và token. Signature là chữ ký tính từ header và payload bằng khóa bí mật hoặc khóa riêng, để máy chủ kiểm tra token không bị sửa. Quan trọng: Base64URL là mã hóa, không phải mã hóa bí mật. Ai cầm token cũng đọc được payload, nên tuyệt đối không đặt mật khẩu hay dữ liệu nhạy cảm vào payload.
+
+2. Các claim chuẩn
+
+sub là chủ thể, thường là id người dùng. iss là bên phát hành. aud là đối tượng nhận. exp là thời điểm hết hạn, tính bằng giây từ epoch Unix. iat là thời điểm phát hành. nbf là thời điểm bắt đầu có hiệu lực. jti là định danh duy nhất của token. Có thể thêm claim riêng như role hay workspaceId, nhưng giữ payload nhỏ vì token đi kèm mỗi yêu cầu.
+
+3. Luồng xác thực cơ bản
+
+Người dùng gửi email và mật khẩu đến máy chủ. Máy chủ kiểm tra rồi ký và trả về access token. Ở các yêu cầu sau, máy khách gửi token qua header Authorization: Bearer token. Máy chủ xác minh chữ ký và hạn dùng rồi tin các claim mà không cần truy vấn cơ sở dữ liệu phiên. Tính không cần lưu phiên phía máy chủ là lợi thế chính, hợp với hệ thống nhiều dịch vụ cần xác thực độc lập.
+
+4. Thuật toán ký
+
+HS256 là ký đối xứng bằng HMAC: cùng một bí mật để ký và để xác minh, đơn giản nhưng mọi bên xác minh đều giữ được khả năng ký. RS256 và ES256 là ký bất đối xứng: khóa riêng để ký, khóa công khai để xác minh, phù hợp khi nhiều dịch vụ chỉ cần xác minh mà không được phép phát hành token. Bí mật cho HS256 phải đủ dài và ngẫu nhiên, ít nhất 32 byte, và lưu trong biến môi trường.
+
+5. Những lỗ hổng cổ điển cần tránh
+
+Thứ nhất là thuật toán none: một số thư viện cũ chấp nhận token có alg là none, tức không có chữ ký. Phải cấu hình danh sách thuật toán cho phép khi xác minh. Thứ hai là nhầm lẫn thuật toán: kẻ tấn công đổi RS256 thành HS256 và dùng khóa công khai làm bí mật HMAC. Cũng khắc phục bằng cố định thuật toán chấp nhận. Thứ ba là không kiểm tra exp, iss và aud. Thứ tư là bí mật yếu có thể bị dò. Thứ năm là đặt dữ liệu nhạy cảm vào payload.
+
+6. Nơi lưu token ở trình duyệt
+
+Nếu lưu trong localStorage, mọi mã JavaScript cùng origin đều đọc được, nên một lỗ hổng XSS cho phép kẻ tấn công lấy trộm token. Nếu lưu trong cookie HttpOnly, JavaScript không đọc được nên XSS khó lấy token hơn, nhưng cookie tự động gửi theo yêu cầu nên cần chống CSRF bằng SameSite và mã CSRF. Khuyến nghị của nhóm cho ứng dụng web: lưu token trong cookie HttpOnly, Secure, SameSite=Lax hoặc Strict, hoặc dùng mẫu BFF (backend for frontend) để trình duyệt chỉ giữ cookie phiên còn token nằm ở máy chủ. Với ứng dụng di động, dùng kho an toàn của hệ điều hành.
+
+7. Access token và refresh token
+
+Access token nên sống ngắn, khoảng năm đến mười lăm phút, để giảm thiệt hại nếu bị lộ. Refresh token sống lâu hơn, vài ngày đến vài tuần, dùng để xin access token mới mà người dùng không phải đăng nhập lại. Refresh token nên lưu phía máy chủ để thu hồi được, và áp dụng xoay vòng: mỗi lần dùng cấp refresh token mới và vô hiệu cái cũ, nếu phát hiện token cũ bị dùng lại thì hủy cả họ token vì có thể đã bị đánh cắp.
+
+8. Vấn đề thu hồi
+
+Vì máy chủ không lưu phiên, không thể hủy một access token đã phát hành trước khi nó hết hạn trừ khi bổ sung cơ chế. Các cách: giữ hạn rất ngắn, duy trì danh sách đen các jti đã bị thu hồi trong bộ nhớ nhanh như Redis, hoặc lưu số phiên bản token của người dùng và so sánh. Khi cần thu hồi tức thì, như người dùng đổi mật khẩu hay bị khóa tài khoản, phiên dựa trên session phía máy chủ đơn giản hơn nhiều.
+
+9. JWT so với phiên phía máy chủ
+
+Phiên truyền thống lưu dữ liệu trên máy chủ và trao cho trình duyệt một mã phiên ngẫu nhiên trong cookie. Ưu điểm là thu hồi tức thì, dữ liệu nhạy cảm không rời máy chủ, đơn giản cho ứng dụng nguyên khối. Nhược điểm là cần kho phiên chung khi có nhiều máy chủ. JWT hợp khi có nhiều dịch vụ độc lập hoặc phát hành cho bên thứ ba, ví dụ đăng nhập một lần OIDC. Với ứng dụng web đơn giản, phiên cookie thường là lựa chọn an toàn và rẻ hơn. JWT không tự động an toàn hơn.
+
+10. Triển khai trong Express
+
+Dùng thư viện jsonwebtoken. Ký: jwt.sign({ sub: nguoi.id, role: nguoi.vaiTro }, process.env.JWT_SECRET, { expiresIn: '15m', issuer: 'quanlycongviec' }). Xác minh trong middleware: const payload = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'], issuer: 'quanlycongviec' }); req.nguoiDung = payload. Bắt lỗi TokenExpiredError để trả 401 kèm mã cho máy khách biết cần làm mới token, và JsonWebTokenError cho token sai. Tách việc đọc header Authorization thành middleware dùng chung.
+
+11. Mật khẩu và đăng nhập
+
+Mật khẩu phải được băm bằng thuật toán chậm có muối như bcrypt, scrypt hay argon2, không dùng MD5 hay SHA đơn thuần. Trả thông báo lỗi chung cho cả email sai và mật khẩu sai để không lộ tài khoản nào tồn tại. Giới hạn số lần thử đăng nhập. Không bao giờ ghi mật khẩu hoặc token vào nhật ký.
+
+12. Khi nào nên dùng dịch vụ có sẵn
+
+Tự cài xác thực dễ sai. Với sản phẩm thật, cân nhắc nhà cung cấp danh tính như Keycloak, Auth0 hay Firebase Auth, dùng giao thức OAuth 2.0 và OpenID Connect, để họ lo mật khẩu, xác thực đa yếu tố, đăng nhập mạng xã hội. Ứng dụng của bạn chỉ xác minh token JWT do họ phát hành bằng khóa công khai từ điểm cuối JWKS.
+
+13. Danh sách kiểm tra của nhóm
+
+Token sống ngắn. Cố định thuật toán khi xác minh. Kiểm tra exp, iss, aud. Không đặt dữ liệu nhạy cảm trong payload. Lưu trong cookie HttpOnly hoặc dùng BFF. Có kế hoạch thu hồi và xoay vòng refresh token. Bí mật nằm trong biến môi trường. Luôn dùng HTTPS.
+
+14. Câu hỏi tự kiểm tra
+
+Ba phần của JWT là gì và phần nào ai cũng đọc được? Vì sao localStorage có rủi ro? Refresh token xoay vòng bảo vệ thế nào? Vì sao thu hồi access token khó? Khi nào phiên cookie truyền thống tốt hơn JWT?
