@@ -1,0 +1,59 @@
+HTTP: tổng quan giao thức
+
+Ghi chú của Nhóm Lập trình Web Fullstack dựa trên tài liệu An overview of HTTP của MDN (https://developer.mozilla.org/en-US/docs/Web/HTTP/Overview). HTTP (HyperText Transfer Protocol) là giao thức tầng ứng dụng để truyền tải tài nguyên như trang HTML, ảnh, dữ liệu JSON giữa máy khách và máy chủ. Hiểu HTTP là nền tảng để thiết kế và gỡ lỗi mọi API trong dự án.
+
+1. Mô hình yêu cầu và phản hồi
+
+HTTP là giao thức khách chủ: máy khách, thường là trình duyệt, gửi yêu cầu (request) và máy chủ trả về phản hồi (response). Giao thức không giữ trạng thái (stateless): mỗi yêu cầu độc lập, máy chủ không tự nhớ yêu cầu trước đó. Khi cần nhớ người dùng đã đăng nhập, ứng dụng dùng cookie hoặc token gửi kèm mỗi yêu cầu. HTTP thường chạy trên TCP, còn HTTP/3 chạy trên QUIC dùng UDP.
+
+2. Cấu trúc một yêu cầu
+
+Dòng đầu gồm phương thức, đường dẫn và phiên bản, ví dụ GET /api/cong-viec?trang=2 HTTP/1.1. Tiếp theo là các header dạng tên: giá trị như Host, Accept, Authorization, Content-Type. Sau một dòng trống là phần thân (body) nếu có, thường với POST, PUT, PATCH. Yêu cầu GET theo quy ước không có body.
+
+3. Cấu trúc một phản hồi
+
+Dòng đầu là phiên bản, mã trạng thái và lý do, ví dụ HTTP/1.1 200 OK. Sau đó là các header như Content-Type: application/json, Content-Length, Cache-Control, và cuối cùng là body. Mã trạng thái cho biết kết quả để máy khách xử lý đúng mà không phải đọc nội dung.
+
+4. Các phương thức
+
+GET lấy tài nguyên, không được thay đổi dữ liệu trên máy chủ. POST tạo tài nguyên mới hoặc kích hoạt một xử lý. PUT thay thế toàn bộ một tài nguyên bằng dữ liệu gửi lên. PATCH sửa một phần. DELETE xóa. HEAD giống GET nhưng chỉ trả header. OPTIONS hỏi máy chủ các phương thức được phép, dùng nhiều trong CORS. Hai khái niệm quan trọng: an toàn (safe) nghĩa là không thay đổi trạng thái máy chủ, gồm GET, HEAD, OPTIONS. Idempotent nghĩa là gọi nhiều lần cho cùng kết quả như gọi một lần, gồm GET, PUT, DELETE nhưng POST thì không. Idempotent quan trọng khi thử lại yêu cầu do lỗi mạng.
+
+5. Mã trạng thái
+
+Nhóm 1xx là thông tin. Nhóm 2xx là thành công: 200 OK, 201 Created khi tạo mới thành công, 204 No Content khi thành công nhưng không có nội dung trả về. Nhóm 3xx là chuyển hướng: 301 chuyển vĩnh viễn, 302 chuyển tạm thời, 304 Not Modified khi bản lưu đệm còn dùng được. Nhóm 4xx là lỗi phía máy khách: 400 Bad Request yêu cầu sai, 401 Unauthorized chưa xác thực, 403 Forbidden đã xác thực nhưng không có quyền, 404 Not Found, 409 Conflict xung đột trạng thái, 422 Unprocessable Entity dữ liệu không hợp lệ, 429 Too Many Requests bị giới hạn tốc độ. Nhóm 5xx là lỗi phía máy chủ: 500 lỗi nội bộ, 502 Bad Gateway, 503 Service Unavailable, 504 Gateway Timeout. Phân biệt chính xác 401 và 403 là câu hỏi hay gặp.
+
+6. Header quan trọng
+
+Content-Type mô tả định dạng body, như application/json hay multipart/form-data. Accept cho biết định dạng máy khách muốn nhận. Authorization mang thông tin xác thực, ví dụ Bearer cùng token. Cookie và Set-Cookie quản lý cookie. Cache-Control điều khiển lưu đệm. Location dùng cùng 201 và 3xx để chỉ địa chỉ tài nguyên mới. User-Agent mô tả máy khách. Origin và các header Access-Control-* liên quan đến CORS.
+
+7. URL và tham số
+
+URL gồm lược đồ (https), tên miền, cổng tùy chọn, đường dẫn, chuỗi truy vấn sau dấu hỏi chấm và mảnh sau dấu thăng. Chuỗi truy vấn như ?trang=2&sapxep=ngay dùng để lọc, phân trang, sắp xếp. Mảnh sau # không được gửi lên máy chủ. Ký tự đặc biệt phải mã hóa phần trăm, như khoảng trắng thành %20, và trong JavaScript dùng encodeURIComponent.
+
+8. Cookie và phiên
+
+Máy chủ gửi Set-Cookie, trình duyệt lưu và tự gửi lại qua header Cookie ở các yêu cầu sau đến cùng miền. Các thuộc tính bảo mật: HttpOnly ngăn JavaScript đọc cookie, giảm tác hại của XSS. Secure chỉ gửi qua HTTPS. SameSite=Lax hoặc Strict hạn chế gửi cookie trong yêu cầu chéo trang, giảm rủi ro CSRF. Expires hoặc Max-Age quy định thời hạn.
+
+9. Lưu đệm (caching)
+
+Cache-Control: max-age=3600 cho phép lưu bản sao một giờ. ETag là mã định danh phiên bản của tài nguyên, máy khách gửi lại bằng If-None-Match, nếu chưa đổi máy chủ trả 304 không kèm body, tiết kiệm băng thông. no-store cấm lưu, thích hợp với dữ liệu nhạy cảm. Tài nguyên tĩnh có tên chứa mã băm có thể cho max-age rất dài.
+
+10. HTTPS và TLS
+
+HTTPS là HTTP chạy trên kênh mã hóa TLS, bảo đảm bí mật, toàn vẹn và xác thực máy chủ qua chứng chỉ. Mọi ứng dụng hiện nay nên dùng HTTPS, kể cả khi không xử lý dữ liệu nhạy cảm. Header Strict-Transport-Security buộc trình duyệt luôn dùng HTTPS.
+
+11. Các phiên bản
+
+HTTP/1.1 dùng kết nối giữ lâu nhưng xử lý yêu cầu tuần tự trên mỗi kết nối, dẫn đến chặn đầu hàng. HTTP/2 ghép nhiều luồng trên một kết nối, nén header và hỗ trợ đẩy dữ liệu từ máy chủ. HTTP/3 chuyển sang QUIC để giảm độ trễ thiết lập kết nối và tránh chặn đầu hàng ở tầng giao vận.
+
+12. CORS
+
+Trình duyệt áp dụng chính sách cùng nguồn gốc: trang ở origin này không được đọc phản hồi từ origin khác trừ khi máy chủ cho phép. Origin gồm lược đồ, tên miền và cổng. Máy chủ cho phép bằng header Access-Control-Allow-Origin. Với yêu cầu phức tạp như dùng PUT hoặc header Authorization, trình duyệt gửi trước yêu cầu preflight bằng OPTIONS để hỏi quyền. Nếu cần gửi cookie phải đặt Access-Control-Allow-Credentials và không dùng dấu sao cho origin.
+
+13. Công cụ gỡ lỗi
+
+Tab Network của DevTools cho thấy từng yêu cầu, header, thời gian và body. curl -i https://... in cả header phản hồi, curl -X POST -H 'Content-Type: application/json' -d '{"a":1}' gửi yêu cầu có body. Các công cụ như Postman hay Insomnia giúp thử API có lưu bộ sưu tập.
+
+14. Câu hỏi tự kiểm tra
+
+HTTP không giữ trạng thái nghĩa là gì? Khác biệt giữa PUT và PATCH, và giữa 401 với 403? Idempotent là gì và vì sao quan trọng? Preflight CORS xảy ra khi nào? ETag giúp tiết kiệm băng thông thế nào?

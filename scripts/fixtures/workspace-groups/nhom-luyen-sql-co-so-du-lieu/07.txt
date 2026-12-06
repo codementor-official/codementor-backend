@@ -1,0 +1,59 @@
+Transaction và các mức cô lập trong PostgreSQL
+
+Tài liệu của Nhóm Luyện SQL & Cơ sở dữ liệu về giao dịch, dựa trên phần Transaction Isolation của PostgreSQL (https://www.postgresql.org/docs/current/transaction-iso.html). Nội dung gồm tính chất ACID, các hiện tượng bất thường khi nhiều giao dịch chạy đồng thời, bốn mức cô lập chuẩn SQL và cách PostgreSQL hiện thực chúng.
+
+1. Giao dịch là gì
+
+Giao dịch (transaction) là một nhóm thao tác được coi như một đơn vị không thể chia cắt: hoặc tất cả cùng thành công, hoặc không cái nào có hiệu lực. Ví dụ chuyển 500.000 đồng từ tài khoản A sang B gồm hai bước: trừ A và cộng B. Nếu hệ thống sập giữa hai bước, tiền không được biến mất. Cú pháp: BEGIN; các câu lệnh; COMMIT; để xác nhận hoặc ROLLBACK; để hủy. Ở chế độ mặc định, mỗi câu lệnh đơn lẻ tự là một giao dịch (autocommit).
+
+2. ACID
+
+Atomicity: tất cả hoặc không gì cả. Consistency: giao dịch đưa dữ liệu từ trạng thái hợp lệ sang trạng thái hợp lệ khác, các ràng buộc luôn được giữ. Isolation: giao dịch chạy đồng thời không nhìn thấy dở dang của nhau, mức độ tùy mức cô lập. Durability: đã COMMIT thì dữ liệu tồn tại dù mất điện, nhờ nhật ký ghi trước (WAL) được ghi xuống đĩa trước khi báo thành công.
+
+3. Các hiện tượng bất thường
+
+Dirty read: đọc dữ liệu chưa commit của giao dịch khác, có thể bị rollback sau đó. Non-repeatable read: trong một giao dịch, đọc cùng một dòng hai lần nhưng ra hai giá trị vì giao dịch khác đã commit sửa dòng đó ở giữa. Phantom read: chạy cùng một truy vấn điều kiện hai lần nhưng tập dòng khớp thay đổi vì giao dịch khác thêm hoặc xóa dòng. Serialization anomaly: kết quả của nhóm giao dịch không tương đương với bất kỳ cách chạy tuần tự nào.
+
+4. Bốn mức cô lập chuẩn SQL
+
+Read Uncommitted cho phép cả bốn hiện tượng. Read Committed chặn dirty read. Repeatable Read chặn thêm non-repeatable read. Serializable chặn tất cả. PostgreSQL chỉ thực sự có ba mức riêng biệt: Read Uncommitted hoạt động y hệt Read Committed, nên PostgreSQL không bao giờ cho phép dirty read. Mức mặc định là Read Committed.
+
+5. Read Committed trong PostgreSQL
+
+Mỗi câu lệnh trong giao dịch thấy ảnh chụp dữ liệu đã commit tại thời điểm câu lệnh bắt đầu. Hai câu SELECT liên tiếp trong cùng một giao dịch có thể thấy dữ liệu khác nhau nếu có commit xen vào. Với UPDATE, nếu dòng bị giao dịch khác sửa và commit trong lúc chờ khóa, PostgreSQL đánh giá lại điều kiện trên phiên bản mới của dòng đó. Mức này phù hợp phần lớn ứng dụng web, nhưng cần cẩn thận với mẫu đọc rồi ghi dựa trên giá trị vừa đọc.
+
+6. Repeatable Read
+
+Cả giao dịch dùng một ảnh chụp cố định lấy tại câu lệnh đầu tiên. Do đó không có non-repeatable read, và trong PostgreSQL cũng không có phantom read. Nếu giao dịch cố cập nhật một dòng đã bị giao dịch khác sửa sau thời điểm ảnh chụp, nó nhận lỗi could not serialize access due to concurrent update (mã SQLSTATE 40001). Ứng dụng phải bắt lỗi này và chạy lại toàn bộ giao dịch. Mức này rất hợp với báo cáo cần số liệu nhất quán giữa nhiều truy vấn.
+
+7. Serializable
+
+PostgreSQL dùng Serializable Snapshot Isolation, theo dõi các phụ thuộc đọc-ghi giữa các giao dịch và hủy bớt một giao dịch khi phát hiện khả năng không tuần tự hóa được, cũng với lỗi 40001. Kết quả đảm bảo như thể các giao dịch chạy lần lượt. Ví dụ kinh điển: hai bác sĩ trực cùng lúc, mỗi người kiểm tra còn ít nhất hai bác sĩ trực rồi tự xin nghỉ. Ở Repeatable Read cả hai đều thành công và không còn ai trực (write skew). Ở Serializable một trong hai bị hủy.
+
+8. Khóa tường minh
+
+Khi cần kiểm soát, dùng SELECT ... FOR UPDATE để khóa các dòng được chọn cho đến cuối giao dịch, ngăn giao dịch khác sửa hoặc khóa chúng. FOR SHARE cho phép nhiều người cùng đọc nhưng chặn sửa. Thêm NOWAIT để báo lỗi ngay thay vì chờ, hoặc SKIP LOCKED để bỏ qua dòng đang bị khóa, mẫu rất hữu ích khi nhiều worker lấy việc từ một bảng hàng đợi. Khóa mức bảng có LOCK TABLE nhưng ít khi cần.
+
+9. Deadlock
+
+Hai giao dịch giữ khóa mà mỗi bên chờ khóa của bên kia gây ra deadlock. PostgreSQL phát hiện sau khoảng một giây (tham số deadlock_timeout) và hủy một giao dịch với lỗi 40P01. Cách giảm thiểu: luôn khóa các dòng theo cùng một thứ tự, giữ giao dịch ngắn, tránh tương tác với người dùng trong giao dịch, và có logic thử lại.
+
+10. MVCC phía sau
+
+PostgreSQL dùng đa phiên bản (MVCC): khi UPDATE, nó tạo phiên bản dòng mới thay vì ghi đè, các giao dịch cũ vẫn đọc được phiên bản cũ. Nhờ vậy người đọc không chặn người ghi và ngược lại. Đổi lại, các phiên bản cũ tích tụ và được dọn bởi VACUUM. Giao dịch mở quá lâu giữ ảnh chụp cũ, ngăn VACUUM dọn, làm bảng phình to.
+
+11. Giao dịch và savepoint
+
+SAVEPOINT cho phép rollback một phần: SAVEPOINT ten; ... ROLLBACK TO ten;. Trong PostgreSQL, khi một câu lệnh lỗi, cả giao dịch chuyển sang trạng thái aborted và mọi câu lệnh sau đều bị từ chối cho tới khi ROLLBACK, trừ khi đã đặt savepoint để quay về.
+
+12. Chọn mức cô lập thế nào
+
+Bắt đầu với Read Committed. Dùng Repeatable Read cho báo cáo hoặc logic đọc nhiều lần cần thống nhất. Dùng Serializable khi tính đúng đắn phụ thuộc vào các điều kiện trải rộng nhiều dòng và bạn chấp nhận việc thử lại. Với mọi mức từ Repeatable Read trở lên, ứng dụng phải sẵn sàng thử lại khi gặp 40001. Giữ giao dịch càng ngắn càng tốt.
+
+13. Bài tập
+
+Bài một: mở hai phiên psql, thử tái hiện non-repeatable read ở Read Committed và chứng minh nó biến mất ở Repeatable Read. Bài hai: tái hiện deadlock bằng hai UPDATE đảo thứ tự. Bài ba: viết worker lấy việc bằng FOR UPDATE SKIP LOCKED. Bài bốn: mô phỏng write skew của bài toán bác sĩ trực.
+
+14. Câu hỏi tự kiểm tra
+
+PostgreSQL có cho dirty read không, vì sao? Lỗi 40001 nghĩa là gì và ứng dụng nên làm gì? Write skew là gì và mức nào chặn được? SKIP LOCKED dùng để làm gì? Vì sao giao dịch dài gây hại cho VACUUM?

@@ -1,0 +1,59 @@
+Bắt đầu với scikit-learn
+
+Ghi chú của Nhóm Python cho Khoa học dữ liệu dựa trên hướng dẫn Getting Started của scikit-learn (https://scikit-learn.org/stable/getting_started.html). Mục tiêu là hiểu vòng đời của một mô hình học máy có giám sát: chuẩn bị dữ liệu, tách tập huấn luyện và kiểm tra, huấn luyện, dự đoán và đánh giá. Ví dụ dùng bộ dữ liệu hoa Iris gồm 150 mẫu, ba loài (setosa, versicolor, virginica) và bốn đặc trưng: chiều dài và rộng của đài hoa và cánh hoa.
+
+1. Học máy có giám sát là gì
+
+Trong học có giám sát, ta có ma trận đặc trưng X (mỗi dòng một mẫu, mỗi cột một đặc trưng) và vector nhãn y. Mô hình học quy luật từ cặp (X, y) để dự đoán y cho mẫu mới. Nếu y là số liên tục như giá nhà, đó là bài toán hồi quy. Nếu y là nhãn rời rạc như loài hoa hay thư rác, đó là bài toán phân loại. Học không giám sát như phân cụm không có nhãn y.
+
+2. Giao diện thống nhất của scikit-learn
+
+Mọi bộ ước lượng (estimator) đều có cùng giao diện. fit(X, y) huấn luyện mô hình. predict(X) dự đoán nhãn cho dữ liệu mới. Bộ biến đổi (transformer) có transform(X) và tiện ích fit_transform. Phương thức score(X, y) trả điểm mặc định, độ chính xác với bộ phân loại và hệ số R bình phương với bộ hồi quy. Nhờ đó đổi từ mô hình này sang mô hình khác chỉ cần đổi một dòng khởi tạo.
+
+3. Ví dụ đầu tiên
+
+from sklearn.datasets import load_iris; X, y = load_iris(return_X_y=True). from sklearn.model_selection import train_test_split; X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=0, stratify=y). from sklearn.ensemble import RandomForestClassifier; clf = RandomForestClassifier(random_state=0); clf.fit(X_train, y_train); clf.predict(X_test); clf.score(X_test, y_test). Kết quả điển hình trên Iris đạt độ chính xác khoảng chín mươi lăm đến một trăm phần trăm tùy cách chia dữ liệu.
+
+4. Vì sao phải tách tập huấn luyện và kiểm tra
+
+Nếu đánh giá mô hình trên chính dữ liệu đã dùng để huấn luyện, điểm số sẽ lạc quan giả tạo vì mô hình có thể ghi nhớ dữ liệu, hiện tượng quá khớp (overfitting). Tập kiểm tra giữ riêng, chưa từng thấy khi huấn luyện, cho ước lượng trung thực về hiệu quả với dữ liệu mới. random_state cố định cách chia để kết quả lặp lại. stratify=y giữ tỷ lệ các lớp giống nhau ở hai tập, quan trọng khi lớp mất cân bằng.
+
+5. Tiền xử lý dữ liệu
+
+Nhiều mô hình nhạy với thang đo của đặc trưng, như hồi quy logistic, SVM, k láng giềng. StandardScaler trừ trung bình và chia độ lệch chuẩn của từng cột: scaler = StandardScaler().fit(X_train); X_train_s = scaler.transform(X_train). Điểm then chốt: chỉ fit trên tập huấn luyện rồi áp dụng cho tập kiểm tra, nếu fit trên toàn bộ dữ liệu thì thông tin từ tập kiểm tra rò rỉ vào mô hình (data leakage). OneHotEncoder biến đặc trưng phân loại thành các cột nhị phân, SimpleImputer điền giá trị thiếu, ColumnTransformer áp dụng bộ biến đổi khác nhau cho từng nhóm cột.
+
+6. Pipeline
+
+Pipeline nối các bước thành một đối tượng: from sklearn.pipeline import make_pipeline; model = make_pipeline(StandardScaler(), LogisticRegression()); model.fit(X_train, y_train); model.predict(X_test). Pipeline tự đảm bảo bước tiền xử lý chỉ học từ dữ liệu huấn luyện, giảm nguy cơ rò rỉ, và gói gọn toàn bộ quy trình để lưu hoặc triển khai. Nhóm đặt quy tắc: mọi bước biến đổi có tham số học từ dữ liệu phải nằm trong Pipeline.
+
+7. Kiểm định chéo
+
+Một lần chia tập có thể may rủi. Kiểm định chéo k lần chia dữ liệu thành k phần, lần lượt dùng một phần làm tập kiểm tra và k trừ một phần còn lại để huấn luyện, rồi lấy trung bình. cross_val_score(model, X, y, cv=5) trả về năm điểm số, và độ lệch chuẩn của chúng cho biết mô hình ổn định đến đâu. Dùng StratifiedKFold cho phân loại, và TimeSeriesSplit cho dữ liệu chuỗi thời gian vì không được để tương lai rò rỉ vào quá khứ.
+
+8. Chỉ số đánh giá cho phân loại
+
+Độ chính xác (accuracy) là tỷ lệ dự đoán đúng, nhưng đánh lừa khi lớp mất cân bằng: nếu chín mươi lăm phần trăm email không phải thư rác thì mô hình luôn đoán không phải thư rác cũng đạt chín mươi lăm phần trăm. Ma trận nhầm lẫn (confusion matrix) cho số mẫu đúng sai theo từng lớp. Precision là tỷ lệ dự đoán dương mà đúng, recall là tỷ lệ mẫu dương thật được tìm ra, F1 là trung bình điều hòa của hai chỉ số. classification_report in tất cả. ROC AUC đo khả năng xếp hạng mẫu dương trên mẫu âm bất kể ngưỡng.
+
+9. Chỉ số cho hồi quy
+
+Sai số tuyệt đối trung bình (MAE) dễ diễn giải theo đơn vị của biến mục tiêu. Sai số bình phương trung bình (MSE) và căn của nó (RMSE) phạt nặng sai số lớn. R bình phương cho biết tỷ lệ phương sai được mô hình giải thích. Hãy so sánh với một đường cơ sở đơn giản, như luôn dự đoán trung bình, bằng DummyRegressor để biết mô hình có thật sự học được gì.
+
+10. Điều chỉnh siêu tham số
+
+Siêu tham số như số cây hay độ sâu tối đa không được học từ dữ liệu mà phải đặt trước. GridSearchCV thử mọi tổ hợp trong lưới kèm kiểm định chéo: GridSearchCV(model, {'max_depth': [3, 5, 10], 'n_estimators': [100, 300]}, cv=5).fit(X_train, y_train), rồi xem best_params_ và best_score_. RandomizedSearchCV thử ngẫu nhiên, hiệu quả hơn khi không gian tìm kiếm lớn. Sau khi chọn xong, đánh giá cuối cùng đúng một lần trên tập kiểm tra giữ riêng.
+
+11. Quá khớp và chưa khớp
+
+Quá khớp: điểm huấn luyện rất cao nhưng điểm kiểm tra thấp, mô hình quá phức tạp. Chưa khớp (underfitting): cả hai đều thấp, mô hình quá đơn giản. Cách xử lý quá khớp gồm thêm dữ liệu, giảm độ phức tạp, tăng chính quy hóa, dùng kiểm định chéo. Cách xử lý chưa khớp gồm thêm đặc trưng có ích hoặc dùng mô hình mạnh hơn. Đường cong học (learning curve) giúp chẩn đoán.
+
+12. Lưu mô hình
+
+joblib.dump(model, 'model.joblib') lưu và joblib.load đọc lại. Chỉ nạp tệp từ nguồn tin cậy vì định dạng này dựa trên pickle và có thể thực thi mã tùy ý. Ghi lại phiên bản scikit-learn đã dùng, vì mô hình lưu có thể không tương thích giữa các phiên bản.
+
+13. Bài thực hành
+
+Bài một: huấn luyện KNeighborsClassifier trên Iris, thử k từ 1 đến 15 và vẽ độ chính xác theo k. Bài hai: so sánh hồi quy logistic, cây quyết định và rừng ngẫu nhiên bằng cross_val_score. Bài ba: xây Pipeline có StandardScaler và SVC, tìm C và gamma bằng GridSearchCV. Bài bốn: tạo tập dữ liệu mất cân bằng và so sánh accuracy với F1.
+
+14. Câu hỏi tự kiểm tra
+
+Hồi quy khác phân loại thế nào? Vì sao phải tách tập kiểm tra? Rò rỉ dữ liệu là gì và Pipeline giúp tránh ra sao? Vì sao accuracy có thể đánh lừa? Siêu tham số khác tham số học được ở điểm nào?

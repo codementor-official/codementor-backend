@@ -1,0 +1,59 @@
+Cách trả lời trong buổi phỏng vấn thuật toán
+
+Ghi chú của Nhóm Luyện phỏng vấn Thuật toán về quy trình trả lời một câu hỏi lập trình trong phỏng vấn kỹ thuật, tổng hợp từ các buổi mock interview của nhóm và nguồn luyện đề LeetCode Explore (https://leetcode.com/explore/). Giải đúng chưa đủ: người phỏng vấn đánh giá cách bạn tư duy, giao tiếp và xử lý khi gặp khó. Một quy trình ổn định giúp bạn bình tĩnh và thể hiện tốt nhất.
+
+1. Người phỏng vấn đang đánh giá gì
+
+Thường có bốn tiêu chí. Giải quyết vấn đề: chia nhỏ, tìm hướng giải, cải thiện từng bước. Kỹ năng lập trình: mã đúng, sạch, dễ đọc và xử lý biên. Kiến thức nền: cấu trúc dữ liệu, độ phức tạp. Giao tiếp: nói rõ suy nghĩ, đặt câu hỏi, nhận phản hồi. Ứng viên giải đúng nhưng im lặng suốt buổi có thể điểm thấp hơn ứng viên giải chưa xong nhưng trao đổi tốt và định hướng đúng.
+
+2. Quy trình sáu bước
+
+Bước một, nghe và hiểu đề. Bước hai, làm rõ bằng câu hỏi. Bước ba, nêu ví dụ và trường hợp biên. Bước bốn, đề xuất hướng giải và phân tích độ phức tạp trước khi viết mã. Bước năm, viết mã. Bước sáu, kiểm thử bằng ví dụ và tối ưu nếu cần. Phân bổ thời gian cho buổi bốn mươi lăm phút: năm phút đầu hiểu đề, mười phút bàn hướng giải, hai mươi phút viết mã, mười phút kiểm thử và thảo luận cải tiến.
+
+3. Bước một và hai: hiểu đề và hỏi lại
+
+Đọc lại đề bằng lời của mình để xác nhận. Hỏi về đầu vào: kích thước tối đa, kiểu dữ liệu, có số âm không, có trùng lặp không, đã sắp xếp chưa, có thể rỗng không. Hỏi về đầu ra: trả về giá trị hay in ra, nhiều đáp án thì trả về cái nào, không có đáp án thì trả về gì. Hỏi ràng buộc: giới hạn thời gian và bộ nhớ, có được sửa đầu vào không. Hỏi các điều này không phải là yếu kém mà thể hiện bạn cẩn thận. Ví dụ hỏi kích thước n quyết định thuật toán: n bằng 1000 cho phép O(n bình phương), n bằng 10 mũ 5 cần O(n log n).
+
+4. Bước ba: ví dụ và trường hợp biên
+
+Tự đưa ra một ví dụ nhỏ và chạy tay cùng người phỏng vấn để chắc chắn hiểu đúng. Liệt kê trường hợp biên: đầu vào rỗng, một phần tử, mọi phần tử bằng nhau, đã sắp xếp hoặc ngược thứ tự, số rất lớn hoặc âm, đồ thị không liên thông, có chu trình. Việc nghĩ ra trước các biên giúp mã không bị bất ngờ và gây ấn tượng tốt.
+
+5. Bước bốn: từ vét cạn đến tối ưu
+
+Luôn bắt đầu bằng lời giải đúng dù chậm, gọi là vét cạn, và nêu độ phức tạp của nó. Sau đó tự hỏi nút thắt nằm ở đâu: có phép tìm kiếm lặp lại không (dùng bảng băm hoặc tìm nhị phân), có thể sắp xếp không, có bài toán con trùng nhau không (DP), có thể dùng hai con trỏ hoặc cửa sổ trượt không. Chuyển đến cách tốt hơn và giải thích vì sao nhanh hơn. Đừng nhảy ngay vào cách tối ưu mà không giải thích, vì người phỏng vấn muốn thấy quá trình. Hãy chốt hướng giải với người phỏng vấn trước khi viết mã: Mình định làm theo cách này, độ phức tạp O(n log n), bạn thấy ổn không.
+
+6. Bước năm: viết mã rõ ràng
+
+Chọn ngôn ngữ mình thành thạo nhất. Đặt tên biến có nghĩa thay vì a, b, c. Chia thành hàm phụ nếu logic dài. Viết mã chạy được trước, tối ưu sau. Vừa viết vừa nói ngắn gọn đang làm gì và vì sao. Nếu quên cú pháp một hàm thư viện, hãy nói thẳng và mô tả điều bạn muốn, người phỏng vấn thường cho qua. Không im lặng quá hai phút. Tránh sao chép máy móc lời giải ghi nhớ, vì câu hỏi bổ sung sẽ lộ ra ngay.
+
+7. Bước sáu: kiểm thử
+
+Sau khi viết xong, đừng nói xong rồi. Chạy tay mã với ví dụ đã nêu, theo dõi giá trị các biến từng dòng. Thử thêm ít nhất một trường hợp biên. Khi phát hiện lỗi, bình tĩnh sửa và giải thích nguyên nhân, đây là điểm cộng vì cho thấy bạn tự gỡ lỗi được. Rồi nêu lại độ phức tạp thời gian và bộ nhớ của lời giải cuối cùng, và nếu còn thời gian, đề xuất cải tiến có thể làm.
+
+8. Khi bị bí
+
+Đây là tình huống bình thường. Cách xử lý: nói to điều mình đang nghĩ và những hướng đã thử. Quay lại ví dụ nhỏ và vẽ ra. Thử đơn giản hóa bài toán, bỏ bớt ràng buộc để giải bản dễ hơn. Liên hệ với bài đã gặp: bài này giống dạng nào. Hỏi gợi ý một cách lịch sự: Mình đang cân nhắc A hoặc B, bạn có thể gợi ý hướng không. Người phỏng vấn thường cho gợi ý và cách bạn tiếp nhận gợi ý cũng là phần đánh giá. Đừng đoán mò rồi viết mã khi chưa có hướng rõ.
+
+9. Phân tích độ phức tạp một cách tự tin
+
+Biết các mức thường gặp: O(1), O(log n), O(n), O(n log n), O(n bình phương), O(2 mũ n), O(n giai thừa). Đếm vòng lặp lồng nhau và chi phí của các thao tác bên trong, như sắp xếp mất O(n log n), thêm vào bảng băm trung bình O(1). Với đệ quy dùng cây đệ quy hoặc định lý chủ. Đừng quên bộ nhớ phụ, kể cả ngăn xếp đệ quy. Phát biểu rõ trường hợp xấu nhất và trung bình nếu khác nhau, ví dụ quicksort trung bình O(n log n) nhưng xấu nhất O(n bình phương).
+
+10. Câu hỏi hành vi và giới thiệu bản thân
+
+Chuẩn bị bản giới thiệu khoảng hai phút: bạn là ai, kinh nghiệm chính, điều bạn tự hào, vì sao quan tâm vị trí. Với câu hỏi hành vi như kể về một lần xung đột trong nhóm, dùng khung STAR: Tình huống, Nhiệm vụ, Hành động, Kết quả, tập trung vào hành động của bạn và điều rút ra. Chuẩn bị ba bốn câu chuyện thật về thất bại, làm việc nhóm, giải quyết vấn đề khó và học điều mới. Chuẩn bị câu hỏi ngược lại dành cho người phỏng vấn về văn hóa kỹ thuật, quy trình review, cách đào tạo.
+
+11. Những lỗi phổ biến
+
+Lao vào viết mã ngay không hỏi lại. Im lặng quá lâu. Không phân tích độ phức tạp. Bỏ qua trường hợp biên. Không kiểm thử mã của mình. Phản ứng phòng thủ khi bị góp ý. Nói dối rằng đã gặp bài này rồi, hãy thành thật vì người phỏng vấn sẽ đổi sang bài khác. Chê bai công ty cũ hoặc đồng nghiệp cũ.
+
+12. Phỏng vấn trực tuyến và bảng trắng
+
+Với trực tuyến, kiểm tra trước micro, mạng, trình soạn mã chung và tắt thông báo. Chia sẻ màn hình đúng cửa sổ. Với bảng trắng hoặc giấy, viết chữ lớn, chừa chỗ để chèn dòng, vẽ sơ đồ cho ví dụ. Không có trình biên dịch nên đọc kỹ cú pháp, nói rõ giả định về hàm có sẵn.
+
+13. Chuẩn bị trước ngày phỏng vấn
+
+Ôn lại các mẫu chính: hai con trỏ, cửa sổ trượt, BFS và DFS, quy hoạch động cơ bản, heap. Luyện tập nói to khi giải bài, có thể quay lại video để tự xem. Thử mock interview với bạn cùng nhóm, đổi vai người phỏng vấn để hiểu góc nhìn của họ. Ngủ đủ và chuẩn bị đồ dùng. Đọc về công ty và sản phẩm, vì câu hỏi vì sao công ty này gần như luôn xuất hiện.
+
+14. Câu hỏi tự kiểm tra
+
+Sáu bước trả lời là gì? Vì sao nên bắt đầu bằng lời giải vét cạn? Nên hỏi lại những gì về đầu vào? Làm gì khi bị bí? Khung STAR gồm những phần nào?

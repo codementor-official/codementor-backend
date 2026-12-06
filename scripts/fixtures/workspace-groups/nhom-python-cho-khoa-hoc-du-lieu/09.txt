@@ -1,0 +1,55 @@
+Đọc và ghi dữ liệu với pandas: bộ dữ liệu cũ đã gỡ nguồn
+
+Tài liệu này của Nhóm Python cho Khoa học dữ liệu ghi lại danh sách các bộ dữ liệu cũ từng dùng cho mini project nhưng đã bị ẩn vì đường dẫn tải không còn hoạt động, kèm hướng dẫn cách đọc, kiểm tra và thay thế dữ liệu. Phần kỹ thuật dựa trên phần IO tools của pandas (https://pandas.pydata.org/docs/user_guide/io.html). Trạng thái: đã ẩn khỏi danh sách chung.
+
+1. Vì sao bộ dữ liệu bị gỡ
+
+Có ba nguyên nhân chính. Một là máy chủ nguồn đã đổi địa chỉ hoặc ngừng hoạt động nên đường dẫn trả lỗi 404. Hai là tác giả cập nhật cấu trúc cột nên mã cũ đọc sai. Ba là giấy phép không còn cho phép phân phối lại. Nhóm quy ước chỉ lưu tệp dữ liệu có giấy phép mở và luôn ghi nguồn gốc, ngày tải, phiên bản vào tệp mô tả đi kèm.
+
+2. Danh sách bộ dữ liệu đã ẩn
+
+Bộ một là giá thuê nhà theo quận năm 2024, khoảng 12.000 dòng, bị gỡ vì tệp nguồn đã bị xóa. Bộ hai là doanh số bán lẻ theo tuần của một chuỗi cửa hàng, khoảng 45.000 dòng, bị gỡ vì đổi tên cột từ Weekly_Sales sang weekly_sales. Bộ ba là khảo sát sinh viên về thời gian học, khoảng 800 dòng, bị gỡ do chưa rõ giấy phép. Các bộ này được thay bằng bộ dữ liệu công khai có giấy phép rõ ràng trong mini project mới.
+
+3. Đọc CSV đúng cách
+
+pd.read_csv đọc tệp văn bản phân tách bằng dấu phẩy. Các tham số hay dùng gồm sep để đổi dấu phân cách như ';' cho tệp xuất từ Excel vùng Châu Âu, encoding='utf-8' hoặc 'utf-8-sig' cho tệp có BOM sinh ra bởi Excel, decimal=',' khi số thập phân dùng dấu phẩy, thousands='.' cho dấu phân cách hàng nghìn, na_values=['N/A', '-'] để quy định thêm các chuỗi coi là thiếu, parse_dates=['ngay'] để chuyển cột ngày, usecols=['a', 'b'] chỉ đọc cột cần dùng, dtype={'ma': str} giữ mã có số 0 đứng đầu, và nrows để đọc thử vài dòng đầu.
+
+4. Tệp lớn: đọc theo khối
+
+Khi tệp quá lớn so với bộ nhớ, dùng chunksize: for khoi in pd.read_csv('lon.csv', chunksize=100_000): xử lý từng khối rồi tổng hợp kết quả. Cách khác là chỉ đọc cột cần thiết, ép kiểu nhỏ hơn như int32, float32 và category cho cột chuỗi lặp nhiều, giảm bộ nhớ đáng kể. Có thể kiểm tra bằng df.memory_usage(deep=True).sum().
+
+5. Các định dạng khác
+
+read_excel đọc tệp Excel, cần thư viện openpyxl, và tham số sheet_name chọn trang tính. read_json đọc JSON, và pd.json_normalize làm phẳng JSON lồng nhau. read_parquet đọc định dạng cột nén, nhanh và gọn, lưu được kiểu dữ liệu, nên ưu tiên cho dữ liệu trung gian. read_sql chạy truy vấn trên cơ sở dữ liệu qua kết nối SQLAlchemy. read_html đọc các bảng trong trang web. Tương ứng có to_csv, to_excel, to_json, to_parquet, to_sql.
+
+6. Ghi dữ liệu
+
+df.to_csv('ket_qua.csv', index=False, encoding='utf-8-sig') ghi CSV không kèm cột index, và utf-8-sig giúp Excel mở tiếng Việt đúng dấu. df.to_parquet('ket_qua.parquet') ghi Parquet. df.to_excel('ket_qua.xlsx', sheet_name='Tong hop', index=False) ghi Excel. Với nhiều trang tính dùng pd.ExcelWriter. df.to_sql('bang', engine, if_exists='append', index=False, chunksize=5000) nạp vào cơ sở dữ liệu theo từng khối.
+
+7. Kiểm tra sau khi đọc
+
+Ngay sau khi đọc, kiểm tra ba điều. Một là shape và head có hợp lý không. Hai là dtypes, nếu cột số bị đọc thành object nghĩa là có chuỗi lạ lẫn trong đó, tìm bằng pd.to_numeric(df['cot'], errors='coerce') rồi xem các dòng thành NaN. Ba là df.isna().sum() để biết tỷ lệ thiếu theo cột. Viết thành hàm kiểm tra dùng chung cho mọi bộ dữ liệu của nhóm.
+
+8. Lưu cache dữ liệu đã làm sạch
+
+Làm sạch dữ liệu tốn thời gian nên hãy lưu kết quả trung gian dưới dạng Parquet trong thư mục data/processed, còn dữ liệu gốc đặt trong data/raw và không bao giờ sửa. Cấu trúc thư mục gợi ý: data/raw, data/processed, notebooks, src. Ghi lại quy trình từ raw sang processed bằng mã để ai cũng tái lập được.
+
+9. Tải dữ liệu từ URL và xử lý lỗi
+
+pd.read_csv chấp nhận URL, nhưng khi nguồn hỏng nó ném lỗi HTTPError, nên bọc trong try và tải trước bằng urllib hoặc requests về thư mục data/raw rồi đọc từ đĩa. Cách này tránh phụ thuộc vào nguồn ngoài mỗi lần chạy và ghi lại được thời điểm tải. Lưu kèm tổng kiểm (hash SHA-256) để biết dữ liệu có thay đổi không.
+
+10. Thay thế bộ dữ liệu hỏng
+
+Khi gặp nguồn đã gỡ, làm lần lượt: tìm bản lưu trong lịch sử web hoặc kho dữ liệu của chính tác giả, tìm bộ dữ liệu tương đương từ nguồn mở như portal dữ liệu của chính phủ, Kaggle hoặc UCI, kiểm tra giấy phép, đối chiếu cột và đơn vị, rồi cập nhật mã đọc cho khớp. Ghi vào tệp mô tả rằng bộ dữ liệu này thay cho bộ cũ và khác ở điểm nào.
+
+11. Lỗi thường gặp khi đọc dữ liệu
+
+Lỗi UnicodeDecodeError do sai encoding, thử utf-8-sig hoặc cp1258 cho tệp tiếng Việt cũ. Lỗi ParserError do dòng có số cột khác header, xem bằng on_bad_lines='warn'. Cột ngày bị đọc thành chuỗi do định dạng không chuẩn, dùng pd.to_datetime với tham số format và dayfirst. Mã có số không đầu bị mất số 0 vì bị ép thành số, khắc phục bằng dtype=str. Các giá trị như 1.234,56 bị đọc thành chuỗi vì quy ước dấu phân cách khác nhau.
+
+12. Việc cần làm tiếp
+
+Chủ nhóm xác nhận danh sách thay thế. Thành viên phụ trách chuyển mã đọc sang dùng thư mục data/raw với tổng kiểm. Sau khi cập nhật xong, tài liệu này sẽ được đổi từ trạng thái ẩn sang lưu trữ để làm tham khảo cho những lần gặp lại nguồn hỏng.
+
+13. Câu hỏi tự kiểm tra
+
+Vì sao nên dùng utf-8-sig khi ghi CSV cho Excel? Làm sao giữ mã có số 0 đứng đầu khi đọc? Khi nào dùng chunksize? Vì sao Parquet được ưu tiên cho dữ liệu trung gian? Ba điều cần kiểm tra ngay sau khi đọc dữ liệu là gì?

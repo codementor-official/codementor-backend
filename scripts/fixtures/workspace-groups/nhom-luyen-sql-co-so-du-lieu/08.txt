@@ -1,0 +1,57 @@
+Ghi chú buổi chữa bài window function
+
+Bản nháp của Nhóm Luyện SQL & Cơ sở dữ liệu, do thành viên soạn sau buổi chữa bài về window function (hàm cửa sổ), dựa trên phần Window Functions của PostgreSQL (https://www.postgresql.org/docs/current/tutorial-window.html). Dữ liệu mẫu là bảng doanh_thu (thang, chi_nhanh, so_tien) lưu doanh thu theo tháng của ba chi nhánh Hà Nội, Đà Nẵng và Thành phố Hồ Chí Minh.
+
+1. Window function khác GROUP BY ở đâu
+
+GROUP BY gom nhiều dòng thành một dòng cho mỗi nhóm nên mất chi tiết. Window function tính toán trên một tập dòng liên quan nhưng vẫn giữ nguyên từng dòng trong kết quả. Nhờ vậy ta có thể hiển thị số liệu từng tháng cạnh tổng của chi nhánh, thứ hạng, hoặc chênh lệch so với tháng trước trong cùng một truy vấn. Cú pháp chung: hàm(...) OVER (PARTITION BY ... ORDER BY ... khung).
+
+2. PARTITION BY và ORDER BY trong OVER
+
+PARTITION BY chia dòng thành các phân vùng độc lập, tương tự GROUP BY nhưng không gom dòng. Nếu bỏ qua, cả bảng là một phân vùng. ORDER BY trong OVER xác định thứ tự các dòng bên trong phân vùng, cần thiết cho các hàm xếp hạng, LAG, LEAD và tổng lũy kế. Hai mệnh đề này độc lập với ORDER BY của cả truy vấn ở cuối.
+
+3. Hàm xếp hạng
+
+ROW_NUMBER() đánh số liên tiếp 1, 2, 3 trong phân vùng, các dòng bằng nhau vẫn có số khác nhau (thứ tự giữa chúng không xác định nếu ORDER BY không phân biệt được). RANK() cho các dòng bằng nhau cùng hạng và để trống các hạng kế tiếp: 1, 2, 2, 4. DENSE_RANK() cho cùng hạng nhưng không để trống: 1, 2, 2, 3. NTILE(n) chia phân vùng thành n nhóm đều nhau, ví dụ NTILE(4) tạo tứ phân vị.
+
+4. Ví dụ top-N trong mỗi nhóm
+
+Bài toán kinh điển: lấy ba tháng doanh thu cao nhất của mỗi chi nhánh. Viết CTE xep_hang AS (SELECT *, ROW_NUMBER() OVER (PARTITION BY chi_nhanh ORDER BY so_tien DESC) AS hang FROM doanh_thu) rồi SELECT * FROM xep_hang WHERE hang <= 3. Không thể lọc trực tiếp theo hang trong cùng truy vấn vì window function được tính sau WHERE, nên phải bọc trong CTE hoặc truy vấn con. Dùng RANK nếu muốn giữ các tháng đồng hạng.
+
+5. LAG và LEAD
+
+LAG(cột, n, mặc_định) lấy giá trị của dòng đứng trước n vị trí trong phân vùng, còn LEAD lấy dòng đứng sau. Ví dụ tăng trưởng so với tháng trước: so_tien - LAG(so_tien) OVER (PARTITION BY chi_nhanh ORDER BY thang) AS chenh_lech. Dòng đầu của mỗi phân vùng không có dòng trước nên LAG trả NULL, hoặc giá trị mặc định nếu truyền tham số thứ ba. Tỷ lệ tăng trưởng: (so_tien - truoc) * 100.0 / NULLIF(truoc, 0), trong đó NULLIF tránh chia cho không.
+
+6. Tổng lũy kế và trung bình trượt
+
+Dùng hàm tổng hợp quen thuộc với OVER. SUM(so_tien) OVER (PARTITION BY chi_nhanh ORDER BY thang) cho tổng lũy kế từ tháng đầu đến tháng hiện tại. AVG(so_tien) OVER (PARTITION BY chi_nhanh ORDER BY thang ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) cho trung bình trượt ba tháng. Khung (frame) mô tả những dòng nào trong phân vùng được đưa vào tính cho dòng hiện tại.
+
+7. Khung ROWS, RANGE và mặc định
+
+ROWS tính theo vị trí dòng, RANGE tính theo giá trị của cột sắp xếp nên các dòng đồng giá trị được xử lý cùng nhau. Khi có ORDER BY mà không ghi khung, mặc định là RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW. Điều này khiến tổng lũy kế cộng gộp mọi dòng đồng giá trị cùng lúc, đôi khi làm kết quả khác kỳ vọng. Khi không có ORDER BY, khung là cả phân vùng. Nếu muốn tổng lũy kế từng dòng một, hãy ghi rõ ROWS.
+
+8. FIRST_VALUE, LAST_VALUE, NTH_VALUE
+
+FIRST_VALUE(cột) trả giá trị của dòng đầu khung. LAST_VALUE với khung mặc định chỉ trả giá trị của dòng hiện tại (hoặc nhóm đồng giá trị), bởi khung dừng ở CURRENT ROW, nên người mới thường nhầm. Cần ghi ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING để LAST_VALUE trả dòng cuối phân vùng.
+
+9. Tỷ lệ phần trăm trên tổng
+
+Muốn biết mỗi tháng chiếm bao nhiêu phần trăm doanh thu năm của chi nhánh: so_tien * 100.0 / SUM(so_tien) OVER (PARTITION BY chi_nhanh). Vì SUM ở đây không có ORDER BY, nó là tổng cả phân vùng. Cũng có thể dùng PERCENT_RANK và CUME_DIST để lấy vị trí tương đối.
+
+10. Đặt tên cửa sổ
+
+Khi nhiều hàm dùng cùng định nghĩa, khai báo một lần bằng WINDOW: SELECT ..., SUM(so_tien) OVER w, AVG(so_tien) OVER w FROM doanh_thu WINDOW w AS (PARTITION BY chi_nhanh ORDER BY thang). Truy vấn gọn và tránh sai lệch giữa các bản sao.
+
+11. Hiệu năng
+
+Window function cần sắp xếp theo PARTITION BY và ORDER BY, nên một index khớp thứ tự (chi_nhanh, thang) giúp bỏ bước sort. Nhiều window function có định nghĩa khác nhau sẽ cần nhiều lần sắp xếp. Với tập dữ liệu rất lớn, hãy lọc bớt bằng WHERE trước khi tính, vì window function chạy trên kết quả đã lọc.
+
+12. Lỗi thường gặp trong buổi chữa bài
+
+Lỗi một: lọc theo kết quả window function ngay trong WHERE. Lỗi hai: quên PARTITION BY nên LAG lấy nhầm dòng của chi nhánh khác. Lỗi ba: dùng ROW_NUMBER khi cần RANK nên mất các dòng đồng hạng. Lỗi bốn: không biết khung mặc định của LAST_VALUE. Lỗi năm: chia cho không khi tính tăng trưởng.
+
+13. Bài tập về nhà
+
+Bài một: tính doanh thu lũy kế theo năm cho mỗi chi nhánh. Bài hai: tìm các tháng mà doanh thu thấp hơn tháng liền trước ở cả ba chi nhánh. Bài ba: tính trung bình trượt ba tháng và đánh dấu các tháng vượt trung bình đó. Bài bốn: chia các chi nhánh thành tứ phân vị theo tổng doanh thu cả năm.
+
+Trạng thái: bản nháp, đang chờ chủ nhóm duyệt trước khi chia sẻ cho toàn bộ thành viên.

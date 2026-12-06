@@ -1,0 +1,63 @@
+SQLBolt: bài tập từng bước cho người mới học SQL
+
+Tài liệu này là bản ghi chú của Nhóm Luyện SQL & Cơ sở dữ liệu khi cùng làm chuỗi bài tập tương tác SQLBolt (https://sqlbolt.com/). SQLBolt gồm khoảng mười tám bài học ngắn, mỗi bài có phần giải thích, một bảng dữ liệu mẫu về phim của hãng Pixar và vài bài tập để tự gõ truy vấn. Nhóm khuyên thành viên mới đi hết chuỗi này trước khi sang các tài liệu về JOIN và tối ưu truy vấn.
+
+1. Bảng dữ liệu mẫu
+
+Chuỗi bài dùng ba bảng chính. Bảng Movies có các cột Id, Title, Director, Year và Length_minutes. Bảng Boxoffice có Movie_id, Rating, Domestic_sales và International_sales. Bảng Buildings và Employees xuất hiện ở các bài về JOIN và NULL. Ví dụ, phim Toy Story có Id bằng 1, đạo diễn John Lasseter, năm 1995 và thời lượng 81 phút. Hiểu rõ lược đồ này giúp bạn đọc đề nhanh hơn.
+
+2. SELECT cơ bản
+
+Câu lệnh SELECT lấy dữ liệu từ bảng. Dạng đơn giản nhất là SELECT cột1, cột2 FROM tên_bảng. Dấu sao (*) nghĩa là lấy mọi cột. Trong thực tế nhóm khuyên liệt kê tên cột cần dùng thay vì dùng dấu sao, vì khi bảng thêm cột mới thì kết quả và hiệu năng không bị thay đổi ngoài ý muốn. Ví dụ SELECT Title, Year FROM Movies trả về tên phim và năm phát hành của mọi dòng.
+
+3. Lọc bằng WHERE
+
+Mệnh đề WHERE giữ lại những dòng thỏa điều kiện. Các toán tử thường gặp gồm bằng (=), khác (!= hoặc <>), lớn hơn, nhỏ hơn, BETWEEN ... AND ..., IN (...) và NOT IN. Với chuỗi, toán tử LIKE dùng ký tự % đại diện cho một dãy ký tự bất kỳ và _ đại diện cho đúng một ký tự. Chẳng hạn WHERE Title LIKE 'Toy Story%' khớp mọi phim bắt đầu bằng Toy Story. Điều kiện có thể nối bằng AND và OR. Hãy dùng ngoặc đơn khi trộn hai toán tử này, vì AND có độ ưu tiên cao hơn OR và sai thứ tự là lỗi phổ biến.
+
+4. DISTINCT, ORDER BY, LIMIT và OFFSET
+
+DISTINCT loại bỏ dòng trùng lặp trong kết quả, ví dụ SELECT DISTINCT Director FROM Movies cho danh sách đạo diễn không lặp. ORDER BY sắp xếp theo một hoặc nhiều cột, mặc định tăng dần (ASC), thêm DESC để giảm dần. LIMIT giới hạn số dòng và OFFSET bỏ qua một số dòng đầu, nên cặp LIMIT 10 OFFSET 20 cho trang thứ ba nếu mỗi trang mười dòng. Nhóm lưu ý rằng phân trang bằng OFFSET chậm dần khi OFFSET lớn, vì cơ sở dữ liệu vẫn phải đọc và bỏ qua các dòng đó.
+
+5. Thứ tự thực thi logic của một truy vấn
+
+Dù viết SELECT trước, cơ sở dữ liệu xử lý theo thứ tự logic: FROM và JOIN, rồi WHERE, GROUP BY, HAVING, SELECT, DISTINCT, ORDER BY và cuối cùng LIMIT. Vì vậy bí danh (alias) đặt ở SELECT dùng được trong ORDER BY nhưng thường không dùng được trong WHERE. Nắm thứ tự này giải thích được nhiều lỗi khó hiểu.
+
+6. JOIN trong SQLBolt
+
+Các bài JOIN dạy cách ghép Movies với Boxoffice qua Movie_id. INNER JOIN chỉ giữ dòng có khớp ở cả hai bảng. LEFT JOIN giữ mọi dòng của bảng bên trái và điền NULL cho phần bên phải không khớp. RIGHT JOIN và FULL JOIN tương tự theo hướng còn lại hoặc cả hai. Ví dụ, để tìm tòa nhà chưa có nhân viên nào, bạn LEFT JOIN Buildings với Employees rồi lọc Employees.Role IS NULL.
+
+7. Xử lý NULL
+
+NULL nghĩa là không có giá trị, không phải số 0 hay chuỗi rỗng. Không thể so sánh bằng NULL bằng dấu bằng, phải dùng IS NULL hoặc IS NOT NULL. Biểu thức NULL = NULL cho kết quả không xác định chứ không phải đúng. Hàm COALESCE(a, b) trả về giá trị đầu tiên khác NULL và rất tiện để thay giá trị thiếu bằng mặc định.
+
+8. Biểu thức và hàm tổng hợp
+
+Bạn có thể tính toán ngay trong SELECT, ví dụ Domestic_sales + International_sales AS Tong_doanh_thu. Các hàm tổng hợp gồm COUNT, SUM, AVG, MIN và MAX. COUNT(*) đếm mọi dòng, còn COUNT(cột) bỏ qua các giá trị NULL. GROUP BY gom dòng theo giá trị cột để tính tổng hợp cho từng nhóm, còn HAVING lọc sau khi gom. Quy tắc cần nhớ: WHERE lọc dòng trước khi gom, HAVING lọc nhóm sau khi gom. Ví dụ SELECT Director, COUNT(*) FROM Movies GROUP BY Director HAVING COUNT(*) > 1 cho các đạo diễn có hơn một phim.
+
+9. Truy vấn lồng (subquery)
+
+Một SELECT có thể nằm trong WHERE, FROM hoặc SELECT của truy vấn khác. Ví dụ tìm phim có doanh thu quốc tế cao hơn mức trung bình: WHERE International_sales > (SELECT AVG(International_sales) FROM Boxoffice). Truy vấn con không tương quan chỉ chạy một lần, còn truy vấn con tương quan tham chiếu cột của truy vấn ngoài và có thể chạy nhiều lần.
+
+10. INSERT, UPDATE và DELETE
+
+INSERT INTO bảng (cột...) VALUES (...) thêm dòng. UPDATE bảng SET cột = giá_trị WHERE điều_kiện sửa dữ liệu. DELETE FROM bảng WHERE điều_kiện xóa dòng. Lỗi đắt giá nhất của người mới là quên WHERE, khiến toàn bộ bảng bị sửa hoặc xóa. Thói quen an toàn của nhóm là chạy SELECT với đúng điều kiện đó trước, kiểm tra số dòng rồi mới đổi thành UPDATE hoặc DELETE, và chạy trong một giao dịch để có thể ROLLBACK.
+
+11. Tạo và sửa bảng
+
+CREATE TABLE khai báo cột, kiểu dữ liệu và ràng buộc như PRIMARY KEY, NOT NULL, UNIQUE, DEFAULT và FOREIGN KEY. ALTER TABLE thêm cột (ADD COLUMN), đổi kiểu hoặc xóa cột. DROP TABLE xóa hẳn bảng và không thể hoàn tác nếu không có bản sao lưu.
+
+12. Lộ trình làm bài của nhóm
+
+Tuần một làm các bài SELECT, WHERE, DISTINCT, ORDER BY. Tuần hai làm JOIN và NULL. Tuần ba làm tổng hợp, GROUP BY, HAVING và truy vấn lồng. Tuần bốn làm các bài thay đổi dữ liệu và tạo bảng, rồi tự đặt mười câu hỏi trên bộ phim Pixar và viết truy vấn trả lời. Mỗi thành viên ghi lại ba lỗi mình hay mắc để chia sẻ trong buổi chữa bài tối thứ Sáu.
+
+13. Các lỗi thường gặp và cách tránh
+
+Lỗi thứ nhất là dùng = với NULL. Lỗi thứ hai là đặt điều kiện của bảng bên phải trong WHERE sau LEFT JOIN làm mất các dòng NULL, nên hãy chuyển điều kiện đó vào ON. Lỗi thứ ba là chọn cột không nằm trong GROUP BY mà cũng không bọc hàm tổng hợp. Lỗi thứ tư là nhầm COUNT(*) với COUNT(cột). Lỗi thứ năm là quên dấu nháy đơn quanh chuỗi, vì SQL dùng nháy đơn cho chuỗi còn nháy kép dành cho tên định danh.
+
+14. Câu hỏi tự kiểm tra
+
+Hãy thử trả lời không nhìn tài liệu. Khác biệt giữa WHERE và HAVING là gì? Vì sao COUNT(cột) có thể nhỏ hơn COUNT(*)? Khi nào LEFT JOIN cho cùng kết quả với INNER JOIN? Làm sao tìm các dòng của bảng A không có dòng tương ứng trong bảng B? Vì sao phân trang bằng OFFSET lớn thì chậm? Nếu trả lời trôi chảy cả sáu câu, bạn đã sẵn sàng cho tài liệu về các loại JOIN trong PostgreSQL.
+
+15. Kết luận
+
+SQLBolt không thay thế việc đọc tài liệu chính thức, nhưng là cách nhanh nhất để có phản xạ viết truy vấn. Mỗi bài chỉ mất năm đến mười phút, nên nhóm khuyến khích làm đều đặn mỗi ngày một bài thay vì dồn vào cuối tuần.

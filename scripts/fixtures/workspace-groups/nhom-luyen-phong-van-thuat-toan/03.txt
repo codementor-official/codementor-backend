@@ -1,0 +1,59 @@
+Thuật toán tham lam
+
+Ghi chú của Nhóm Luyện phỏng vấn Thuật toán về kỹ thuật tham lam, dựa trên bài Greedy algorithm (https://en.wikipedia.org/wiki/Greedy_algorithm). Thuật toán tham lam xây dựng lời giải từng bước, ở mỗi bước chọn lựa chọn có vẻ tốt nhất ngay lúc đó mà không quay lại. Khi áp dụng đúng chỗ, nó rất đơn giản và nhanh, thường chỉ cần sắp xếp rồi duyệt một lần với độ phức tạp O(n log n). Khó khăn nằm ở việc chứng minh nó đúng.
+
+1. Khi nào tham lam đúng
+
+Hai tính chất. Lựa chọn tham lam: tồn tại một lời giải tối ưu bắt đầu bằng lựa chọn tham lam, tức là chọn cục bộ tốt nhất không làm mất khả năng đạt tối ưu toàn cục. Cấu trúc con tối ưu: sau khi chọn, phần còn lại là bài toán con cùng dạng. Nếu chỉ có cấu trúc con tối ưu mà thiếu tính chất lựa chọn tham lam, hãy dùng DP. Trong phỏng vấn, khi nghĩ ra cách tham lam, hãy tự thử tìm phản ví dụ nhỏ trước khi viết mã.
+
+2. Cách chứng minh: trao đổi và dẫn trước
+
+Hai kỹ thuật chứng minh phổ biến. Lập luận trao đổi (exchange argument): lấy một lời giải tối ưu bất kỳ, nếu nó khác lời giải tham lam thì chứng minh có thể đổi một phần của nó thành lựa chọn tham lam mà không làm kết quả xấu đi, lặp lại cho đến khi trở thành lời giải tham lam. Lập luận tham lam dẫn trước (greedy stays ahead): chứng minh sau mỗi bước, lời giải tham lam không tệ hơn bất kỳ lời giải nào khác về một thước đo nào đó. Trong phỏng vấn thường chỉ cần phác thảo ý tưởng một trong hai.
+
+3. Bài kinh điển: chọn hoạt động
+
+Cho n hoạt động với thời điểm bắt đầu và kết thúc, chọn nhiều hoạt động nhất sao cho không trùng nhau về thời gian. Chiến lược đúng: sắp xếp theo thời điểm kết thúc tăng dần, chọn hoạt động đầu, rồi lần lượt chọn hoạt động tiếp theo có thời điểm bắt đầu không sớm hơn thời điểm kết thúc của hoạt động vừa chọn. Chứng minh trao đổi: hoạt động kết thúc sớm nhất luôn có thể đưa vào lời giải tối ưu, vì thay hoạt động đầu của lời giải tối ưu bằng nó không gây xung đột. Các chiến lược nghe có vẻ hợp lý nhưng sai: chọn hoạt động bắt đầu sớm nhất, hoặc ngắn nhất. Phản ví dụ: hoạt động bắt đầu sớm nhưng kéo rất dài che hết các hoạt động khác.
+
+4. Bài biến thể: phòng họp và xóa khoảng chồng
+
+Bài Meeting Rooms II: tìm số phòng họp tối thiểu. Sắp xếp các thời điểm bắt đầu và kết thúc riêng, quét theo thời gian, tăng đếm khi có buổi bắt đầu và giảm khi có buổi kết thúc, đáp án là đếm lớn nhất; hoặc dùng min-heap theo thời điểm kết thúc. Bài xóa ít khoảng nhất để không còn khoảng chồng chính là chọn hoạt động: số khoảng cần xóa bằng tổng trừ số khoảng tối đa chọn được. Độ phức tạp O(n log n) do sắp xếp.
+
+5. Bài nhảy trên mảng
+
+Bài Jump Game: mảng nums, nums[i] là bước nhảy tối đa từ vị trí i, hỏi có đến được ô cuối không. Duy trì vị trí xa nhất có thể đến: duyệt i, nếu i vượt quá xa nhất thì thất bại, ngược lại cập nhật xa nhất = max(xa nhất, i + nums[i]). O(n) thời gian, O(1) bộ nhớ. Phiên bản Jump Game II tìm số bước nhảy ít nhất dùng ý tưởng duyệt theo từng lớp như BFS ngầm, vẫn tham lam O(n).
+
+6. Bài trạm xăng
+
+Có n trạm theo vòng tròn, gas[i] là lượng xăng nhận được tại trạm i, cost[i] là xăng tốn để đi tới trạm i+1. Tìm trạm xuất phát để đi trọn vòng, hoặc -1. Nhận xét: nếu tổng gas nhỏ hơn tổng cost thì vô nghiệm. Nếu có nghiệm, duyệt và giữ lượng xăng còn lại, mỗi khi âm thì trạm xuất phát không thể là bất kỳ trạm nào từ điểm xuất phát hiện tại đến đây, nên đặt điểm xuất phát mới ngay sau đó và đặt lại lượng xăng bằng 0. Một lần duyệt O(n).
+
+7. Bài ghép cặp và lập lịch
+
+Chia kẹo: n đứa trẻ có độ tham và các cái bánh kích thước khác nhau, mỗi đứa nhận tối đa một cái và chỉ hài lòng khi bánh không nhỏ hơn độ tham, tối đa hóa số đứa hài lòng. Sắp xếp cả hai, ghép bánh nhỏ nhất đủ cho đứa có độ tham nhỏ nhất. Lập lịch với hạn chót và lợi nhuận: sắp xếp công việc theo lợi nhuận giảm dần, xếp mỗi việc vào ô trống muộn nhất không quá hạn chót của nó. Giảm thiểu thời gian chờ trung bình: xử lý việc ngắn nhất trước (SJF).
+
+8. Mã Huffman
+
+Nén dữ liệu bằng mã tiền tố có độ dài thay đổi: ký tự xuất hiện nhiều được mã ngắn hơn. Thuật toán: đặt mọi ký tự vào min-heap theo tần suất; lặp lại lấy hai nút tần suất nhỏ nhất, ghép thành nút cha có tần suất bằng tổng, đẩy lại vào heap; đến khi còn một nút, đó là gốc cây. Mã của ký tự là chuỗi nhãn trái 0 phải 1 từ gốc đến lá. Độ phức tạp O(n log n). Đây là ví dụ tham lam tối ưu được chứng minh chặt chẽ.
+
+9. Thuật toán trên đồ thị
+
+Nhiều thuật toán đồ thị nổi tiếng là tham lam. Dijkstra luôn mở rộng đỉnh có khoảng cách tạm thời nhỏ nhất, đúng với trọng số không âm. Prim và Kruskal tìm cây khung nhỏ nhất bằng cách luôn chọn cạnh nhẹ nhất an toàn, và tính đúng dựa trên tính chất cắt. Mối liên hệ này nhắc rằng tham lam đúng khi có tính chất toán học đảm bảo, không phải do trực giác.
+
+10. Khi tham lam sai: phản ví dụ
+
+Đổi tiền với bộ mệnh giá [1, 3, 4] cho số tiền 6: tham lam chọn 4, 1, 1 (ba xu) nhưng tối ưu là 3, 3 (hai xu). Bộ mệnh giá chuẩn như 1, 5, 10, 25 thì tham lam đúng, là trường hợp đặc biệt. Cái túi 0/1: chọn theo tỷ lệ giá trị trên trọng lượng có thể sai. Đường đi ngắn nhất trên đồ thị có trọng số âm: Dijkstra sai. Khi chưa chắc, thử so sánh với vét cạn trên dữ liệu nhỏ bằng chương trình kiểm tra ngẫu nhiên.
+
+11. So sánh với DP và quay lui
+
+Quay lui thử mọi khả năng, đúng nhưng chậm. DP thử mọi khả năng một cách thông minh bằng cách lưu kết quả bài toán con, đúng và đa thức khi số trạng thái nhỏ. Tham lam chỉ giữ một lựa chọn mỗi bước, nhanh nhất nhưng đòi hỏi tính chất đặc biệt. Quy tắc nhóm: thử nghĩ tham lam trước nếu bài có thứ tự rõ ràng và có thể sắp xếp, tìm phản ví dụ, nếu có thì chuyển sang DP.
+
+12. Cách trình bày trong phỏng vấn
+
+Nêu ý tưởng tham lam bằng một câu. Giải thích vì sao đúng bằng ví dụ hoặc phác thảo trao đổi. Chỉ ra bước sắp xếp và độ phức tạp. Thử một ví dụ có trường hợp biên như hai hoạt động kết thúc cùng lúc, hoặc hoạt động bắt đầu đúng lúc hoạt động trước kết thúc. Nhắc đến các chiến lược sai đã loại bỏ để thể hiện đã cân nhắc kỹ.
+
+13. Bài tập
+
+Bài một: Non-overlapping Intervals. Bài hai: Partition Labels, chia chuỗi thành nhiều phần nhất sao cho mỗi chữ cái chỉ xuất hiện trong một phần. Bài ba: Task Scheduler. Bài bốn: Queue Reconstruction by Height. Bài năm: Minimum Number of Arrows to Burst Balloons. Với mỗi bài hãy viết phản ví dụ cho ít nhất một chiến lược sai.
+
+14. Câu hỏi tự kiểm tra
+
+Hai tính chất để tham lam đúng là gì? Lập luận trao đổi hoạt động thế nào? Vì sao chọn hoạt động bắt đầu sớm nhất là sai? Cho ví dụ bài mà tham lam sai nhưng DP đúng. Dijkstra thuộc loại thuật toán nào và điều kiện của nó?

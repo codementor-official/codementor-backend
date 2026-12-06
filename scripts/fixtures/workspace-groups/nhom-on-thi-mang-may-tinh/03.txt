@@ -1,0 +1,59 @@
+Chia mạng con và CIDR
+
+Tài liệu ôn thi của Nhóm Ôn thi Mạng máy tính về địa chỉ IPv4, mặt nạ mạng con và ký hiệu CIDR, dựa trên bài Subnetwork (https://en.wikipedia.org/wiki/Subnetwork). Chia mạng con là dạng bài tính toán chắc chắn xuất hiện trong đề giữa kỳ, nên cần luyện đến mức làm nhanh và chính xác.
+
+1. Địa chỉ IPv4
+
+Địa chỉ IPv4 dài 32 bit, viết thành bốn octet dạng thập phân cách nhau bằng dấu chấm, ví dụ 192.168.10.37. Mỗi octet có giá trị từ 0 đến 255. Địa chỉ gồm hai phần: phần mạng (network) và phần máy (host). Mặt nạ mạng con (subnet mask) cho biết ranh giới: các bit 1 ở đầu là phần mạng, các bit 0 là phần máy. Ví dụ mặt nạ 255.255.255.0 có 24 bit 1 và 8 bit 0.
+
+2. Ký hiệu CIDR
+
+Classless Inter-Domain Routing viết kèm độ dài tiền tố sau dấu gạch chéo: 192.168.10.0/24 nghĩa là 24 bit đầu là phần mạng. Bảng đối chiếu cần thuộc: /24 là 255.255.255.0, /25 là 255.255.255.128, /26 là 255.255.255.192, /27 là 255.255.255.224, /28 là 255.255.255.240, /29 là 255.255.255.248, /30 là 255.255.255.252. Mô hình cũ chia lớp A, B, C với mặt nạ cố định /8, /16, /24 đã bị thay bằng CIDR vì lãng phí địa chỉ.
+
+3. Công thức cốt lõi
+
+Với tiền tố /n, số bit phần máy là h = 32 - n. Tổng số địa chỉ trong mạng là 2 mũ h. Số máy dùng được là 2 mũ h trừ 2, vì địa chỉ đầu tiên là địa chỉ mạng (toàn bit 0 ở phần máy) và địa chỉ cuối cùng là địa chỉ quảng bá broadcast (toàn bit 1), cả hai không gán cho máy. Ví dụ /26 có h = 6, tổng 64 địa chỉ, 62 máy dùng được. Ngoại lệ: /31 dùng cho liên kết điểm nối điểm có hai địa chỉ, và /32 là một máy duy nhất.
+
+4. Kích thước khối và cách tính nhanh
+
+Kích thước khối = 256 trừ giá trị octet của mặt nạ ở octet quan trọng. Với /26 mặt nạ octet cuối là 192 nên khối bằng 256 - 192 = 64. Các mạng con bắt đầu ở bội số của 64: .0, .64, .128, .192. Địa chỉ mạng của một máy là bội số lớn nhất của kích thước khối không vượt quá giá trị octet. Broadcast là địa chỉ mạng cộng kích thước khối trừ 1. Ví dụ máy 192.168.10.77/26: khối 64, bội số lớn nhất không vượt quá 77 là 64 nên địa chỉ mạng là 192.168.10.64, broadcast là 64 + 64 - 1 = 127, tức 192.168.10.127. Dải máy dùng được là .65 đến .126.
+
+5. Ví dụ đầy đủ: mạng 192.168.10.0/26
+
+Mặt nạ 255.255.255.192. Số bit máy 6 nên có 64 địa chỉ và 62 máy dùng được. Địa chỉ mạng 192.168.10.0, máy đầu tiên 192.168.10.1, máy cuối 192.168.10.62, broadcast 192.168.10.63. Đây là đáp án cho câu hỏi của một bạn trong nhóm: mạng này có 62 host dùng được.
+
+6. Chia một mạng thành nhiều mạng con
+
+Đề bài thường cho một khối như 192.168.1.0/24 và yêu cầu chia cho một số phòng ban. Quy trình: tìm số bit cần mượn từ phần máy để đủ số mạng con, vì mượn b bit thì có 2 mũ b mạng con. Chia thành 4 mạng con cần mượn 2 bit nên tiền tố mới là /26, mỗi mạng con có 64 địa chỉ. Bốn mạng con: 192.168.1.0/26, 192.168.1.64/26, 192.168.1.128/26 và 192.168.1.192/26. Nếu yêu cầu theo số máy, tìm h nhỏ nhất sao cho 2 mũ h trừ 2 không nhỏ hơn số máy cần: cần 50 máy thì h = 6 vì 2 mũ 6 trừ 2 bằng 62, tức tiền tố /26.
+
+7. VLSM: mặt nạ độ dài thay đổi
+
+Khi các phòng có nhu cầu khác nhau, chia đều gây lãng phí. VLSM cấp khối vừa đủ cho từng mạng. Quy tắc: sắp xếp nhu cầu từ lớn đến nhỏ, cấp lần lượt từ đầu khối và không để chồng lấn. Ví dụ từ 192.168.1.0/24, phòng A cần 100 máy, B cần 50, C cần 20 và liên kết điểm nối điểm giữa hai router cần 2. Phòng A cần h = 7 vì 126 máy nên /25: 192.168.1.0/25 (.0 đến .127). Phòng B cần h = 6 nên /26: 192.168.1.128/26 (.128 đến .191). Phòng C cần h = 5 vì 30 máy nên /27: 192.168.1.192/27 (.192 đến .223). Liên kết cần h = 2 nên /30: 192.168.1.224/30 (.224 đến .227). Phần còn lại từ .228 để dự phòng.
+
+8. Địa chỉ riêng và địa chỉ đặc biệt
+
+Các dải địa chỉ riêng theo RFC 1918 không định tuyến trên Internet: 10.0.0.0/8, 172.16.0.0/12 (từ 172.16.0.0 đến 172.31.255.255) và 192.168.0.0/16. Cần dịch địa chỉ NAT để ra ngoài. 127.0.0.0/8 là loopback, trong đó 127.0.0.1 là chính máy. 169.254.0.0/16 là địa chỉ tự cấu hình khi không có DHCP. 0.0.0.0 nghĩa là bất kỳ hoặc chưa xác định, và 255.255.255.255 là broadcast giới hạn. Dải 224.0.0.0/4 dành cho multicast.
+
+9. Tổng hợp tuyến (route summarization)
+
+Nhiều mạng liền kề có thể gộp thành một tuyến để giảm kích thước bảng định tuyến. Cách làm: viết các địa chỉ dạng nhị phân và tìm tiền tố chung dài nhất. Ví dụ 192.168.0.0/24, 192.168.1.0/24, 192.168.2.0/24 và 192.168.3.0/24: ở octet thứ ba các giá trị 0 đến 3 giống nhau ở sáu bit đầu, nên gộp thành 192.168.0.0/22. Điều kiện: các khối phải liền kề, số lượng là lũy thừa của 2, và địa chỉ đầu căn chỉnh theo kích thước khối.
+
+10. Kiểm tra hai máy có cùng mạng không
+
+Thực hiện phép AND bit giữa từng địa chỉ và mặt nạ, nếu hai kết quả giống nhau thì cùng mạng. Ví dụ 192.168.10.70/26 và 192.168.10.120/26 đều cho địa chỉ mạng 192.168.10.64, nên cùng mạng, giao tiếp trực tiếp. Hai máy khác mạng phải đi qua cổng mặc định (default gateway), là địa chỉ của router trên mạng của máy gửi. Cấu hình sai mặt nạ hoặc cổng mặc định là nguyên nhân kinh điển khiến máy ping được trong mạng nhưng không ra ngoài.
+
+11. Đôi nét về IPv6
+
+IPv6 dài 128 bit viết dạng tám nhóm hex cách nhau dấu hai chấm, ví dụ 2001:0db8:0000:0000:0000:ff00:0042:8329, có thể rút gọn thành 2001:db8::ff00:42:8329 bằng cách bỏ số không đầu và thay chuỗi nhóm toàn số không liên tiếp bằng dấu hai chấm kép, chỉ một lần trong địa chỉ. IPv6 giải quyết cạn kiệt địa chỉ IPv4, thường cấp tiền tố /64 cho mỗi mạng con và không còn broadcast mà dùng multicast.
+
+12. Công cụ và kiểm tra
+
+Có thể kiểm tra đáp án bằng lệnh ipcalc trên Linux hoặc module ipaddress của Python: ipaddress.ip_network('192.168.10.0/26').num_addresses cho 64. Trong thi viết không có công cụ nên hãy luyện tính tay theo cách kích thước khối.
+
+13. Bài tập luyện
+
+Bài một: mạng 10.1.4.0/22 có bao nhiêu địa chỉ máy dùng được và dải địa chỉ từ đâu đến đâu? Đáp án: h = 10, 1022 máy, từ 10.1.4.0 đến 10.1.7.255. Bài hai: máy 172.16.45.200/20 thuộc mạng nào? Đáp án: khối 16 ở octet ba, bội số của 16 không vượt quá 45 là 32, nên mạng 172.16.32.0/20 và broadcast 172.16.47.255. Bài ba: chia 192.168.5.0/24 thành 8 mạng con đều nhau, liệt kê địa chỉ mạng. Đáp án: /27, các mạng .0, .32, .64, .96, .128, .160, .192, .224.
+
+14. Câu hỏi tự kiểm tra
+
+Vì sao trừ hai khi tính số máy dùng được? Cách tính nhanh địa chỉ mạng và broadcast của một máy là gì? VLSM khác chia đều ở điểm nào? Các dải địa chỉ riêng gồm những khối nào? Điều kiện để gộp tuyến?

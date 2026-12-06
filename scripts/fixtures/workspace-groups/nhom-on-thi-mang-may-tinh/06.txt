@@ -1,0 +1,59 @@
+Beej: lập trình socket
+
+Tài liệu của Nhóm Ôn thi Mạng máy tính về lập trình socket bằng ngôn ngữ C, dựa trên Beej's Guide to Network Programming (https://beej.us/guide/bgnet/). Socket là giao diện lập trình để ứng dụng gửi nhận dữ liệu qua mạng. Phần thực hành của môn học yêu cầu viết chương trình máy khách và máy chủ TCP đơn giản, nên nắm vững thứ tự gọi hàm là điều quan trọng.
+
+1. Socket là gì
+
+Socket là điểm cuối của kênh liên lạc hai chiều, được chương trình thao tác như một tệp thông qua bộ mô tả tệp (file descriptor) là một số nguyên. Hai loại socket chính: SOCK_STREAM dùng TCP cho luồng byte tin cậy và SOCK_DGRAM dùng UDP cho gói dữ liệu rời rạc. Họ địa chỉ AF_INET cho IPv4, AF_INET6 cho IPv6, AF_UNSPEC để không phụ thuộc phiên bản. Một socket được xác định trong mạng bởi bộ năm: giao thức, địa chỉ IP nguồn, cổng nguồn, địa chỉ IP đích và cổng đích.
+
+2. Thứ tự gọi hàm của máy chủ TCP
+
+Máy chủ gọi lần lượt: socket() để tạo socket, bind() gắn socket với địa chỉ và cổng, listen() chuyển sang chế độ chờ kết nối và đặt độ dài hàng đợi, accept() chờ và nhận một kết nối đến, trả về socket mới dành riêng cho máy khách đó, rồi recv() và send() để trao đổi dữ liệu, cuối cùng close(). Điểm hay nhầm: socket gọi listen chỉ để chấp nhận kết nối, còn socket do accept trả về mới dùng để truyền dữ liệu với một máy khách cụ thể.
+
+3. Thứ tự gọi hàm của máy khách TCP
+
+Máy khách gọi socket(), rồi connect() với địa chỉ và cổng máy chủ, thực hiện bắt tay ba bước. Sau đó send() và recv(), cuối cùng close(). Máy khách thường không gọi bind vì hệ điều hành tự chọn cổng nguồn tạm thời.
+
+4. Cấu trúc địa chỉ và getaddrinfo
+
+Cấu trúc sockaddr_in chứa họ địa chỉ, cổng và địa chỉ IPv4. Số nguyên nhiều byte trên mạng dùng thứ tự byte mạng (big-endian), nên phải chuyển bằng htons cho số 16 bit như cổng, htonl cho số 32 bit, và ntohs, ntohl theo chiều ngược lại. Hàm hiện đại getaddrinfo() thay thế cách điền cấu trúc thủ công: nó phân giải tên máy và dịch vụ, trả về danh sách addrinfo để thử lần lượt, tương thích cả IPv4 lẫn IPv6. Nhớ giải phóng bằng freeaddrinfo. Hàm inet_pton và inet_ntop chuyển đổi giữa địa chỉ dạng chuỗi và dạng nhị phân.
+
+5. Ví dụ máy chủ echo tối giản
+
+Ý tưởng: nhận chuỗi từ máy khách rồi gửi lại. Pseudocode bằng C: tạo socket s = socket(AF_INET, SOCK_STREAM, 0); đặt tùy chọn SO_REUSEADDR để khởi động lại nhanh không bị lỗi Address already in use; điền addr với cổng 9000 và INADDR_ANY; bind(s, &addr, sizeof addr); listen(s, 10); vòng lặp for(;;) { c = accept(s, ...); n = recv(c, buf, sizeof buf, 0); send(c, buf, n, 0); close(c); }. Cần kiểm tra giá trị trả về của mọi hàm, giá trị -1 báo lỗi và biến errno hay perror cho biết nguyên nhân.
+
+6. recv và send trả về bao nhiêu
+
+TCP là luồng byte nên ranh giới các lần gọi send không được bảo toàn. Một lần send 100 byte có thể được nhận qua hai lần recv, hoặc hai lần send gộp thành một recv. recv trả về số byte đã đọc, trả về 0 nghĩa là phía bên kia đã đóng kết nối, trả về -1 là lỗi. send cũng có thể gửi ít hơn số byte yêu cầu, nên phải lặp đến khi gửi hết. Từ đó suy ra, giao thức ứng dụng trên TCP cần tự định ranh giới thông điệp, bằng ký tự kết thúc dòng, tiền tố độ dài hoặc độ dài cố định.
+
+7. Phục vụ nhiều máy khách
+
+Máy chủ lặp xử lý từng máy khách một nên máy khách thứ hai phải chờ. Có ba cách xử lý đồng thời. Một là fork() tạo tiến trình con cho mỗi kết nối, đơn giản, cô lập tốt nhưng tốn tài nguyên. Hai là mỗi kết nối một luồng bằng pthread. Ba là ghép kênh sự kiện (I/O multiplexing) bằng select(), poll() hoặc epoll() trên Linux, cho phép một luồng theo dõi hàng nghìn socket và chỉ xử lý socket đã sẵn sàng. Cách thứ ba là nền tảng của các máy chủ hiệu năng cao như Nginx và Node.js.
+
+8. UDP
+
+Máy chủ UDP chỉ cần socket(), bind() và recvfrom() nhận gói cùng địa chỉ người gửi, rồi sendto() để trả lời. Không có listen và accept vì không có kết nối. Máy khách gọi sendto() với địa chỉ máy chủ. Mỗi lần gọi recvfrom nhận đúng một gói dữ liệu nguyên vẹn, nhưng gói có thể mất, trùng hoặc đảo thứ tự, và ứng dụng tự xử lý nếu cần. Phù hợp truy vấn kiểu hỏi đáp ngắn và truyền phát thời gian thực.
+
+9. Các tùy chọn và cờ hữu ích
+
+setsockopt với SO_REUSEADDR cho phép bind lại cổng đang ở TIME_WAIT. SO_RCVTIMEO và SO_SNDTIMEO đặt thời gian chờ để recv không treo vô hạn. TCP_NODELAY tắt thuật toán Nagle khi cần gửi thông điệp nhỏ có độ trễ thấp. SO_KEEPALIVE phát hiện kết nối chết. Chế độ không chặn (O_NONBLOCK) làm recv trả về ngay với lỗi EAGAIN nếu chưa có dữ liệu, dùng cùng poll hoặc epoll.
+
+10. Lỗi thường gặp khi lập trình
+
+Quên chuyển thứ tự byte nên cổng bị sai. Giả định mỗi recv tương ứng một send. Không kiểm tra giá trị trả về nên bỏ sót lỗi. Quên close làm rò rỉ bộ mô tả tệp cho đến khi chạm giới hạn. Tràn bộ đệm khi recv vào mảng nhỏ và xử lý như chuỗi C mà không thêm ký tự kết thúc. Bỏ qua tín hiệu SIGPIPE khi ghi vào kết nối đã đóng, có thể làm chương trình bị chấm dứt, xử lý bằng cờ MSG_NOSIGNAL hoặc bỏ qua tín hiệu.
+
+11. Kiểm thử và gỡ lỗi
+
+Dùng nc (netcat) làm máy khách thử: nc localhost 9000, hoặc nc -l 9000 làm máy chủ tạm. Lệnh ss -ltnp liệt kê cổng đang lắng nghe kèm tiến trình, và tcpdump hay Wireshark quan sát gói thật, như bắt tay ba bước khi gọi connect. strace theo dõi lời gọi hệ thống mà chương trình đã thực hiện. Dùng valgrind để bắt lỗi bộ nhớ.
+
+12. So sánh với Python
+
+Python có mô-đun socket cùng khái niệm và tên hàm tương tự nên dễ thử nghiệm trước: s = socket.socket(socket.AF_INET, socket.SOCK_STREAM); s.bind(('', 9000)); s.listen(); conn, addr = s.accept(); data = conn.recv(1024); conn.sendall(data). Ở mức cao hơn có socketserver và asyncio. Hiểu bản C giúp bạn hiểu điều gì xảy ra bên dưới các thư viện này.
+
+13. Bài thực hành của nhóm
+
+Bài một: viết máy chủ echo và máy khách bằng C hoặc Python, thử với nc. Bài hai: mở rộng máy chủ phục vụ nhiều máy khách bằng fork hoặc select. Bài ba: viết giao thức dòng đơn giản có lệnh TIME trả về giờ hiện tại và QUIT để đóng. Bài bốn: chụp gói bằng Wireshark khi chạy bài một và chỉ ra ba đoạn của bắt tay, các đoạn dữ liệu và bốn đoạn đóng kết nối.
+
+14. Câu hỏi tự kiểm tra
+
+Thứ tự hàm của máy chủ TCP là gì? Vì sao accept trả về socket mới? recv trả về 0 nghĩa là gì? Vì sao TCP cần tự định ranh giới thông điệp? Ba cách phục vụ nhiều máy khách là gì?

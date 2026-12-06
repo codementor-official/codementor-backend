@@ -1,0 +1,59 @@
+DNS hoạt động thế nào
+
+Tài liệu ôn thi của Nhóm Ôn thi Mạng máy tính về hệ thống tên miền, dựa trên bài What is DNS của Cloudflare (https://www.cloudflare.com/learning/dns/what-is-dns/) và giáo trình môn học. DNS (Domain Name System) là danh bạ của Internet: chuyển tên dễ nhớ như example.com thành địa chỉ IP như 93.184.216.34 để máy tính định tuyến. Không có DNS, người dùng phải nhớ địa chỉ IP của từng trang web.
+
+1. Không gian tên phân cấp
+
+Tên miền có cấu trúc cây, đọc từ phải sang trái. Với www.example.com, phần ngoài cùng bên phải là gốc (root, viết ngầm là dấu chấm cuối), tiếp theo là miền cấp cao nhất TLD (com), rồi miền cấp hai (example) và tên máy hoặc miền con (www). Các TLD gồm TLD chung như com, org, net, TLD quốc gia như vn, uk, jp và các TLD mới. Dưới vn có các miền cấp hai như com.vn, edu.vn, gov.vn, id.vn. Tên đầy đủ gọi là FQDN và có độ dài tối đa 253 ký tự, mỗi nhãn tối đa 63 ký tự.
+
+2. Các thành phần của hệ thống
+
+Trình phân giải cục bộ (stub resolver) trong hệ điều hành nhận yêu cầu từ ứng dụng. Máy chủ phân giải đệ quy (recursive resolver), do nhà mạng hoặc dịch vụ như 1.1.1.1 hoặc 8.8.8.8 cung cấp, thực hiện công việc tìm kiếm thay máy khách và lưu đệm kết quả. Máy chủ gốc (root servers) có 13 địa chỉ định danh từ a đến m, mỗi địa chỉ được nhân bản bằng hàng trăm máy qua anycast, biết máy chủ TLD nào quản lý từng TLD. Máy chủ TLD biết máy chủ có thẩm quyền của từng miền cấp hai. Máy chủ có thẩm quyền (authoritative) lưu bản ghi thật của miền và trả lời dứt khoát.
+
+3. Quá trình phân giải từng bước
+
+Khi bạn gõ www.example.com, ứng dụng hỏi stub resolver. Nếu bộ đệm cục bộ hoặc tệp hosts không có, nó hỏi máy chủ phân giải đệ quy. Nếu bộ đệm của máy chủ này cũng không có, nó hỏi máy chủ gốc: gốc trả lời tôi không biết nhưng đây là danh sách máy chủ của com. Máy chủ đệ quy hỏi máy chủ TLD com, nhận lại danh sách máy chủ có thẩm quyền của example.com. Cuối cùng hỏi máy chủ có thẩm quyền và nhận bản ghi A chứa địa chỉ IP. Kết quả được lưu đệm theo TTL và trả về cho máy khách. Với lần hỏi tiếp theo, câu trả lời có ngay từ bộ đệm, nhanh hơn hàng chục lần.
+
+4. Truy vấn đệ quy và truy vấn lặp
+
+Truy vấn đệ quy: máy khách yêu cầu máy chủ làm toàn bộ công việc và trả về đáp án cuối cùng hoặc lỗi. Truy vấn lặp (iterative): máy chủ được hỏi trả về đáp án tốt nhất nó có, thường là chỉ dẫn đến máy chủ khác, và bên hỏi tự đi hỏi tiếp. Thông thường máy khách gửi truy vấn đệ quy đến máy chủ phân giải, còn máy chủ phân giải gửi truy vấn lặp đến root, TLD và máy chủ có thẩm quyền.
+
+5. Các loại bản ghi tài nguyên
+
+A ánh xạ tên sang địa chỉ IPv4, AAAA sang IPv6. CNAME là bí danh trỏ một tên sang tên khác, không được đặt ở gốc miền cùng bản ghi khác. MX chỉ máy chủ thư điện tử kèm độ ưu tiên, số nhỏ hơn ưu tiên cao hơn. NS chỉ máy chủ có thẩm quyền của miền. TXT chứa văn bản tùy ý, dùng cho SPF, DKIM, DMARC và xác minh quyền sở hữu miền. PTR cho tra cứu ngược từ IP ra tên. SOA chứa thông tin quản trị của vùng như số serial, thời gian làm mới. SRV chỉ vị trí dịch vụ kèm cổng. CAA giới hạn tổ chức được cấp chứng chỉ cho miền.
+
+6. TTL và bộ đệm
+
+Mỗi bản ghi có TTL (time to live) tính bằng giây, cho biết được lưu đệm bao lâu. TTL dài giảm tải và tăng tốc nhưng thay đổi lan truyền chậm. TTL ngắn như 300 giây hợp với dịch vụ cần đổi địa chỉ nhanh. Mẹo vận hành: trước khi chuyển máy chủ, hạ TTL xuống thấp vài ngày trước đó để khi đổi IP, thay đổi có hiệu lực nhanh. Bộ đệm có thể nằm ở trình duyệt, hệ điều hành và máy chủ phân giải, nên khi đổi bản ghi bạn vẫn có thể thấy kết quả cũ một thời gian, gọi là lan truyền DNS (DNS propagation). Lưu đệm âm tính cũng tồn tại: câu trả lời tên không tồn tại (NXDOMAIN) cũng được nhớ.
+
+7. Giao thức và cổng
+
+DNS dùng chủ yếu UDP cổng 53 vì truy vấn và đáp án nhỏ, cần nhanh. Khi đáp án lớn hơn khoảng 512 byte, bị cắt bớt với cờ TC, máy khách thử lại bằng TCP cổng 53. Chuyển vùng (zone transfer) giữa máy chủ chính và phụ cũng dùng TCP. Các biến thể bảo mật: DNS over HTTPS (DoH) và DNS over TLS (DoT) mã hóa truy vấn để ISP hoặc kẻ nghe lén không đọc được tên miền bạn truy cập.
+
+8. Công cụ kiểm tra
+
+nslookup example.com và dig example.com là công cụ chính. dig example.com MX hỏi bản ghi MX, dig +short cho kết quả gọn, dig @8.8.8.8 example.com hỏi một máy chủ cụ thể, dig +trace example.com theo dõi toàn bộ quá trình từ gốc xuống. Phần ANSWER SECTION trong kết quả chứa đáp án và TTL còn lại. Trong tệp /etc/hosts có thể khai báo ánh xạ cục bộ ưu tiên hơn DNS.
+
+9. Bảo mật DNS
+
+Giả mạo bộ đệm (cache poisoning): kẻ tấn công nhét đáp án giả vào bộ đệm của máy chủ phân giải để chuyển người dùng sang trang giả mạo. Phòng chống bằng cổng nguồn và mã truy vấn ngẫu nhiên, và DNSSEC ký số các bản ghi để xác minh tính toàn vẹn và nguồn gốc dữ liệu, thiết lập chuỗi tin cậy từ gốc xuống. Tấn công khuếch đại DDoS lợi dụng máy chủ phân giải mở trả lời lớn hơn truy vấn nhiều lần cho địa chỉ nguồn giả. DNS hijacking sửa cấu hình DNS ở bộ định tuyến gia đình hoặc đăng ký tên miền. Hãy bật khóa đăng ký miền và xác thực hai yếu tố cho tài khoản quản lý tên miền.
+
+10. DNS trong các tình huống thực tế
+
+Cân bằng tải: một tên trả về nhiều bản ghi A, ứng dụng chọn lần lượt (round robin), hoặc dịch vụ DNS trả địa chỉ gần người dùng nhất. CDN dùng CNAME trỏ tên của bạn sang tên của nhà cung cấp. Dịch vụ thư điện tử đòi hỏi MX cùng SPF, DKIM, DMARC dưới dạng TXT. Môi trường nội bộ dùng miền riêng, và Kubernetes có DNS nội bộ để dịch vụ tìm thấy nhau.
+
+11. Nhầm lẫn thường gặp
+
+Nhầm máy chủ phân giải đệ quy với máy chủ có thẩm quyền. Nhầm CNAME với bản ghi A. Cho rằng DNS chỉ dùng UDP. Quên TTL ảnh hưởng thế nào đến việc đổi cấu hình. Nghĩ rằng root server chỉ có 13 máy thật, thực tế là 13 địa chỉ định danh với hàng nghìn máy qua anycast.
+
+12. Bài tập
+
+Bài một: dùng dig +trace để theo dõi phân giải tên miền của trường, ghi lại từng cấp máy chủ. Bài hai: so sánh TTL của cùng một tên qua hai lần dig cách nhau mười giây và giải thích vì sao TTL giảm. Bài ba: viết các bản ghi cần có để một miền nhận thư qua hai máy chủ, một chính một dự phòng. Gợi ý: hai bản ghi MX với ưu tiên 10 và 20.
+
+13. Tóm tắt cần nhớ cho đề thi
+
+Thứ tự truy vấn: stub, máy chủ đệ quy, root, TLD, authoritative. Cổng 53, UDP mặc định và TCP khi lớn hoặc chuyển vùng. Các bản ghi A, AAAA, CNAME, MX, NS, TXT, PTR. TTL điều khiển bộ đệm. DNSSEC bảo vệ tính toàn vẹn nhưng không mã hóa.
+
+14. Câu hỏi tự kiểm tra
+
+Quá trình phân giải một tên mới gồm những bước nào? Truy vấn đệ quy khác truy vấn lặp thế nào? TTL ảnh hưởng ra sao khi đổi địa chỉ máy chủ? DNSSEC bảo vệ điều gì và không bảo vệ điều gì? Khi nào DNS dùng TCP?

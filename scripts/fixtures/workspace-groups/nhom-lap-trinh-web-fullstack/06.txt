@@ -1,0 +1,59 @@
+Thiết kế REST API
+
+Ghi chú của Nhóm Lập trình Web Fullstack dựa trên tài liệu RESTful API (https://restfulapi.net/) và kinh nghiệm xây API cho ứng dụng quản lý công việc. REST (Representational State Transfer) là phong cách kiến trúc cho dịch vụ web do Roy Fielding đề xuất năm 2000, hiện được dùng rộng rãi để thiết kế API trên HTTP.
+
+1. Các ràng buộc của REST
+
+Sáu ràng buộc chính: kiến trúc khách chủ tách biệt giao diện khỏi lưu trữ. Phi trạng thái: mỗi yêu cầu chứa đủ thông tin để xử lý, máy chủ không giữ ngữ cảnh phiên giữa các yêu cầu. Có thể lưu đệm: phản hồi nói rõ có lưu đệm được không. Giao diện thống nhất: cách truy cập tài nguyên giống nhau. Hệ thống phân tầng: máy khách không biết mình nói chuyện trực tiếp với máy chủ gốc hay qua proxy. Mã theo yêu cầu là tùy chọn. Trên thực tế hầu hết API gọi là REST chỉ tuân theo một phần, và được gọi là RESTful ở mức tương đối.
+
+2. Tài nguyên và URI
+
+Tài nguyên là danh từ, không phải động từ. URI nên dùng danh từ số nhiều: /cong-viec, /nguoi-dung. Một phần tử cụ thể có id: /cong-viec/42. Quan hệ lồng nhau thể hiện bằng đường dẫn: /nguoi-dung/7/cong-viec cho công việc của người dùng 7, nhưng không lồng quá hai cấp. Dùng chữ thường, dấu gạch nối để ngăn từ, không có dấu gạch chéo cuối. Tránh động từ như /layDanhSachCongViec hay /xoaCongViec/42, vì động từ đã nằm ở phương thức HTTP.
+
+3. Phương thức HTTP cho CRUD
+
+GET /cong-viec lấy danh sách. GET /cong-viec/42 lấy một phần tử. POST /cong-viec tạo mới. PUT /cong-viec/42 thay thế toàn bộ. PATCH /cong-viec/42 sửa một phần. DELETE /cong-viec/42 xóa. Với hành động không khớp CRUD, như hoàn thành công việc, có hai cách: coi là cập nhật trạng thái bằng PATCH với { trangThai: 'xong' }, hoặc tạo tài nguyên con POST /cong-viec/42/hoan-thanh. Nhóm ưu tiên cách đầu khi đơn giản.
+
+4. Mã trạng thái nhất quán
+
+GET thành công trả 200. POST tạo mới trả 201 kèm header Location chỉ địa chỉ mới. DELETE thành công trả 204 không có body. Dữ liệu gửi lên không hợp lệ trả 400 hoặc 422. Chưa đăng nhập 401, không đủ quyền 403, không tìm thấy 404, xung đột như trùng email 409, quá nhiều yêu cầu 429. Lỗi máy chủ 500. Không bao giờ trả 200 kèm trường báo lỗi trong body vì làm hỏng khả năng xử lý chung của máy khách và công cụ giám sát.
+
+5. Định dạng lỗi thống nhất
+
+Mọi lỗi nên có cùng cấu trúc, ví dụ { "loi": { "ma": "DU_LIEU_KHONG_HOP_LE", "thongBao": "Tiêu đề không được để trống", "chiTiet": [{ "truong": "tieuDe", "ly_do": "bắt buộc" }] } }. Mã lỗi máy đọc được giúp frontend hiển thị đúng thông báo và dịch ngôn ngữ, còn thông báo cho người đọc. Chuẩn RFC 7807 Problem Details định nghĩa một dạng như vậy.
+
+6. Phân trang, lọc và sắp xếp
+
+Danh sách lớn không được trả hết một lần. Cách phổ biến là phân trang theo offset: ?trang=2&soLuong=20, kèm phản hồi chứa tổng số và thông tin trang. Với dữ liệu thay đổi nhanh hoặc rất lớn, phân trang theo con trỏ (cursor) ổn định và nhanh hơn: ?sau=ma_con_tro&soLuong=20, vì offset lớn buộc cơ sở dữ liệu bỏ qua nhiều dòng và có thể bỏ sót hoặc lặp dòng khi có thêm dữ liệu. Lọc bằng tham số truy vấn: ?trangThai=xong&nguoiGiao=7. Sắp xếp: ?sapXep=-ngayTao,tieuDe với dấu trừ cho giảm dần. Luôn đặt giới hạn tối đa cho soLuong.
+
+7. Phiên bản hóa API
+
+Thay đổi phá vỡ tương thích cần phiên bản mới để không làm hỏng máy khách cũ. Cách đơn giản nhất là đưa vào đường dẫn: /v1/cong-viec. Cách khác là qua header hoặc tham số. Thay đổi không phá vỡ như thêm trường mới vào phản hồi thì không cần tăng phiên bản. Khi sắp bỏ một phiên bản, thông báo trước bằng header Deprecation và Sunset cùng thời hạn rõ ràng.
+
+8. Idempotency và an toàn khi thử lại
+
+GET, PUT, DELETE là idempotent nên an toàn thử lại khi mạng lỗi. POST không idempotent, thử lại có thể tạo bản ghi trùng. Với thao tác quan trọng như thanh toán, hỗ trợ header Idempotency-Key: máy khách gửi một khóa duy nhất cho mỗi thao tác, máy chủ lưu kết quả theo khóa và trả lại kết quả cũ nếu gặp lại khóa đó.
+
+9. Lưu đệm và điều kiện
+
+Cho phép lưu đệm cho GET bằng Cache-Control và ETag. Máy khách gửi If-None-Match, nếu chưa đổi máy chủ trả 304. Với cập nhật, dùng If-Match để tránh ghi đè mất dữ liệu khi hai người sửa cùng lúc (khóa lạc quan): nếu phiên bản đã đổi máy chủ trả 412 Precondition Failed. Cách khác là trường version trong bản ghi, tăng sau mỗi lần sửa.
+
+10. Xác thực và phân quyền
+
+Phi trạng thái nghĩa là mỗi yêu cầu mang thông tin xác thực, thường là token trong header Authorization. Luôn dùng HTTPS. Kiểm tra quyền ở mức tài nguyên: người dùng chỉ sửa được công việc của mình, nếu không phải 403. Tránh lỗ hổng truy cập đối tượng không kiểm tra (IDOR), tức là chỉ cần đổi id trên URL là xem được dữ liệu của người khác. Với tài nguyên người khác không được thấy, nhiều API trả 404 thay vì 403 để không lộ sự tồn tại.
+
+11. Giới hạn tốc độ
+
+Chống lạm dụng bằng giới hạn số yêu cầu, trả 429 kèm header Retry-After và các header như X-RateLimit-Remaining để máy khách biết còn bao nhiêu. Có thể giới hạn theo người dùng, theo khóa API hoặc theo địa chỉ IP.
+
+12. Tài liệu hóa API
+
+Mô tả API bằng đặc tả OpenAPI (trước đây là Swagger) dạng YAML hoặc JSON, từ đó sinh tài liệu tương tác, kiểm thử hợp đồng và thư viện máy khách. Tài liệu cần có ví dụ yêu cầu và phản hồi cho từng điểm cuối, kể cả các trường hợp lỗi. Đặt tên trường nhất quán, nhóm chọn camelCase cho JSON và ngày giờ theo chuẩn ISO 8601 như 2026-12-06T09:30:00Z, luôn ở múi giờ UTC.
+
+13. HATEOAS và mức trưởng thành Richardson
+
+Mô hình trưởng thành Richardson chia API thành bốn mức: mức 0 một điểm cuối cho mọi thứ, mức 1 có tài nguyên riêng, mức 2 dùng đúng phương thức HTTP và mã trạng thái, mức 3 thêm siêu liên kết để máy khách khám phá hành động tiếp theo (HATEOAS). Hầu hết API thực tế dừng ở mức 2 và đó là lựa chọn hợp lý.
+
+14. Câu hỏi tự kiểm tra
+
+Vì sao URI nên là danh từ? PUT và PATCH khác nhau thế nào? Phân trang cursor có ưu điểm gì so với offset? Vì sao không trả 200 kèm lỗi trong body? Idempotency-Key giải quyết vấn đề gì?

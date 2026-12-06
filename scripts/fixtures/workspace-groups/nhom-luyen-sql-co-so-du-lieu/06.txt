@@ -1,0 +1,59 @@
+Chuẩn hóa cơ sở dữ liệu: từ dạng chuẩn 1 đến BCNF
+
+Tài liệu của Nhóm Luyện SQL & Cơ sở dữ liệu tóm tắt lý thuyết chuẩn hóa dựa trên bài viết về Database normalization (https://en.wikipedia.org/wiki/Database_normalization) và các bài tập thiết kế lược đồ của nhóm. Mục tiêu là hiểu vì sao cần chuẩn hóa, cách kiểm tra từng dạng chuẩn và khi nào nên phi chuẩn hóa có chủ đích.
+
+1. Vì sao cần chuẩn hóa
+
+Một bảng thiết kế kém gây ba loại dị thường. Dị thường chèn: không thể thêm một khoa mới nếu chưa có sinh viên nào thuộc khoa đó. Dị thường cập nhật: số điện thoại của một khách hàng lặp ở nhiều dòng, sửa sót một dòng làm dữ liệu mâu thuẫn. Dị thường xóa: xóa sinh viên cuối cùng của một khoa làm mất luôn thông tin về khoa. Chuẩn hóa là quá trình tách bảng để mỗi sự kiện chỉ được lưu một lần, loại bỏ các dị thường này.
+
+2. Khái niệm nền tảng
+
+Phụ thuộc hàm X xác định Y, viết X → Y, nghĩa là hai dòng có cùng giá trị X thì phải cùng giá trị Y. Khóa ứng viên là tập cột tối thiểu xác định mọi cột còn lại. Thuộc tính khóa là cột thuộc ít nhất một khóa ứng viên, còn lại là thuộc tính không khóa. Phần lớn các dạng chuẩn được định nghĩa qua loại phụ thuộc hàm được phép tồn tại.
+
+3. Dạng chuẩn 1 (1NF)
+
+Một bảng ở 1NF khi mỗi ô chứa một giá trị nguyên tử, không có nhóm lặp hay danh sách trong một ô, và mỗi dòng xác định được duy nhất. Ví dụ cột so_dien_thoai chứa '0901,0902' vi phạm 1NF. Cách sửa là tách thành bảng riêng khach_hang_dien_thoai (khach_hang_id, so_dien_thoai) hoặc mỗi số một dòng. Cột có kiểu mảng hay JSON trong PostgreSQL là vùng xám: về kỹ thuật được hỗ trợ nhưng thường làm khó cho truy vấn và ràng buộc.
+
+4. Dạng chuẩn 2 (2NF)
+
+Bảng ở 2NF khi đã ở 1NF và mọi thuộc tính không khóa phụ thuộc vào toàn bộ khóa chính, không phụ thuộc một phần. Vấn đề chỉ xảy ra với khóa gồm nhiều cột. Ví dụ bảng chi_tiet_don (don_id, san_pham_id, so_luong, ten_san_pham) có khóa (don_id, san_pham_id), nhưng ten_san_pham chỉ phụ thuộc san_pham_id, tức là phụ thuộc một phần. Cách sửa là chuyển ten_san_pham sang bảng san_pham (san_pham_id, ten_san_pham).
+
+5. Dạng chuẩn 3 (3NF)
+
+Bảng ở 3NF khi đã ở 2NF và không có phụ thuộc bắc cầu: thuộc tính không khóa không được phụ thuộc vào thuộc tính không khóa khác. Ví dụ bảng sinh_vien (ma_sv, ten, ma_khoa, ten_khoa) có ma_sv → ma_khoa và ma_khoa → ten_khoa, nên ten_khoa phụ thuộc bắc cầu vào ma_sv. Tách bảng khoa (ma_khoa, ten_khoa) và sinh_vien chỉ giữ ma_khoa làm khóa ngoại. Câu nhớ nhanh: mọi thuộc tính không khóa phải phụ thuộc vào khóa, toàn bộ khóa và không gì khác ngoài khóa.
+
+6. BCNF
+
+Boyce-Codd Normal Form chặt hơn 3NF: với mọi phụ thuộc hàm X → Y không tầm thường thì X phải là siêu khóa. Khác biệt chỉ xuất hiện khi bảng có nhiều khóa ứng viên chồng lấn. Ví dụ bảng lop_hoc (sinh_vien, mon, giang_vien) với quy tắc mỗi giảng viên chỉ dạy một môn, tức giang_vien → mon, nhưng giang_vien không phải siêu khóa. Bảng này ở 3NF nhưng không ở BCNF. Tách thành (giang_vien, mon) và (sinh_vien, giang_vien). Đổi lại, phép tách này có thể làm mất khả năng thực thi một số phụ thuộc bằng ràng buộc trực tiếp.
+
+7. Các dạng chuẩn cao hơn
+
+4NF xử lý phụ thuộc đa trị, tức hai tập thông tin độc lập cùng gắn với một thực thể, như nhân viên có nhiều kỹ năng và nhiều ngoại ngữ trong cùng một bảng gây nổ tổ hợp dòng. 5NF xử lý phụ thuộc nối. Trong thực tế thiết kế ứng dụng, hầu hết nhóm dừng ở 3NF hoặc BCNF và chỉ nghĩ đến 4NF khi gặp các thuộc tính đa trị độc lập.
+
+8. Ví dụ chuẩn hóa trọn vẹn
+
+Bảng ban đầu don_hang gồm don_id, ngay, khach_ten, khach_dia_chi, san_pham_1, so_luong_1, san_pham_2, so_luong_2. Vi phạm 1NF vì nhóm lặp sản phẩm. Tách chi_tiet_don (don_id, san_pham_id, so_luong). Khách hàng lặp thông tin qua nhiều đơn nên tách khach_hang (khach_id, ten, dia_chi) và don_hang chỉ giữ khach_id. Tên và giá sản phẩm chuyển sang san_pham (san_pham_id, ten, gia). Kết quả là bốn bảng, mỗi thông tin lưu một lần, đạt 3NF.
+
+9. Lưu ý về giá lịch sử
+
+Một cạm bẫy khi chuẩn hóa: giá sản phẩm thay đổi theo thời gian, nhưng đơn hàng cũ phải giữ giá tại thời điểm mua. Vì vậy chi_tiet_don nên lưu don_gia riêng. Đây không phải vi phạm chuẩn hóa vì don_gia là một sự kiện khác với gia hiện hành trong san_pham. Tương tự với địa chỉ giao hàng của từng đơn.
+
+10. Phi chuẩn hóa có chủ đích
+
+Chuẩn hóa nhiều bảng đồng nghĩa nhiều JOIN khi đọc. Với hệ thống báo cáo hoặc dữ liệu đọc nhiều, ghi ít, người ta cố ý lưu dư để tăng tốc: cột so_luong_binh_luan trong bảng bai_viet, bảng tổng hợp doanh thu theo ngày, hoặc kho dữ liệu theo mô hình hình sao. Đổi lại phải có cơ chế giữ nhất quán, như trigger, tác vụ định kỳ hoặc xử lý ở tầng ứng dụng. Quy tắc nhóm: chuẩn hóa trước, đo, và chỉ phi chuẩn hóa khi có số liệu chứng minh cần.
+
+11. Ràng buộc để bảo vệ thiết kế
+
+Dùng PRIMARY KEY, FOREIGN KEY, UNIQUE, NOT NULL và CHECK để cơ sở dữ liệu tự bảo vệ tính đúng đắn, không dựa hoàn toàn vào mã ứng dụng. Với khóa ngoại hãy chọn ON DELETE phù hợp: RESTRICT mặc định an toàn, CASCADE tiện nhưng nguy hiểm nếu dùng bừa.
+
+12. Quy trình thiết kế
+
+Bước một, liệt kê thực thể và thuộc tính từ yêu cầu. Bước hai, xác định phụ thuộc hàm từ quy tắc nghiệp vụ, hỏi dữ liệu nào xác định dữ liệu nào. Bước ba, chọn khóa. Bước bốn, kiểm tra lần lượt 1NF, 2NF, 3NF, BCNF và tách khi vi phạm. Bước năm, vẽ sơ đồ ERD và đối chiếu với truy vấn quan trọng nhất. Bước sáu, thêm index và ràng buộc.
+
+13. Bài tập
+
+Bài một: chuẩn hóa bảng bang_diem (ma_sv, ten_sv, ma_mon, ten_mon, so_tin_chi, diem, ten_giang_vien). Bài hai: chỉ ra dạng chuẩn cao nhất của bảng (sinh_vien, mon, giang_vien) với quy tắc mỗi giảng viên một môn. Bài ba: thiết kế lược đồ cho thư viện gồm sách, bản sao, độc giả và phiếu mượn.
+
+14. Câu hỏi tự kiểm tra
+
+Ba loại dị thường là gì? Phụ thuộc bắc cầu là gì? BCNF khác 3NF khi nào? Vì sao đơn hàng nên lưu đơn giá riêng? Khi nào phi chuẩn hóa là hợp lý?

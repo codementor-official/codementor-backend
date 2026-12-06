@@ -1,0 +1,59 @@
+NumPy cho người mới bắt đầu
+
+Ghi chú của Nhóm Python cho Khoa học dữ liệu dựa trên hướng dẫn NumPy: the absolute basics for beginners (https://numpy.org/doc/stable/user/absolute_beginners.html). NumPy là nền tảng của gần như mọi thư viện khoa học dữ liệu trong Python, kể cả pandas, scikit-learn và Matplotlib. Quy ước: import numpy as np.
+
+1. Vì sao cần NumPy
+
+Danh sách của Python linh hoạt nhưng chậm với tính toán số vì mỗi phần tử là một đối tượng riêng, có thể khác kiểu. Mảng NumPy (ndarray) lưu các phần tử cùng kiểu liên tiếp trong bộ nhớ và thực hiện phép toán bằng mã C đã biên dịch. Cộng hai mảng một triệu phần tử bằng NumPy thường nhanh hơn vòng lặp Python từ vài chục đến vài trăm lần. Kỹ thuật tính toán trên cả mảng một lúc gọi là vector hóa.
+
+2. Tạo mảng
+
+np.array([1, 2, 3]) tạo từ danh sách. np.zeros((3, 4)) tạo ma trận ba hàng bốn cột toàn số không, np.ones tạo toàn số một, np.full((2, 2), 7) điền giá trị cố định. np.arange(0, 10, 2) cho 0, 2, 4, 6, 8 giống range nhưng trả mảng. np.linspace(0, 1, 5) chia khoảng từ 0 đến 1 thành năm điểm cách đều gồm cả hai đầu mút. np.eye(3) là ma trận đơn vị. Với số ngẫu nhiên, rng = np.random.default_rng(42) rồi rng.random((2, 3)) hoặc rng.integers(0, 10, size=5), trong đó hạt giống cố định giúp kết quả lặp lại được.
+
+3. Thuộc tính của mảng
+
+a.ndim là số chiều, a.shape là bộ kích thước từng chiều, a.size là tổng số phần tử, a.dtype là kiểu dữ liệu như int64 hoặc float64. Ví dụ mảng có shape (3, 4) có ndim bằng 2 và size bằng 12. Chỉ định kiểu khi tạo: np.array([1, 2, 3], dtype=np.float32). Chọn kiểu nhỏ hơn có thể tiết kiệm bộ nhớ đáng kể với dữ liệu lớn.
+
+4. Chỉ số và cắt lát
+
+Giống danh sách Python: a[0], a[-1], a[1:4]. Với mảng hai chiều dùng a[hàng, cột], ví dụ a[1, 2], và a[:, 0] lấy toàn bộ cột đầu, a[0, :] lấy hàng đầu. Điểm khác quan trọng: cắt lát của NumPy trả về một khung nhìn (view) trên cùng dữ liệu, không phải bản sao. Sửa khung nhìn sẽ sửa luôn mảng gốc. Muốn bản sao độc lập hãy gọi a[1:4].copy().
+
+5. Lọc bằng điều kiện
+
+Biểu thức so sánh cho mảng boolean: a > 5. Dùng mảng boolean làm chỉ số để lọc: a[a > 5] trả các phần tử lớn hơn 5, và kết quả là bản sao. Kết hợp điều kiện bằng & và | cùng ngoặc đơn: a[(a > 2) & (a < 8)]. np.where(a > 5, 'cao', 'thấp') chọn giá trị theo điều kiện cho từng phần tử, còn np.where(điều_kiện) một mình trả về chỉ số của các phần tử thỏa.
+
+6. Phép toán theo phần tử
+
+Phép cộng, trừ, nhân, chia và lũy thừa hoạt động theo từng phần tử: a + b, a * 2, a ** 2. Lưu ý a * b là nhân từng phần tử chứ không phải nhân ma trận; nhân ma trận dùng a @ b hoặc np.matmul. Các hàm toán học như np.sqrt, np.exp, np.log, np.sin cũng áp theo phần tử. So sánh hai mảng có cùng kích thước cho ra mảng boolean.
+
+7. Broadcasting
+
+Broadcasting cho phép thực hiện phép toán giữa các mảng khác hình dạng khi chúng tương thích. Quy tắc: so sánh kích thước từng chiều từ phải sang trái, hai chiều tương thích nếu bằng nhau hoặc một trong hai bằng 1. Ví dụ mảng shape (3, 4) cộng với mảng shape (4,) sẽ cộng hàng vector đó vào từng hàng; cộng với shape (3, 1) sẽ cộng cột vào từng cột. Cộng mảng (3, 4) với mảng (3,) gây lỗi vì chiều cuối 4 và 3 không tương thích, cần đổi hình bằng reshape(3, 1) hoặc np.newaxis. Chuẩn hóa dữ liệu là ứng dụng điển hình: (X - X.mean(axis=0)) / X.std(axis=0) trừ trung bình từng cột và chia độ lệch chuẩn từng cột.
+
+8. Thống kê và tham số axis
+
+a.sum(), a.mean(), a.min(), a.max(), a.std() tính trên toàn mảng. Tham số axis chọn chiều để rút gọn: với mảng shape (3, 4), a.sum(axis=0) cộng dọc theo hàng và cho vector bốn phần tử (tổng mỗi cột), còn a.sum(axis=1) cho ba phần tử (tổng mỗi hàng). Cách nhớ: axis là chiều bị biến mất. Các hàm np.argmax, np.argmin cho vị trí của giá trị lớn nhất, nhỏ nhất. np.cumsum cho tổng lũy kế và np.percentile cho phân vị.
+
+9. Đổi hình dạng
+
+a.reshape(2, 6) đổi hình mà giữ dữ liệu, tổng số phần tử phải khớp. Có thể dùng -1 cho một chiều để NumPy tự tính: a.reshape(-1, 3). a.T chuyển vị. a.flatten() trải phẳng thành bản sao, a.ravel() trả khung nhìn nếu có thể. np.concatenate, np.vstack và np.hstack nối mảng, còn np.split chia mảng.
+
+10. Sắp xếp và tìm kiếm
+
+np.sort(a) trả bản sao đã sắp xếp, np.argsort(a) trả các chỉ số theo thứ tự sắp xếp, hữu ích khi cần sắp một mảng theo thứ tự của mảng khác. np.unique(a, return_counts=True) cho giá trị duy nhất và số lần xuất hiện. np.searchsorted tìm vị trí chèn trong mảng đã sắp xếp bằng tìm kiếm nhị phân.
+
+11. Vector hóa so với vòng lặp
+
+Giả sử cần bình phương một triệu số rồi cộng lại. Với vòng lặp Python mất khoảng vài trăm mili giây, còn np.sum(a ** 2) chỉ mất vài mili giây. Quy tắc của nhóm: nếu thấy vòng lặp for duyệt từng phần tử của mảng NumPy, hãy tự hỏi có thể thay bằng phép toán trên cả mảng không. Dùng %timeit trong Jupyter để đo.
+
+12. Lưu và đọc mảng
+
+np.save('mang.npy', a) và np.load('mang.npy') lưu dạng nhị phân gọn. np.savetxt và np.loadtxt dùng cho văn bản. Với nhiều mảng dùng np.savez. Đọc CSV số đơn giản có thể dùng np.genfromtxt, nhưng cho dữ liệu có cột kiểu hỗn hợp hãy dùng pandas.
+
+13. Lỗi thường gặp
+
+Lỗi một: nhầm * với @. Lỗi hai: sửa khung nhìn làm hỏng mảng gốc. Lỗi ba: broadcasting ngoài ý muốn khi cộng vector (n,) với (n, 1) cho ra ma trận n nhân n. Lỗi bốn: dùng and, or thay vì &, | cho mảng boolean. Lỗi năm: ép kiểu số nguyên gây tràn số hoặc chia lấy phần nguyên ngoài ý muốn.
+
+14. Câu hỏi tự kiểm tra
+
+Vì sao mảng NumPy nhanh hơn danh sách Python? Khung nhìn khác bản sao thế nào? Quy tắc broadcasting là gì? a.sum(axis=0) trả về gì với mảng (3, 4)? Làm sao chuẩn hóa từng cột của ma trận dữ liệu?

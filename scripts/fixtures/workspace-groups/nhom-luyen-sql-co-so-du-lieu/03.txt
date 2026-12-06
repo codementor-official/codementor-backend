@@ -1,0 +1,59 @@
+Common Table Expression và truy vấn đệ quy trong PostgreSQL
+
+Ghi chú này của Nhóm Luyện SQL & Cơ sở dữ liệu dựa trên tài liệu WITH Queries của PostgreSQL (https://www.postgresql.org/docs/current/queries-with.html). Mục tiêu là biết khi nào dùng CTE để câu truy vấn dài dễ đọc hơn, và cách viết truy vấn đệ quy để duyệt dữ liệu dạng cây hoặc đồ thị như danh mục sản phẩm, sơ đồ tổ chức.
+
+1. CTE là gì
+
+Common Table Expression (CTE) là một bảng tạm có tên, chỉ tồn tại trong một câu lệnh. Cú pháp mở đầu bằng WITH: WITH don_lon AS (SELECT * FROM orders WHERE total > 1000000) SELECT customer_id, COUNT(*) FROM don_lon GROUP BY customer_id. Phần trong ngoặc là truy vấn định nghĩa, phần sau là truy vấn chính dùng tên đó như một bảng. Có thể khai báo nhiều CTE cách nhau bằng dấu phẩy, và CTE sau được tham chiếu CTE trước.
+
+2. Lợi ích so với truy vấn con
+
+CTE giúp đặt tên cho từng bước tính toán, đọc từ trên xuống dưới như các bước giải bài. Khi một kết quả trung gian được dùng nhiều lần trong cùng câu lệnh, CTE tránh viết lặp. Truy vấn con lồng sâu ba bốn tầng rất khó đọc và khó gỡ lỗi, còn chuỗi CTE cho phép kiểm tra từng bước bằng cách chạy riêng phần SELECT bên trong.
+
+3. CTE có tối ưu hơn không
+
+Từ PostgreSQL 12 trở đi, CTE không có tác dụng phụ và chỉ được tham chiếu một lần sẽ được tự động đưa vào truy vấn chính (inlined) giống như truy vấn con, nên không còn là hàng rào tối ưu như các phiên bản cũ. Nếu CTE được tham chiếu nhiều lần, PostgreSQL mặc định tính một lần và lưu lại (materialized). Bạn có thể ép hành vi bằng từ khóa: WITH x AS MATERIALIZED (...) hoặc WITH x AS NOT MATERIALIZED (...). Hãy dùng EXPLAIN để xem plan thực tế thay vì đoán.
+
+4. Ví dụ nhiều bước
+
+Bài toán: tìm top ba khách chi tiêu nhiều nhất trong năm nay và so với mức trung bình. Bước một, CTE chi_tieu tính tổng total theo customer_id cho các đơn từ đầu năm. Bước hai, CTE trung_binh tính AVG của chi_tieu. Truy vấn chính JOIN chi_tieu với customers, thêm cột chênh lệch so với trung bình, ORDER BY chi tiêu giảm dần và LIMIT 3. Mỗi bước có thể kiểm tra độc lập.
+
+5. Truy vấn đệ quy: WITH RECURSIVE
+
+Khi dữ liệu là cây, ví dụ bảng categories (id, name, parent_id), ta không biết trước độ sâu. WITH RECURSIVE giải quyết bằng hai phần nối bằng UNION ALL. Phần neo (anchor) là truy vấn không đệ quy cho các dòng khởi đầu. Phần đệ quy tham chiếu chính CTE đó để sinh thêm dòng từ kết quả bước trước. Quá trình lặp đến khi phần đệ quy không sinh thêm dòng nào.
+
+6. Ví dụ duyệt cây danh mục
+
+WITH RECURSIVE cay AS (SELECT id, name, parent_id, 1 AS cap FROM categories WHERE parent_id IS NULL UNION ALL SELECT c.id, c.name, c.parent_id, cay.cap + 1 FROM categories c JOIN cay ON c.parent_id = cay.id) SELECT * FROM cay ORDER BY cap, name. Phần neo lấy danh mục gốc ở cấp một. Mỗi vòng lặp lấy các con của những dòng vừa tìm được và tăng cấp thêm một. Cột cap cho biết độ sâu, có thể dùng để thụt lề khi hiển thị.
+
+7. Tạo đường dẫn đầy đủ
+
+Để hiển thị đường dẫn như Điện tử > Máy tính > Laptop, thêm cột path vào CTE: phần neo đặt path bằng name, phần đệ quy đặt path bằng cay.path || ' > ' || c.name. Cột này cũng giúp sắp xếp theo thứ tự cây khi ORDER BY path.
+
+8. Tránh vòng lặp vô hạn
+
+Nếu dữ liệu có chu trình, chẳng hạn A là cha của B và B là cha của A, truy vấn đệ quy chạy mãi. Có hai cách phòng. Cách một là giới hạn độ sâu bằng điều kiện WHERE cay.cap < 20 trong phần đệ quy. Cách hai là lưu mảng các id đã đi qua, ví dụ cột duong_di int[] và điều kiện NOT c.id = ANY(cay.duong_di). PostgreSQL 14 trở lên còn có mệnh đề CYCLE tự phát hiện chu trình. Nhóm khuyên luôn đặt giới hạn độ sâu như lưới an toàn khi làm việc với dữ liệu chưa kiểm chứng.
+
+9. UNION và UNION ALL
+
+UNION ALL giữ mọi dòng và nhanh hơn. UNION loại bỏ dòng trùng, tốn công sắp xếp hoặc băm. Với duyệt cây thông thường dùng UNION ALL. Dùng UNION có thể chặn một số trường hợp lặp vì dòng trùng bị loại, nhưng không thay thế được việc kiểm tra chu trình đúng nghĩa.
+
+10. Ứng dụng khác của đệ quy
+
+Ngoài cây danh mục, đệ quy dùng để tìm mọi cấp dưới của một quản lý, tính chuỗi giới thiệu trong chương trình tích điểm, tìm đường đi trong đồ thị đơn giản, hoặc sinh dãy số và dãy ngày. Ví dụ sinh các ngày trong tháng: phần neo là một ngày đầu, phần đệ quy cộng thêm một ngày đến khi vượt ngày cuối. Với việc sinh dãy, hàm generate_series của PostgreSQL gọn hơn nên hãy dùng nó nếu có thể.
+
+11. CTE có thể ghi dữ liệu
+
+PostgreSQL cho phép INSERT, UPDATE, DELETE trong CTE kèm mệnh đề RETURNING. Ví dụ WITH da_xoa AS (DELETE FROM orders WHERE ordered_at < '2020-01-01' RETURNING *) INSERT INTO orders_archive SELECT * FROM da_xoa. Một câu lệnh vừa xóa vừa lưu trữ, nguyên tử và gọn. Tất cả các câu lệnh con trong cùng WITH nhìn thấy cùng một ảnh chụp dữ liệu ban đầu.
+
+12. Lỗi thường gặp
+
+Lỗi một: quên từ khóa RECURSIVE khi CTE tham chiếu chính nó. Lỗi hai: số cột và kiểu dữ liệu của phần neo và phần đệ quy không khớp, nên cần ép kiểu rõ ràng, nhất là với chuỗi có độ dài khác nhau. Lỗi ba: lạm dụng CTE khi một JOIN đơn giản là đủ. Lỗi bốn: kỳ vọng CTE luôn nhanh hơn truy vấn con. Lỗi năm: bỏ qua điều kiện dừng.
+
+13. Bài tập
+
+Bài một: viết CTE hai bước tính doanh thu theo tháng rồi tỷ lệ tăng so với tháng trước. Bài hai: cho bảng employees có manager_id, liệt kê mọi cấp dưới trực tiếp và gián tiếp của một quản lý cho trước kèm cấp bậc. Bài ba: sinh danh sách mọi ngày trong quý hiện tại rồi LEFT JOIN với đơn hàng để thấy cả ngày không có đơn. Bài bốn: thêm bảo vệ chu trình cho bài hai.
+
+14. Câu hỏi tự kiểm tra
+
+CTE khác truy vấn con ở điểm nào về khả năng đọc? Phần neo và phần đệ quy làm nhiệm vụ gì? Làm sao biết khi nào vòng đệ quy dừng? Hai cách chống chu trình là gì? MATERIALIZED khác NOT MATERIALIZED ra sao?

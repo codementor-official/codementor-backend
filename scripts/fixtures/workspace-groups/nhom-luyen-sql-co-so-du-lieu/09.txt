@@ -1,0 +1,53 @@
+Đáp án đề giữa kỳ (bản cũ) về khóa và deadlock
+
+Tài liệu này là bản đáp án đề giữa kỳ cũ của Nhóm Luyện SQL & Cơ sở dữ liệu. Hai câu về deadlock trước đây có đáp án chưa chính xác nên tài liệu bị ẩn, và bản dưới đây đã được viết lại dựa trên phần Explicit Locking của PostgreSQL (https://www.postgresql.org/docs/current/explicit-locking.html). Trạng thái: đã ẩn, chờ chủ nhóm xác nhận trước khi đăng lại.
+
+1. Bối cảnh đề thi
+
+Đề gồm mười câu về giao dịch và khóa. Câu 7 và câu 8 hỏi về deadlock với hai giao dịch T1 và T2 cùng cập nhật hai tài khoản A và B. T1 cập nhật A rồi B, T2 cập nhật B rồi A. Bản đáp án cũ ghi rằng PostgreSQL sẽ chờ vô hạn và cả hai bị treo, điều này sai. PostgreSQL tự phát hiện deadlock và hủy một trong hai giao dịch.
+
+2. Phân tích câu 7
+
+Diễn biến: T1 bắt đầu và UPDATE A, giữ khóa dòng A. T2 bắt đầu và UPDATE B, giữ khóa dòng B. Sau đó T1 UPDATE B nên phải chờ khóa của T2. T2 UPDATE A nên phải chờ khóa của T1. Đồ thị chờ có chu trình T1 chờ T2 và T2 chờ T1, tức deadlock. Sau thời gian deadlock_timeout, mặc định một giây, PostgreSQL chạy thuật toán kiểm tra chu trình, hủy một giao dịch với lỗi deadlock detected (SQLSTATE 40P01) và giải phóng khóa của nó. Giao dịch còn lại tiếp tục và hoàn thành. Giao dịch bị hủy cần được ứng dụng chạy lại.
+
+3. Đáp án đúng cho câu 7
+
+Một giao dịch bị hủy với lỗi 40P01, giao dịch còn lại COMMIT bình thường, không bên nào bị treo vô hạn. Giao dịch nào bị chọn làm nạn nhân không được đảm bảo, thường là giao dịch phát hiện chu trình đầu tiên, tức giao dịch chờ đủ lâu và kích hoạt kiểm tra.
+
+4. Phân tích câu 8: cách phòng tránh
+
+Câu hỏi yêu cầu nêu hai cách giảm nguy cơ deadlock. Đáp án bản cũ chỉ ghi tăng deadlock_timeout, việc này không giảm deadlock mà chỉ trì hoãn phát hiện. Đáp án đúng gồm: một, luôn truy cập các tài nguyên theo cùng thứ tự, ví dụ luôn cập nhật tài khoản có id nhỏ hơn trước, khi đó T1 và T2 cùng bắt đầu bằng A nên không tạo chu trình. Hai, giữ giao dịch ngắn và chỉ khóa những gì cần. Ba, khóa trước toàn bộ các dòng cần dùng bằng SELECT ... FOR UPDATE ORDER BY id. Bốn, ứng dụng bắt lỗi 40P01 và thử lại.
+
+5. Các mức khóa dòng
+
+Câu 9 hỏi liệt kê các chế độ khóa dòng của PostgreSQL. Có bốn chế độ, từ yếu đến mạnh: FOR KEY SHARE, FOR SHARE, FOR NO KEY UPDATE và FOR UPDATE. Lệnh UPDATE thông thường lấy FOR NO KEY UPDATE nếu không đụng đến cột khóa, còn DELETE hoặc UPDATE cột khóa lấy FOR UPDATE. Khóa ngoại khi chèn dòng con lấy FOR KEY SHARE trên dòng cha, nên cho phép cập nhật cột không khóa của dòng cha nhưng chặn xóa dòng cha.
+
+6. Khóa cấp bảng
+
+Câu 10 hỏi về LOCK TABLE. PostgreSQL có tám chế độ khóa bảng, từ ACCESS SHARE (lấy bởi SELECT) đến ACCESS EXCLUSIVE (lấy bởi DROP TABLE, TRUNCATE và hầu hết ALTER TABLE). ACCESS EXCLUSIVE chặn mọi truy cập khác kể cả SELECT. Vì vậy chạy ALTER TABLE trên bảng lớn đang phục vụ có thể gây dồn hàng đợi: lệnh ALTER chờ khóa, và mọi truy vấn đến sau nó cũng phải chờ phía sau. Thực hành tốt là đặt lock_timeout ngắn trước các lệnh đổi cấu trúc.
+
+7. Advisory lock
+
+Khóa tư vấn do ứng dụng tự định nghĩa, không gắn với dòng hay bảng cụ thể: pg_advisory_lock(khóa_số) và pg_advisory_xact_lock tự thả khi kết thúc giao dịch. Dùng để đảm bảo chỉ một worker xử lý một tác vụ logic, ví dụ một lần đồng bộ báo cáo. Cơ sở dữ liệu không biết ý nghĩa của khóa, ứng dụng chịu trách nhiệm quy ước.
+
+8. Kiểm tra khóa đang chờ
+
+Để tìm giao dịch gây nghẽn, truy vấn view pg_locks kết hợp pg_stat_activity, hoặc dùng hàm pg_blocking_pids(pid) để lấy danh sách tiến trình đang chặn. Nếu cần chấm dứt, pg_cancel_backend hủy câu lệnh hiện tại còn pg_terminate_backend ngắt hẳn kết nối. Bật log_lock_waits để ghi vào log những lần chờ khóa vượt deadlock_timeout.
+
+9. Sửa đáp án các câu còn lại
+
+Câu 1 đến 6 và câu 9, 10 trong bản cũ đúng, ngoại trừ chi tiết cần chỉnh ở câu 9: bản cũ nói UPDATE luôn lấy FOR UPDATE, thực tế UPDATE không đụng khóa thường lấy FOR NO KEY UPDATE. Bản này đã sửa.
+
+10. Việc cần làm trước khi đăng lại
+
+Chủ nhóm đối chiếu hai câu 7 và 8 với tài liệu gốc. Thành viên phụ trách chạy thử kịch bản deadlock trên PostgreSQL thật để chụp lại thông báo lỗi 40P01 làm minh chứng. Sau khi xác nhận, đổi trạng thái tài liệu từ ẩn sang đã duyệt.
+
+11. Câu hỏi tự kiểm tra
+
+PostgreSQL xử lý deadlock như thế nào, mất bao lâu để phát hiện? Vì sao tăng deadlock_timeout không phải cách phòng tránh? Chế độ khóa nào thấp nhất mà khóa ngoại lấy trên dòng cha? ACCESS EXCLUSIVE có thể gây hậu quả gì khi chạy ALTER TABLE trên bảng đang phục vụ? Advisory lock khác khóa dòng ở điểm nào?
+
+12. Ví dụ tái hiện deadlock để làm minh chứng
+
+Chuẩn bị bảng tai_khoan (id int primary key, so_du numeric) với hai dòng id 1 và 2, mỗi dòng số dư 1.000.000. Mở hai phiên psql. Ở phiên một chạy BEGIN; UPDATE tai_khoan SET so_du = so_du - 100000 WHERE id = 1;. Ở phiên hai chạy BEGIN; UPDATE tai_khoan SET so_du = so_du - 100000 WHERE id = 2;. Quay lại phiên một chạy UPDATE tai_khoan SET so_du = so_du + 100000 WHERE id = 2; và câu lệnh sẽ đứng chờ. Ở phiên hai chạy UPDATE tai_khoan SET so_du = so_du + 100000 WHERE id = 1;. Khoảng một giây sau, một trong hai phiên nhận ERROR: deadlock detected kèm DETAIL ghi rõ tiến trình nào chờ khóa nào, còn phiên kia được tiếp tục. Chụp lại đoạn thông báo này để đính vào tài liệu.
+
+Phiên bản đã sửa của ứng dụng chuyển tiền nên khóa trước cả hai dòng theo thứ tự id: SELECT id FROM tai_khoan WHERE id IN (1, 2) ORDER BY id FOR UPDATE; rồi mới thực hiện hai lệnh UPDATE. Khi cả hai giao dịch cùng khóa dòng id nhỏ hơn trước, giao dịch đến sau chỉ phải chờ chứ không tạo chu trình, nên deadlock không xảy ra dù chuyển tiền theo chiều nào.

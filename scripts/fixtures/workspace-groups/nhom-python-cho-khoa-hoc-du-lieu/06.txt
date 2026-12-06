@@ -1,0 +1,59 @@
+Seaborn: biểu đồ thống kê nhanh
+
+Ghi chú của Nhóm Python cho Khoa học dữ liệu dựa trên hướng dẫn của Seaborn (https://seaborn.pydata.org/tutorial.html). Seaborn xây trên Matplotlib, cho cú pháp ngắn gọn để vẽ biểu đồ thống kê trực tiếp từ DataFrame và có kiểu dáng mặc định đẹp hơn. Quy ước: import seaborn as sns. Dữ liệu ví dụ là bộ tips (hóa đơn nhà hàng) và penguins có sẵn qua sns.load_dataset.
+
+1. Dữ liệu dạng dài và dạng rộng
+
+Seaborn làm việc tốt nhất với dữ liệu dạng dài (tidy): mỗi biến là một cột, mỗi quan sát là một dòng. Bảng doanh thu có các cột T1, T2, T3 là dạng rộng, nên cần đổi sang dạng dài bằng df.melt(id_vars='vung', var_name='thang', value_name='doanh_thu') để vẽ theo thang. Hầu hết hàm seaborn nhận data=df và tên cột cho x, y, hue, như sns.scatterplot(data=tips, x='total_bill', y='tip', hue='time').
+
+2. Ba họ hàm
+
+Seaborn chia hàm thành ba nhóm. Nhóm quan hệ (relational) gồm scatterplot và lineplot cho mối quan hệ giữa các biến số. Nhóm phân phối (distributions) gồm histplot, kdeplot, ecdfplot. Nhóm phân loại (categorical) gồm stripplot, boxplot, violinplot, barplot, countplot. Mỗi nhóm có hàm cấp cao dùng được cho lưới biểu đồ con: relplot, displot, catplot, nhận tham số col và row để tách biểu đồ theo biến phân loại.
+
+3. Biểu đồ quan hệ
+
+sns.scatterplot(data=tips, x='total_bill', y='tip', hue='day', style='smoker', size='size') mã hóa thêm ba biến phân loại bằng màu, kiểu điểm và kích thước. sns.lineplot tính trung bình cho từng giá trị x khi có nhiều quan sát và vẽ khoảng tin cậy 95 phần trăm bằng vùng tô mờ. Đây là điểm khác so với đường Matplotlib thuần.
+
+4. Biểu đồ phân phối
+
+sns.histplot(data=tips, x='total_bill', bins=20, kde=True) vẽ histogram kèm đường mật độ. Tham số hue='sex' vẽ nhiều phân phối chồng lên nhau, kết hợp multiple='stack' hoặc 'dodge' để điều chỉnh cách xếp. sns.kdeplot ước lượng mật độ mượt, còn sns.ecdfplot vẽ hàm phân phối tích lũy thực nghiệm, ít phụ thuộc lựa chọn bin. sns.jointplot hiển thị phân phối hai biến cùng biểu đồ biên, và sns.pairplot(df) tạo lưới mọi cặp biến số, rất hợp để khám phá ban đầu.
+
+5. Biểu đồ phân loại
+
+sns.boxplot(data=tips, x='day', y='total_bill') cho hộp râu của từng ngày, thể hiện trung vị, tứ phân vị và ngoại lai. sns.violinplot kết hợp hộp râu với mật độ, cho hình dạng phân phối. sns.stripplot và sns.swarmplot vẽ từng điểm dữ liệu, tránh che mất số lượng quan sát. Kết hợp boxplot và stripplot trên cùng axes là cách tốt cho tập nhỏ. sns.barplot hiển thị giá trị trung bình kèm khoảng tin cậy, còn sns.countplot đếm số dòng mỗi danh mục.
+
+6. Ma trận tương quan và bản đồ nhiệt
+
+corr = df.select_dtypes('number').corr() tính hệ số tương quan Pearson giữa các cột số, rồi sns.heatmap(corr, annot=True, fmt='.2f', cmap='coolwarm', center=0, vmin=-1, vmax=1) vẽ bản đồ nhiệt. Bảng màu phân kỳ có điểm giữa ở 0 giúp phân biệt tương quan dương và âm. Cần nhớ tương quan không đồng nghĩa với quan hệ nhân quả, và Pearson chỉ đo quan hệ tuyến tính. Có thể che nửa tam giác trên bằng mask để bớt thừa.
+
+7. Hồi quy tuyến tính trực quan
+
+sns.regplot(data=tips, x='total_bill', y='tip') vẽ điểm cùng đường hồi quy tuyến tính và dải tin cậy. sns.lmplot làm tương tự nhưng hỗ trợ hue, col. Tham số order=2 cho đa thức bậc hai, lowess=True cho đường cong cục bộ mượt, logistic=True cho biến phụ thuộc nhị phân. Nhìn đường hồi quy trước khi tin vào con số hệ số tương quan, vì dữ liệu có ngoại lai hoặc quan hệ phi tuyến sẽ đánh lừa.
+
+8. Giao diện và kiểu dáng
+
+sns.set_theme(style='whitegrid', context='talk', palette='deep') đặt giao diện toàn cục. Các style gồm darkgrid, whitegrid, dark, white và ticks. context điều chỉnh kích thước chữ cho phù hợp ngữ cảnh: paper, notebook, talk, poster. sns.despine() bỏ viền trên và phải. Bảng màu định tính (deep, Set2, tab10), tuần tự (rocket, mako) và phân kỳ (vlag, coolwarm) dùng cho các loại dữ liệu khác nhau.
+
+9. Chọn bảng màu thân thiện
+
+Khoảng tám phần trăm nam giới có một dạng mù màu. Tránh phân biệt chỉ bằng đỏ và xanh lá. Dùng bảng màu 'colorblind' của seaborn cho dữ liệu phân loại, hoặc kết hợp thêm kiểu điểm, kiểu đường để thông tin không phụ thuộc hoàn toàn vào màu. Với dữ liệu tuần tự, bảng viridis, rocket và mako nhìn đều theo độ sáng nên vẫn đọc được khi in đen trắng.
+
+10. Lưới biểu đồ với FacetGrid
+
+g = sns.FacetGrid(tips, col='time', row='sex') rồi g.map(sns.histplot, 'total_bill') tạo lưới con theo hai biến phân loại. Cách ngắn hơn là hàm cấp cao như sns.displot(tips, x='total_bill', col='time', row='sex'). Biểu đồ nhiều ô nhỏ (small multiples) thường dễ đọc hơn một biểu đồ nhồi nhiều màu.
+
+11. Kết hợp với Matplotlib
+
+Các hàm cấp thấp trả về axes của Matplotlib và nhận tham số ax, nên có thể tùy chỉnh tiếp: ax = sns.boxplot(...); ax.set_title('...'); ax.set_xlabel('...'). Hàm cấp cao như catplot trả về FacetGrid, dùng g.set_axis_labels và g.figure để chỉnh. Lưu bằng g.savefig hoặc plt.savefig.
+
+12. Quy trình khám phá dữ liệu gợi ý
+
+Một, df.info() và df.describe() để nắm cấu trúc. Hai, histplot hoặc kdeplot cho từng biến số để xem phân phối và ngoại lai. Ba, countplot cho biến phân loại. Bốn, pairplot hoặc heatmap tương quan để tìm mối quan hệ. Năm, boxplot hoặc violinplot so sánh biến số giữa các nhóm. Sáu, với phát hiện đáng chú ý, vẽ lại bằng biểu đồ trình bày gọn, có tiêu đề và nhãn rõ ràng.
+
+13. Lỗi thường gặp
+
+Lỗi một: truyền dữ liệu dạng rộng cho hàm cần dạng dài. Lỗi hai: đọc khoảng tin cậy trên barplot như độ lệch chuẩn, vì mặc định đó là khoảng tin cậy của trung bình. Lỗi ba: dùng quá nhiều giá trị hue làm biểu đồ rối. Lỗi bốn: quên rằng heatmap tương quan chỉ có ý nghĩa cho biến số. Lỗi năm: để nguyên cột ngày dạng chuỗi nên trục x sắp xếp sai.
+
+14. Câu hỏi tự kiểm tra
+
+Dữ liệu dạng dài khác dạng rộng thế nào và hàm nào chuyển đổi? Ba họ hàm của seaborn là gì? Khi nào dùng stripplot hoặc swarmplot thay cho barplot? Vì sao hệ số tương quan cao chưa chứng tỏ quan hệ nhân quả? Làm sao giúp biểu đồ không phụ thuộc hoàn toàn vào màu?

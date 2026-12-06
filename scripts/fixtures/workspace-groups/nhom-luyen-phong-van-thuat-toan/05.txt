@@ -1,0 +1,59 @@
+Lũy thừa nhanh
+
+Ghi chú của Nhóm Luyện phỏng vấn Thuật toán về thuật toán lũy thừa nhanh (binary exponentiation), dựa trên bài Binary Exponentiation của cp-algorithms (https://cp-algorithms.com/algebra/binary-exp.html). Kỹ thuật tính a mũ n trong thời gian O(log n) thay vì O(n), và là công cụ nền cho các bài có số rất lớn cần lấy dư, nhân ma trận, và nhiều bài toán đếm.
+
+1. Vấn đề của cách tính ngây thơ
+
+Tính a mũ n bằng cách nhân a với chính nó n lần cần n trừ 1 phép nhân, chậm khi n lên tới 10 mũ 9 hay 10 mũ 18. Hơn nữa, kết quả tăng rất nhanh vượt mọi kiểu số nguyên: 2 mũ 100 đã lớn hơn 10 mũ 30. Vì thế các bài thường yêu cầu kết quả chia lấy dư cho một số nguyên tố như 1.000.000.007 (10 mũ 9 cộng 7) hoặc 998.244.353, và đòi hỏi thuật toán nhanh.
+
+2. Ý tưởng chia đôi số mũ
+
+Nhận xét: a mũ n bằng (a mũ n/2) bình phương khi n chẵn, và bằng a nhân (a mũ (n-1)/2) bình phương khi n lẻ. Mỗi bước giảm số mũ một nửa nên chỉ cần khoảng log hai của n bước. Ví dụ a mũ 13: 13 là số lẻ nên a mũ 13 = a nhân (a mũ 6) bình phương. 6 chẵn nên a mũ 6 = (a mũ 3) bình phương. a mũ 3 = a nhân (a mũ 1) bình phương, và a mũ 1 = a nhân (a mũ 0) bình phương với a mũ 0 bằng 1. Chỉ cần bốn phép bình phương và vài phép nhân thay vì mười hai phép nhân.
+
+3. Cài đặt đệ quy
+
+Mã giả: hàm pow(a, n): nếu n bằng 0 trả về 1; gán half = pow(a, n chia nguyên 2); nếu n chẵn trả half nhân half; ngược lại trả half nhân half nhân a. Điểm cần chú ý: phải tính half một lần rồi bình phương, không được viết pow(a, n/2) nhân pow(a, n/2) vì sẽ gọi hai lần làm độ phức tạp trở lại O(n). Độ sâu đệ quy khoảng log hai của n, tối đa 64 cho số mũ 64 bit, an toàn.
+
+4. Cài đặt lặp dựa trên biểu diễn nhị phân
+
+Viết n dưới dạng nhị phân, ví dụ 13 là 1101, nghĩa là 13 = 8 + 4 + 1. Khi đó a mũ 13 = a mũ 8 nhân a mũ 4 nhân a mũ 1. Duyệt các bit của n từ thấp đến cao, giữ base bằng a mũ (2 mũ k) và bình phương nó sau mỗi bước, và nhân vào kết quả khi bit hiện tại bằng 1. Mã giả: result = 1; while n > 0: nếu n và 1 bằng 1 thì result = result nhân base; base = base nhân base; n = n dịch phải 1 bit. Độ phức tạp O(log n) thời gian và O(1) bộ nhớ, thường được ưa dùng vì tránh đệ quy.
+
+5. Lấy dư trong khi tính
+
+Với số mũ lớn, lấy dư sau mỗi phép nhân: result = result nhân base mod M và base = base nhân base mod M. Dùng các tính chất (a nhân b) mod M = ((a mod M) nhân (b mod M)) mod M. Cẩn thận tràn số: với M khoảng 10 mũ 9, tích hai số nhỏ hơn M lên tới khoảng 10 mũ 18, vừa trong số nguyên 64 bit có dấu nhưng không vừa 32 bit, nên phải dùng kiểu 64 bit khi nhân. Với M cỡ 10 mũ 18 cần nhân nhị phân hoặc kiểu 128 bit. Trong Python, hàm có sẵn pow(a, n, M) làm đúng việc này.
+
+6. Ví dụ tính tay
+
+Tính 3 mũ 13 mod 1000. n = 13 (1101), base = 3, result = 1. Bit 1: result = 3, base = 9, n = 6. Bit 0: base = 81, n = 3. Bit 1: result = 3 nhân 81 = 243, base = 81 nhân 81 = 6561 mod 1000 = 561, n = 1. Bit 1: result = 243 nhân 561 = 136323 mod 1000 = 323, base = 561 nhân 561 mod 1000 = 721, n = 0. Kết quả 323. Kiểm tra: 3 mũ 13 = 1594323, phần dư khi chia 1000 là 323. Đúng.
+
+7. Nghịch đảo modulo
+
+Muốn tính phép chia a / b mod p với p nguyên tố, ta nhân với nghịch đảo của b. Theo định lý nhỏ Fermat, b mũ (p - 1) đồng dư 1 mod p khi b không chia hết cho p, nên nghịch đảo của b là b mũ (p - 2) mod p, tính bằng lũy thừa nhanh trong O(log p). Ứng dụng: tính tổ hợp C(n, k) mod p bằng giai thừa và nghịch đảo của giai thừa; tính tổng cấp số nhân. Với modulo không nguyên tố cần thuật toán Euclid mở rộng.
+
+8. Bài tập phỏng vấn: Pow(x, n)
+
+Bài Pow(x, n) trên LeetCode: tính x mũ n với x là số thực và n là số nguyên có thể âm. Nếu n âm thì tính x mũ |n| rồi lấy nghịch đảo. Cẩn thận trường hợp n bằng giá trị nhỏ nhất của số nguyên 32 bit, vì lấy trị tuyệt đối làm tràn, nên chuyển sang kiểu 64 bit trước. Trường hợp x bằng 0 và n âm là chia cho không, đề thường loại trừ. Độ phức tạp O(log |n|).
+
+9. Nhân ma trận lũy thừa nhanh
+
+Ý tưởng lũy thừa nhanh áp dụng cho bất kỳ phép toán kết hợp nào, kể cả nhân ma trận. Dãy Fibonacci có thể viết dưới dạng nhân ma trận 2 nhân 2: [F(n+1), F(n)] bằng [[1, 1], [1, 0]] mũ n nhân [F(1), F(0)]. Tính ma trận mũ n bằng lũy thừa nhanh với chi phí mỗi phép nhân 8 phép nhân số, cho F(n) trong O(log n), tính được F(10 mũ 18) mod p. Tổng quát cho mọi dãy truy hồi tuyến tính bậc k, với chi phí O(k mũ 3 nhân log n).
+
+10. Đếm đường đi trong đồ thị
+
+Nếu A là ma trận kề của đồ thị, phần tử (i, j) của A mũ k là số đường đi độ dài đúng k từ i đến j. Dùng lũy thừa nhanh ma trận để đếm số đường đi độ dài rất lớn. Các bài đếm số xâu hợp lệ theo luật chuyển trạng thái cũng quy về ma trận chuyển và lũy thừa của nó.
+
+11. Một số ứng dụng khác
+
+Kiểm tra số nguyên tố bằng Miller-Rabin cần phép lũy thừa modulo. Mật mã RSA dùng lũy thừa modulo số rất lớn để mã hóa và giải mã. Các bài tính tổng kiểu 1 + a + a bình phương + ... + a mũ n chia dư dùng chia để trị với lũy thừa. Tính hậu tố của lũy thừa, ví dụ chữ số cuối của a mũ n, dùng mod 10.
+
+12. Các lỗi thường gặp
+
+Gọi đệ quy hai lần cho cùng số mũ khiến phép chia đôi mất tác dụng. Quên lấy dư sau mỗi phép nhân hoặc chỉ lấy ở cuối khiến tràn. Dùng kiểu 32 bit cho tích trung gian. Quên trường hợp n bằng 0 phải trả 1, kể cả 0 mũ 0 theo quy ước của hầu hết đề bằng 1. Không xử lý số mũ âm. Với số thực, sai số làm tròn tích lũy nhưng thuật toán vẫn tốt hơn nhân lặp.
+
+13. Bài tập
+
+Bài một: viết hàm lặp tính a mũ n mod M và kiểm thử với pow có sẵn của Python. Bài hai: Pow(x, n) với n âm. Bài ba: tính F(n) mod 1.000.000.007 bằng nhân ma trận với n lên tới 10 mũ 18. Bài bốn: tính C(n, k) mod p bằng nghịch đảo Fermat với n tới 10 mũ 6. Bài năm: Super Pow, tính a mũ b mod 1337 với b là số lớn biểu diễn bằng mảng chữ số.
+
+14. Câu hỏi tự kiểm tra
+
+Vì sao chia đôi số mũ cho O(log n)? Vì sao không được gọi đệ quy hai lần? Khi nào cần kiểu 64 bit khi nhân modulo? Nghịch đảo modulo tính bằng gì khi modulo nguyên tố? Lũy thừa nhanh áp dụng thế nào cho nhân ma trận?

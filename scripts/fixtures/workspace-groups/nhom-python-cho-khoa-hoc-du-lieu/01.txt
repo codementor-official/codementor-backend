@@ -1,0 +1,59 @@
+10 phút làm quen với pandas
+
+Ghi chú của Nhóm Python cho Khoa học dữ liệu dựa trên bài 10 minutes to pandas (https://pandas.pydata.org/docs/user_guide/10min.html). Đây là tài liệu mở đầu cho thành viên mới: sau khi đọc và gõ lại các ví dụ, bạn có thể tạo bảng dữ liệu, chọn cột, lọc dòng, xử lý giá trị thiếu và đọc ghi tệp. Quy ước trong ghi chú: import pandas as pd và import numpy as np.
+
+1. Hai cấu trúc dữ liệu chính
+
+Series là mảng một chiều có nhãn (index), tương tự một cột. DataFrame là bảng hai chiều gồm nhiều Series chung một index, có nhãn cho cả hàng và cột. Hầu hết công việc phân tích diễn ra trên DataFrame. Ví dụ tạo Series: s = pd.Series([1, 3, 5, np.nan, 6, 8]). Giá trị np.nan đại diện cho dữ liệu thiếu, và pandas tự gán index số nguyên từ 0 nếu bạn không đưa nhãn.
+
+2. Tạo DataFrame
+
+Cách phổ biến nhất là truyền từ điển các cột: df = pd.DataFrame({'ten': ['An', 'Bình', 'Chi'], 'tuoi': [21, 25, 23], 'thanh_pho': ['Hà Nội', 'Đà Nẵng', 'Hà Nội']}). Có thể tạo từ mảng NumPy kèm tên cột, từ danh sách các từ điển (mỗi từ điển là một dòng), hoặc đọc từ tệp. Với dữ liệu ngày, pd.date_range('2026-01-01', periods=6) tạo dãy ngày dùng làm index.
+
+3. Xem nhanh dữ liệu
+
+df.head(n) và df.tail(n) hiển thị n dòng đầu hoặc cuối, mặc định năm dòng. df.shape cho số dòng và số cột. df.dtypes liệt kê kiểu dữ liệu từng cột. df.info() tóm tắt số dòng không thiếu của từng cột và dung lượng bộ nhớ. df.describe() cho các thống kê mô tả như count, mean, std, min, các phân vị và max cho cột số. df.columns và df.index cho nhãn cột và nhãn dòng. df.to_numpy() chuyển thành mảng NumPy.
+
+4. Chọn cột và dòng
+
+df['tuoi'] hoặc df.tuoi trả một cột dạng Series. df[['ten', 'tuoi']] trả DataFrame hai cột. Để chọn theo nhãn dùng df.loc[nhãn_dòng, nhãn_cột], cho phép cắt lát theo nhãn và bao gồm cả điểm cuối. Để chọn theo vị trí số nguyên dùng df.iloc[dòng, cột], điểm cuối bị loại như cắt lát Python. Ví dụ df.loc[0:2, ['ten', 'tuoi']] lấy ba dòng đầu nếu index là số nguyên, còn df.iloc[0:2, 0:2] chỉ lấy hai dòng và hai cột đầu. Cần phân biệt kỹ loc và iloc, vì nhầm lẫn giữa nhãn và vị trí là lỗi rất thường gặp.
+
+5. Lọc theo điều kiện
+
+Biểu thức so sánh cho ra Series giá trị đúng sai gọi là mặt nạ (mask), dùng để lọc: df[df['tuoi'] > 22]. Kết hợp nhiều điều kiện dùng & (và), | (hoặc), ~ (phủ định) và bắt buộc đặt từng điều kiện trong ngoặc đơn: df[(df['tuoi'] > 22) & (df['thanh_pho'] == 'Hà Nội')]. Dùng and hoặc or của Python sẽ báo lỗi vì chúng không áp dụng cho cả Series. Phương thức isin kiểm tra thuộc tập: df[df['thanh_pho'].isin(['Hà Nội', 'Huế'])]. Phương thức query cho cú pháp gọn: df.query('tuoi > 22 and thanh_pho == "Hà Nội"').
+
+6. Thêm, sửa và xóa cột
+
+Gán trực tiếp để thêm cột: df['tuoi_sau_5_nam'] = df['tuoi'] + 5. Phép toán trên cột được vector hóa, áp dụng cho mọi phần tử mà không cần vòng lặp. df.drop(columns=['cot_can_xoa']) trả DataFrame mới đã bỏ cột. df.rename(columns={'ten': 'ho_ten'}) đổi tên. Hầu hết phương thức của pandas trả về đối tượng mới thay vì sửa tại chỗ, nên cần gán lại kết quả. Tham số inplace=True tồn tại nhưng không được khuyến khích.
+
+7. Dữ liệu thiếu
+
+pandas dùng NaN cho thiếu. df.isna() cho mặt nạ giá trị thiếu, df.isna().sum() đếm theo cột. df.dropna() bỏ các dòng có giá trị thiếu, với tham số how và subset để kiểm soát. df.fillna(0) điền giá trị cố định, còn df['cot'].fillna(df['cot'].median()) điền bằng trung vị. Nhóm khuyên không điền máy móc: cần hiểu vì sao dữ liệu thiếu và cân nhắc tỷ lệ thiếu trước khi chọn cách xử lý.
+
+8. Thống kê cơ bản
+
+df['tuoi'].mean(), median(), std(), min(), max() và sum() tính theo cột, mặc định bỏ qua NaN. df['thanh_pho'].value_counts() đếm tần suất từng giá trị, rất hay dùng để khám phá dữ liệu phân loại. df.sort_values('tuoi', ascending=False) sắp xếp, df.sort_index() sắp theo index. df.apply(hàm) và Series.map giúp áp hàm tùy chỉnh, nhưng nên ưu tiên thao tác vector hóa vì nhanh hơn nhiều.
+
+9. Gộp nhóm sơ lược
+
+df.groupby('thanh_pho')['tuoi'].mean() tính tuổi trung bình theo thành phố. Có thể dùng agg để tính nhiều thống kê cùng lúc: df.groupby('thanh_pho').agg(so_nguoi=('ten', 'count'), tuoi_tb=('tuoi', 'mean')). Tài liệu riêng về GroupBy sẽ đi sâu hơn.
+
+10. Đọc và ghi tệp
+
+pd.read_csv('du_lieu.csv') đọc CSV với nhiều tham số hữu ích: sep cho dấu phân cách, encoding='utf-8' cho tiếng Việt, parse_dates để chuyển cột ngày, usecols để chỉ đọc một số cột và dtype để ép kiểu. df.to_csv('ket_qua.csv', index=False) ghi tệp mà không kèm cột index. Tương tự có read_excel, to_excel, read_json, read_parquet. Với dữ liệu lớn nên dùng Parquet vì nhỏ và nhanh hơn CSV.
+
+11. Làm việc với ngày giờ
+
+pd.to_datetime chuyển chuỗi thành kiểu thời gian. Sau đó, thuộc tính .dt cho phép lấy phần tử: df['ngay'].dt.year, .dt.month, .dt.dayofweek. df.resample('M').sum() tổng hợp theo tháng khi index là thời gian. Đặt cột ngày làm index bằng set_index giúp cắt lát theo khoảng ngày như df.loc['2026-01':'2026-03'].
+
+12. Những lỗi thường gặp
+
+Lỗi một: SettingWithCopyWarning khi gán trên một lát cắt, tránh bằng cách dùng .loc để gán hoặc .copy() khi cần bản sao độc lập. Lỗi hai: so sánh với NaN bằng == luôn sai, phải dùng isna. Lỗi ba: nhầm loc với iloc. Lỗi bốn: dùng vòng lặp for trên dòng thay vì phép toán vector hóa. Lỗi năm: đọc CSV tiếng Việt sai encoding gây ra ký tự lạ.
+
+13. Bài thực hành
+
+Tải một tệp CSV công khai bất kỳ về giá thuê nhà. Hãy in shape và info, đếm giá trị thiếu theo cột, lọc các căn dưới 10 triệu ở hai quận cụ thể, thêm cột giá trên mét vuông, tính giá trung bình theo quận và ghi kết quả ra tệp mới.
+
+14. Câu hỏi tự kiểm tra
+
+Series khác DataFrame thế nào? loc và iloc khác nhau ra sao? Vì sao điều kiện kết hợp phải đặt trong ngoặc và dùng & thay vì and? Vì sao nhiều phương thức cần gán lại kết quả? Làm sao đếm giá trị thiếu theo cột?

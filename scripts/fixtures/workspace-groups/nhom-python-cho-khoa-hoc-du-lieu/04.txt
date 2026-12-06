@@ -1,0 +1,63 @@
+Gộp và nối bảng bằng merge, concat trong pandas
+
+Ghi chú của Nhóm Python cho Khoa học dữ liệu dựa trên phần Merge, join, concatenate and compare của pandas (https://pandas.pydata.org/docs/user_guide/merging.html). Hai bảng dùng xuyên suốt: khach_hang (ma_kh, ten, thanh_pho) và don_hang (ma_don, ma_kh, tong_tien, ngay). Có khách chưa mua hàng và có đơn mang mã khách không tồn tại trong bảng khách.
+
+1. Khi nào dùng concat, khi nào dùng merge
+
+concat xếp chồng các đối tượng theo một trục: nối thêm dòng (axis=0) hoặc thêm cột (axis=1), dựa trên index. Dùng khi các bảng cùng cấu trúc, ví dụ doanh thu của từng tháng nằm trong các tệp riêng. merge ghép các bảng theo giá trị của cột khóa, giống JOIN của SQL. Dùng khi cần bổ sung thông tin từ bảng này vào bảng kia, như gắn tên khách vào đơn hàng.
+
+2. concat theo chiều dọc
+
+pd.concat([df_thang1, df_thang2, df_thang3]) nối ba bảng cùng cột thành một bảng dài. Index gốc được giữ nguyên nên có thể trùng, thêm ignore_index=True để đánh số lại từ 0. Nếu muốn biết dòng thuộc bảng nào, truyền keys=['T1', 'T2', 'T3'] để tạo MultiIndex. Khi các bảng có cột khác nhau, mặc định concat lấy hợp mọi cột (join='outer') và điền NaN cho cột thiếu; join='inner' chỉ giữ cột chung.
+
+3. concat theo chiều ngang
+
+pd.concat([a, b], axis=1) ghép các bảng cạnh nhau dựa trên index: dòng có cùng nhãn index được căn thẳng hàng, dòng không khớp nhận NaN. Vì dựa vào index, kết quả có thể ngoài ý muốn nếu index không tương ứng. Với tình huống khớp theo cột khóa hãy dùng merge.
+
+4. merge cơ bản
+
+pd.merge(don_hang, khach_hang, on='ma_kh') ghép theo cột ma_kh có ở cả hai bảng. Nếu tên cột khóa khác nhau, dùng left_on và right_on: pd.merge(don_hang, khach_hang, left_on='ma_khach', right_on='ma_kh'). Cũng có thể dùng phương thức df.merge(...). Cột khóa trùng tên không thuộc khóa sẽ được thêm hậu tố _x và _y, tùy chỉnh bằng suffixes=('_don', '_khach').
+
+5. Tham số how
+
+how='inner' (mặc định) chỉ giữ dòng có khóa ở cả hai bảng. how='left' giữ mọi dòng bảng trái, điền NaN cho phần phải không khớp. how='right' giữ mọi dòng bảng phải. how='outer' giữ mọi dòng của cả hai. how='cross' tạo tích Descartes. Ví dụ để liệt kê mọi khách kể cả chưa mua: pd.merge(khach_hang, don_hang, on='ma_kh', how='left'). Để tìm khách chưa có đơn, lọc dòng có ma_don là NaN sau phép left merge.
+
+6. Tham số indicator và validate
+
+indicator=True thêm cột _merge cho biết dòng đến từ both, left_only hay right_only, rất hữu ích để kiểm tra các dòng không khớp: ket_qua[ket_qua['_merge'] == 'right_only'] cho đơn hàng có mã khách mồ côi. validate kiểm tra quan hệ giữa hai bảng và báo lỗi nếu sai: 'one_to_one', 'one_to_many', 'many_to_one' hoặc 'many_to_many'. Ví dụ validate='many_to_one' khi merge đơn hàng với khách sẽ báo lỗi nếu bảng khách có mã trùng.
+
+7. Khóa trùng và nổ số dòng
+
+Nếu khóa lặp ở cả hai bảng, merge tạo mọi cặp khớp, và số dòng kết quả có thể lớn hơn nhiều so với tưởng tượng. Ví dụ ma_kh 5 xuất hiện 3 lần ở bảng trái và 2 lần ở bảng phải sẽ cho 6 dòng. Luôn kiểm tra khóa trước: khach_hang['ma_kh'].is_unique hoặc duplicated().sum(). So sánh len trước và sau merge là thói quen tốt. Nhóm từng mất nửa giờ để tìm ra vì sao tổng doanh thu tăng gấp đôi sau khi ghép, nguyên nhân là bảng khách có dòng trùng.
+
+8. Merge theo index
+
+Khi khóa nằm ở index, dùng left_index=True, right_index=True hoặc phương thức df.join(other) mặc định ghép theo index và là left join. df.join(other, on='cot') ghép cột của df với index của other. join tiện cho các bảng đã đặt khóa vào index bằng set_index.
+
+9. Ghép trên nhiều cột khóa
+
+on=['ma_kh', 'thang'] yêu cầu khớp cả hai cột. Khi cột khóa khác kiểu dữ liệu, như một bên là số nguyên và bên kia là chuỗi, merge sẽ báo lỗi hoặc không khớp. Hãy ép về cùng kiểu bằng astype trước. Các khoảng trắng thừa trong chuỗi cũng là nguyên nhân khớp thất bại, xử lý bằng str.strip().
+
+10. merge_asof và merge_ordered
+
+merge_asof ghép theo khóa gần nhất thay vì khớp chính xác, cả hai bảng phải được sắp xếp theo khóa. Ví dụ gắn tỷ giá gần nhất trước thời điểm giao dịch vào từng giao dịch. Tham số direction chọn backward, forward hoặc nearest. merge_ordered ghép dữ liệu có thứ tự, thường dùng cho chuỗi thời gian, kèm tùy chọn điền tiến.
+
+11. Các lựa chọn khác để kết hợp dữ liệu
+
+df.combine_first(other) điền giá trị thiếu của df bằng giá trị cùng vị trí trong other. df.update(other) cập nhật tại chỗ. df.compare(other) cho thấy khác biệt giữa hai bảng cùng hình dạng, hữu ích để kiểm tra hai phiên bản của một tệp dữ liệu. pd.concat kết hợp với drop_duplicates giúp gộp hai nguồn có dòng trùng.
+
+12. Hiệu năng
+
+merge dùng thuật toán băm nên nhanh với dữ liệu hàng triệu dòng. Để tăng tốc: giảm số cột trước khi merge, chỉ giữ cột cần, dùng kiểu category cho khóa chuỗi lặp nhiều, và tránh concat trong vòng lặp từng dòng một. Cách đúng là gom các DataFrame vào danh sách rồi gọi pd.concat một lần, vì mỗi lần concat sao chép toàn bộ dữ liệu.
+
+13. Quy trình an toàn khi ghép dữ liệu
+
+Một, kiểm tra kiểu và giá trị độc nhất của khóa ở cả hai bảng. Hai, chọn how phù hợp với câu hỏi cần trả lời. Ba, dùng validate và indicator trong lúc phát triển. Bốn, so sánh số dòng và tổng các cột số trước và sau. Năm, ghi chú lý do khi loại bỏ các dòng không khớp.
+
+14. Câu hỏi tự kiểm tra
+
+concat và merge khác nhau thế nào? How='left' khác how='inner' ra sao? Làm sao phát hiện đơn hàng có mã khách không tồn tại? Vì sao số dòng có thể tăng sau merge và kiểm tra thế nào? Vì sao không nên concat trong vòng lặp?
+
+15. Ví dụ tổng hợp: báo cáo doanh thu theo thành phố
+
+Yêu cầu: lập bảng doanh thu theo thành phố, gồm cả thành phố chưa có đơn nào. Bước một, kiểm tra khóa bằng khach_hang['ma_kh'].is_unique, kết quả phải là True. Bước hai, tổng hợp đơn hàng trước khi ghép để tránh nổ số dòng: tong_don = don_hang.groupby('ma_kh', as_index=False).agg(so_don=('ma_don', 'count'), doanh_thu=('tong_tien', 'sum')). Bước ba, ghép bằng left merge để giữ cả khách chưa mua: bang = khach_hang.merge(tong_don, on='ma_kh', how='left', validate='one_to_one'). Bước bốn, điền số không cho khách chưa mua bằng bang[['so_don', 'doanh_thu']] = bang[['so_don', 'doanh_thu']].fillna(0). Bước năm, gộp theo thành phố bằng bang.groupby('thanh_pho', as_index=False)[['so_don', 'doanh_thu']].sum(). Làm theo thứ tự này, tổng doanh thu của báo cáo luôn khớp với tổng của bảng don_hang, và đó là phép kiểm tra cuối cùng nên thực hiện: so sánh bang['doanh_thu'].sum() với don_hang['tong_tien'].sum().

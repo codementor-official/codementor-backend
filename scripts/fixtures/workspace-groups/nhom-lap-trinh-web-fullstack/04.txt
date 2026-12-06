@@ -1,0 +1,59 @@
+Giới thiệu Node.js
+
+Ghi chú của Nhóm Lập trình Web Fullstack dựa trên bài Introduction to Node.js (https://nodejs.org/en/learn/getting-started/introduction-to-nodejs). Node.js là môi trường chạy JavaScript ngoài trình duyệt, xây trên động cơ V8 của Chrome. Nhóm dùng Node.js cho phần backend của ứng dụng quản lý công việc, nên cần hiểu mô hình chạy của nó để tránh các lỗi hiệu năng.
+
+1. Node.js là gì và không là gì
+
+Node.js không phải ngôn ngữ hay framework mà là môi trường chạy (runtime). Nó cung cấp JavaScript cùng các API cho hệ thống tệp, mạng, tiến trình, mã hóa mà trình duyệt không có. Ngược lại nó không có DOM hay window. Bạn viết mã ở một ngôn ngữ cho cả frontend lẫn backend, và có thể chia sẻ kiểu dữ liệu, hàm kiểm tra giữa hai phía.
+
+2. Mô hình một luồng và vòng lặp sự kiện
+
+Mã JavaScript của bạn chạy trên một luồng chính. Để xử lý nhiều yêu cầu đồng thời, Node dùng vòng lặp sự kiện (event loop) và I/O không chặn: khi gặp thao tác chậm như đọc tệp hay truy vấn cơ sở dữ liệu, Node giao cho hệ điều hành hoặc nhóm luồng nền thực hiện, rồi tiếp tục xử lý việc khác. Khi thao tác xong, hàm gọi lại hoặc Promise được xếp vào hàng đợi để chạy. Nhờ vậy một tiến trình Node phục vụ hàng nghìn kết nối đồng thời mà không cần một luồng cho mỗi kết nối.
+
+3. Hệ quả: đừng chặn vòng lặp
+
+Vì chỉ có một luồng chạy JavaScript, một tác vụ tính toán nặng chạy lâu, như vòng lặp tính toán hàng triệu phần tử hay JSON.parse trên tệp hàng trăm megabyte, sẽ chặn mọi yêu cầu khác. Đó là lý do Node mạnh cho tác vụ nhiều I/O (API, proxy, thời gian thực) nhưng yếu cho tác vụ nặng CPU. Giải pháp là chuyển phần nặng sang worker_threads, tiến trình con, hoặc một dịch vụ riêng. Cũng tránh các hàm đồng bộ như fs.readFileSync trong mã xử lý yêu cầu, chỉ dùng khi khởi động.
+
+4. Mô-đun
+
+Node hỗ trợ hai hệ mô-đun. CommonJS dùng require và module.exports, là hệ gốc. ES Modules dùng import và export, là chuẩn của JavaScript; để bật hãy đặt "type": "module" trong package.json hoặc dùng đuôi .mjs. Các mô-đun lõi như fs, path, http, crypto, os có sẵn. Mô-đun bên thứ ba cài qua npm và nằm trong thư mục node_modules.
+
+5. npm và package.json
+
+npm init -y tạo package.json. npm install express thêm phụ thuộc vào dependencies, còn npm install -D nodemon thêm vào devDependencies cho công cụ chỉ dùng khi phát triển. Tệp package-lock.json khóa phiên bản chính xác để mọi người cài giống nhau, và phải được commit. Phần scripts định nghĩa lệnh: "dev": "nodemon src/index.js", chạy bằng npm run dev. Không commit thư mục node_modules, thêm vào .gitignore. Từ Node 18.11 có cờ --watch tự khởi động lại khi sửa tệp, thay được nodemon.
+
+6. Đọc ghi tệp bất đồng bộ
+
+import { readFile, writeFile } from 'node:fs/promises'; const noi_dung = await readFile('du_lieu.json', 'utf8'); await writeFile('ket_qua.json', JSON.stringify(du_lieu, null, 2)). Dạng promise tránh lồng hàm gọi lại và dùng được với async/await. Với tệp rất lớn, dùng stream (createReadStream) để xử lý từng phần thay vì nạp toàn bộ vào bộ nhớ. Dùng module path để ghép đường dẫn đúng với mọi hệ điều hành: path.join(__dirname, 'data', 'a.json').
+
+7. Máy chủ HTTP tối giản
+
+Có thể tạo máy chủ chỉ với mô-đun http: const server = http.createServer((req, res) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true })); }); server.listen(3000). Cách này cho thấy bản chất, nhưng thực tế người ta dùng framework như Express, Fastify hay NestJS để có định tuyến, middleware, kiểm tra dữ liệu.
+
+8. Biến môi trường và cấu hình
+
+process.env chứa biến môi trường: const port = process.env.PORT || 3000. Cấu hình nhạy cảm như chuỗi kết nối cơ sở dữ liệu, khóa bí mật JWT không được viết vào mã nguồn. Tệp .env dùng khi phát triển, Node 20.6 trở lên đọc được bằng cờ --env-file=.env, và tệp này không được commit. Trên môi trường triển khai, đặt biến qua nền tảng lưu trữ. Kiểm tra biến bắt buộc ngay khi khởi động và dừng với thông báo rõ ràng nếu thiếu.
+
+9. Xử lý lỗi và tiến trình
+
+Lỗi trong mã đồng bộ bắt bằng try/catch, còn trong Promise dùng catch hoặc try/catch quanh await. Promise bị từ chối mà không có ai bắt sẽ phát sinh unhandledRejection và từ Node 15 làm sập tiến trình theo mặc định. Hãy xử lý lỗi cẩn thận ở mọi điểm vào. Với tắt máy êm, lắng nghe tín hiệu SIGTERM: ngừng nhận kết nối mới, chờ yêu cầu đang chạy xong rồi đóng kết nối cơ sở dữ liệu và thoát.
+
+10. Bất đồng bộ: callback, Promise, async/await
+
+Cách cũ dùng hàm gọi lại dẫn tới callback hell. Promise cho phép nối chuỗi then. async/await cho mã nhìn như đồng bộ mà vẫn không chặn: một hàm async luôn trả về Promise, và await tạm dừng hàm đó cho đến khi Promise xong mà không chặn vòng lặp. Chạy song song các thao tác độc lập bằng Promise.all([a(), b()]) thay vì await tuần tự để giảm thời gian chờ.
+
+11. Kiểm thử và chất lượng mã
+
+Từ Node 18 có sẵn bộ chạy kiểm thử node:test và node --test. Các lựa chọn khác như Vitest, Jest. Dùng ESLint để bắt lỗi và Prettier để thống nhất định dạng. Với kiểu dữ liệu, nhóm dùng TypeScript cho cả hai phía để giảm lỗi do sai kiểu.
+
+12. Bảo mật cơ bản
+
+Không tin dữ liệu từ người dùng, hãy kiểm tra bằng các thư viện như zod hoặc joi. Dùng truy vấn tham số hóa với cơ sở dữ liệu để tránh SQL injection. Đặt header bảo mật bằng helmet. Giới hạn tốc độ để chống lạm dụng. Cập nhật phụ thuộc định kỳ và chạy npm audit. Không bao giờ ghi mật khẩu hoặc token vào log.
+
+13. Triển khai
+
+Chạy bằng node trực tiếp chỉ phù hợp phát triển. Trên máy chủ dùng trình quản lý tiến trình như PM2 hoặc đóng gói vào Docker để tự khởi động lại khi sập. Đặt NODE_ENV=production để các thư viện tối ưu. Sau reverse proxy như Nginx hoặc Caddy xử lý HTTPS. Ghi log ra stdout theo định dạng có cấu trúc để hệ thống thu gom đọc được.
+
+14. Câu hỏi tự kiểm tra
+
+Vòng lặp sự kiện là gì? Vì sao tác vụ nặng CPU làm Node chậm toàn bộ? Khác biệt giữa CommonJS và ES Modules? Vì sao không commit .env và node_modules? Promise.all có lợi gì so với await tuần tự?

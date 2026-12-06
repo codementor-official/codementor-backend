@@ -1,0 +1,63 @@
+React: học từ đầu
+
+Ghi chú của Nhóm Lập trình Web Fullstack dựa trên tài liệu chính thức Learn React (https://react.dev/learn). Mục tiêu là nắm các khái niệm cốt lõi: component, JSX, props, state, sự kiện, render có điều kiện, render danh sách và hiệu ứng phụ, đủ để xây giao diện cho dự án quản lý công việc của nhóm.
+
+1. React giải quyết vấn đề gì
+
+Khi giao diện phức tạp, việc tự cập nhật DOM bằng tay dễ sinh lỗi vì phải theo dõi mọi chỗ cần đổi khi dữ liệu thay đổi. React áp dụng cách tiếp cận khai báo: bạn mô tả giao diện trông thế nào với một trạng thái dữ liệu nhất định, còn React tính toán và cập nhật DOM cho đúng khi trạng thái đổi. Giao diện là hàm của trạng thái: UI = f(state).
+
+2. Component
+
+Component là hàm JavaScript trả về phần giao diện, tên bắt buộc viết hoa chữ cái đầu. Ví dụ function TheCongViec() { return <li>Viết báo cáo</li>; }. Component có thể lồng nhau và tái sử dụng: <TheCongViec /> dùng nhiều lần. Tên viết thường như <div> được hiểu là thẻ HTML thường. Nên tách component nhỏ, mỗi component làm một việc, và không định nghĩa component bên trong component khác vì nó bị tạo mới mỗi lần render và mất trạng thái.
+
+3. JSX
+
+JSX là cú pháp giống HTML nhưng nằm trong JavaScript, được trình biên dịch chuyển thành lời gọi hàm. Các khác biệt cần nhớ: dùng className thay cho class, dùng htmlFor thay cho for, mọi thẻ phải đóng, một component chỉ trả về một phần tử gốc nên dùng Fragment <>...</> để bọc nhiều phần tử. Dấu ngoặc nhọn {} chèn biểu thức JavaScript: <h1>Xin chào {ten}</h1>, <img src={anh.url} />. Style nội tuyến nhận đối tượng: style={{ color: 'red', fontSize: 16 }}.
+
+4. Props
+
+Props là đầu vào của component, truyền từ cha xuống con như thuộc tính: <TheCongViec tieuDe="Viết báo cáo" hoanThanh={true} />. Trong component nhận bằng tham số, thường destructuring: function TheCongViec({ tieuDe, hoanThanh }). Props chỉ đọc, component không được sửa props của chính nó. Có thể đặt giá trị mặc định ngay ở destructuring, và prop children chứa nội dung lồng giữa thẻ mở và đóng, cho phép tạo component bao bọc như thẻ card hay layout.
+
+5. State với useState
+
+State là bộ nhớ của component, giữ dữ liệu thay đổi theo thời gian. const [dem, setDem] = useState(0) trả về giá trị hiện tại và hàm cập nhật. Gọi setDem(dem + 1) báo React render lại với giá trị mới. Không bao giờ sửa trực tiếp biến state, như dem = dem + 1, vì React không biết để vẽ lại. Với state là mảng hoặc đối tượng phải tạo bản sao mới: setDanhSach([...danhSach, moi]) để thêm, danhSach.filter(...) để xóa, danhSach.map(...) để sửa một phần tử, và { ...doiTuong, truong: giaTri } để cập nhật đối tượng.
+
+6. Cập nhật state theo hàm
+
+State được cập nhật theo ảnh chụp tại thời điểm render, nên gọi setDem(dem + 1) ba lần liên tiếp chỉ tăng một lần. Khi giá trị mới phụ thuộc vào giá trị cũ, dùng dạng hàm: setDem(truoc => truoc + 1), lúc này ba lần gọi cộng được ba. Đây là câu hỏi phỏng vấn quen thuộc. Cập nhật state cũng được gom lại và áp dụng sau khi sự kiện kết thúc.
+
+7. Xử lý sự kiện
+
+Truyền hàm xử lý vào thuộc tính viết kiểu camelCase: <button onClick={xuLyBam}>. Chú ý truyền hàm, không gọi nó: onClick={xuLyBam} đúng, còn onClick={xuLyBam()} sai vì chạy ngay khi render. Cần truyền đối số thì bọc bằng hàm mũi tên: onClick={() => xoa(cv.id)}. Với biểu mẫu, ô nhập được kiểm soát (controlled) bằng value và onChange: <input value={ten} onChange={e => setTen(e.target.value)} />, và onSubmit gọi e.preventDefault() để chặn tải lại trang.
+
+8. Render có điều kiện
+
+Dùng toán tử ba ngôi hoặc &&: {dangTai ? <Spinner /> : <DanhSach />} và {loi && <ThongBaoLoi />}. Cẩn thận với {soLuong && <X />}: nếu soLuong bằng 0, React in ra số 0 thay vì không gì. Dùng soLuong > 0 && ... để tránh. Có thể trả về null khi không muốn hiển thị gì.
+
+9. Render danh sách và key
+
+Dùng map để vẽ danh sách: {danhSach.map(cv => <TheCongViec key={cv.id} {...cv} />)}. Thuộc tính key bắt buộc và phải ổn định, duy nhất giữa các phần tử anh em, thường là id từ cơ sở dữ liệu. Không dùng chỉ số mảng làm key nếu danh sách có thể sắp xếp lại, chèn hoặc xóa, vì React sẽ ghép nhầm trạng thái giữa các phần tử.
+
+10. Giữ state ở đâu: nâng state lên
+
+Khi hai component anh em cần chia sẻ dữ liệu, chuyển state lên component cha chung gần nhất rồi truyền xuống qua props, kèm hàm cập nhật để con gọi ngược lên. Nguyên tắc: có một nguồn sự thật duy nhất cho mỗi mẩu dữ liệu. Không sao chép props vào state trừ khi cố ý, và không lưu trong state những giá trị có thể tính ra từ state khác, mà hãy tính trong lúc render.
+
+11. useEffect cho hiệu ứng phụ
+
+useEffect chạy mã sau khi render, dùng để đồng bộ với hệ thống bên ngoài: gọi API, đăng ký sự kiện, đặt bộ đếm. useEffect(() => { ... return () => { dọn dẹp }; }, [phuThuoc]). Mảng phụ thuộc quyết định khi nào chạy lại: mảng rỗng chạy một lần sau lần render đầu, bỏ mảng thì chạy sau mọi render. Hàm trả về dùng để dọn dẹp, như hủy đăng ký hoặc hủy request. Không dùng useEffect cho thứ có thể tính trong lúc render hay xử lý trong hàm sự kiện. Ở chế độ phát triển với StrictMode, effect chạy hai lần để phát hiện lỗi thiếu dọn dẹp.
+
+12. Hook khác thường gặp
+
+useRef giữ giá trị không kích hoạt render hoặc tham chiếu phần tử DOM, ví dụ để focus ô nhập. useMemo và useCallback ghi nhớ kết quả hoặc hàm, chỉ cần khi đo thấy chậm. useContext đọc giá trị từ Context, cách truyền dữ liệu như người dùng đăng nhập mà không phải truyền props qua nhiều tầng. useReducer quản lý state phức tạp bằng hàm reducer. Quy tắc hook: chỉ gọi ở cấp cao nhất của component, không trong vòng lặp hay điều kiện, và chỉ trong component hoặc hook tùy chỉnh.
+
+13. Hook tùy chỉnh
+
+Logic lặp lại có thể tách thành hàm bắt đầu bằng use, như useDanhSachCongViec trả về dữ liệu, trạng thái tải và lỗi. Hook tùy chỉnh chia sẻ logic chứ không chia sẻ state: mỗi nơi gọi có state riêng.
+
+14. Trò chơi tic-tac-toe và bài học
+
+Hướng dẫn chính thức xây trò tic-tac-toe, qua đó minh họa: chia component Square và Board, nâng state lên Game, lưu lịch sử nước đi bằng mảng bất biến để quay lại bước trước. Bài học then chốt là tính bất biến: tạo bản sao rồi sửa thay vì sửa tại chỗ, giúp dễ theo dõi thay đổi và tính năng hoàn tác trở nên đơn giản.
+
+15. Câu hỏi tự kiểm tra
+
+Vì sao không được sửa trực tiếp state? Khi nào dùng dạng hàm của setState? Key trong danh sách để làm gì? Khi nào nên nâng state lên? Mảng phụ thuộc của useEffect có tác dụng gì và vì sao cần hàm dọn dẹp?

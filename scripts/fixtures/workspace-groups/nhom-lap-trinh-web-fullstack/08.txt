@@ -1,0 +1,59 @@
+Learn CSS: bố cục hiện đại
+
+Ghi chú của Nhóm Lập trình Web Fullstack dựa trên khóa Learn CSS của web.dev (https://web.dev/learn/css). Mục tiêu là làm được giao diện responsive bằng CSS thuần, hiểu mô hình hộp, Flexbox, Grid, đơn vị tương đối và truy vấn media, đủ để dựng giao diện ứng dụng quản lý công việc mà không cần framework CSS nặng.
+
+1. Cú pháp và độ ưu tiên
+
+Một quy tắc CSS gồm bộ chọn và khối khai báo: .the-cong-viec { padding: 16px; color: #1f2937; }. Khi nhiều quy tắc cùng nhắm một phần tử, trình duyệt chọn theo ba yếu tố. Một là độ đặc hiệu của bộ chọn: id mạnh hơn class, class mạnh hơn thẻ. Hai là thứ tự xuất hiện: quy tắc sau thắng nếu bằng độ đặc hiệu. Ba là !important, nên tránh dùng. Nguyên tắc nhóm: dùng class, giữ độ đặc hiệu thấp, không dùng id để tạo kiểu.
+
+2. Kế thừa và giá trị tính toán
+
+Một số thuộc tính như color, font-family, line-height được con kế thừa từ cha, còn margin, padding, border thì không. Từ khóa inherit, initial và unset kiểm soát hành vi này. Biến CSS (custom properties) khai báo --mau-chinh: #2563eb ở :root rồi dùng var(--mau-chinh), giúp đổi giao diện tập trung và hỗ trợ chế độ tối.
+
+3. Mô hình hộp
+
+Mỗi phần tử là một hộp gồm nội dung, padding, border và margin từ trong ra ngoài. Mặc định width chỉ tính phần nội dung nên thêm padding làm hộp rộng hơn mong đợi. Đặt box-sizing: border-box để width bao gồm cả padding và border, và nhóm áp dụng cho mọi phần tử: *, *::before, *::after { box-sizing: border-box; }. Margin của các khối theo chiều dọc có thể gộp lại (margin collapsing): hai margin liền nhau lấy giá trị lớn hơn thay vì cộng.
+
+4. Đơn vị
+
+px là đơn vị cố định. rem tương đối so với cỡ chữ của phần tử gốc, thường 16px, nên 1,5rem là 24px; dùng cho cỡ chữ và khoảng cách để tôn trọng thiết lập cỡ chữ của người dùng. em tương đối so với cỡ chữ của chính phần tử. Phần trăm tương đối so với phần tử cha. vw và vh bằng một phần trăm chiều rộng và chiều cao của khung nhìn, còn dvh xử lý đúng thanh địa chỉ thu gọn trên điện thoại. ch bằng độ rộng ký tự số không, hợp để đặt độ dài dòng văn bản: max-width: 65ch cho dòng dễ đọc. Hàm clamp(1rem, 2.5vw, 2rem) tạo giá trị co giãn trong khoảng cho trước.
+
+5. Flexbox
+
+Flexbox dàn hàng một chiều, hợp cho thanh điều hướng, thẻ trong hàng, căn giữa. Khai báo display: flex trên phần tử cha. flex-direction chọn row hoặc column. justify-content căn theo trục chính: flex-start, center, space-between, space-around. align-items căn theo trục phụ: stretch (mặc định), center, flex-start. gap đặt khoảng cách giữa các phần tử con. flex-wrap: wrap cho phép xuống dòng. Với con: flex: 1 chia đều không gian còn lại, flex-grow, flex-shrink, flex-basis kiểm soát chi tiết. Căn giữa tuyệt đối cả hai chiều chỉ cần display: flex; justify-content: center; align-items: center;.
+
+6. Grid
+
+CSS Grid dàn hai chiều, hợp cho bố cục trang và lưới thẻ. display: grid; grid-template-columns: 200px 1fr 1fr; tạo ba cột, trong đó đơn vị fr chia phần không gian còn lại. Hàm repeat và minmax tạo lưới tự thích ứng không cần media query: grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); mỗi cột tối thiểu 240px và co giãn đều, số cột tự đổi theo chiều rộng. gap đặt khoảng cách. Phần tử có thể trải nhiều ô bằng grid-column: span 2. Vùng bố cục đặt tên bằng grid-template-areas giúp đọc hiểu: "header header" "menu noidung".
+
+7. Chọn Flexbox hay Grid
+
+Quy tắc nhanh: nội dung quyết định bố cục thì dùng Flexbox, bố cục quyết định nội dung thì dùng Grid. Một hàng nút hoặc thanh điều hướng dùng Flexbox. Khung trang với thanh bên và vùng chính, hoặc lưới thẻ, dùng Grid. Hai công cụ kết hợp tự nhiên: Grid cho khung ngoài, Flexbox cho nội dung bên trong từng ô.
+
+8. Định vị
+
+position: static là mặc định. relative dịch phần tử so với vị trí gốc và làm gốc cho phần tử con tuyệt đối. absolute rút phần tử khỏi dòng chảy và đặt theo phần tử tổ tiên gần nhất có position khác static. fixed đặt theo khung nhìn, hợp thanh điều hướng cố định. sticky hoạt động như relative đến khi cuộn tới ngưỡng rồi dính lại, hợp tiêu đề bảng. z-index điều khiển thứ tự xếp chồng và chỉ có tác dụng với phần tử đã định vị hoặc là con của flex hay grid.
+
+9. Thiết kế đáp ứng
+
+Bắt đầu từ di động trước (mobile first): viết kiểu cho màn hình nhỏ làm mặc định, rồi thêm kiểu cho màn hình lớn bằng truy vấn media: @media (min-width: 768px) { .luoi { grid-template-columns: 1fr 1fr; } }. Thẻ meta viewport <meta name="viewport" content="width=device-width, initial-scale=1"> là bắt buộc để điện thoại không thu nhỏ trang. Ảnh co giãn: img { max-width: 100%; height: auto; }. Truy vấn container (@container) cho phép thành phần thích ứng theo kích thước của chính vùng chứa nó chứ không theo cả màn hình.
+
+10. Màu sắc, chữ và khả năng truy cập
+
+Độ tương phản giữa chữ và nền nên đạt tối thiểu 4,5 trên 1 cho văn bản thường theo hướng dẫn WCAG. Đừng truyền đạt thông tin chỉ bằng màu. Cỡ chữ nội dung tối thiểu khoảng 16px, line-height 1,5. Luôn giữ viền focus nhìn thấy được cho điều hướng bằng bàn phím, nếu bỏ outline mặc định thì phải thay bằng kiểu khác rõ ràng, dùng :focus-visible. Tôn trọng người dùng giảm chuyển động: @media (prefers-reduced-motion: reduce) { * { animation: none; } }. Chế độ tối dùng @media (prefers-color-scheme: dark) cùng biến CSS.
+
+11. Chuyển tiếp và hoạt ảnh
+
+transition: background-color 150ms ease làm thay đổi mượt khi hover. Chỉ nên làm chuyển động với transform và opacity vì được trình duyệt tăng tốc bằng GPU, còn animate width hay top gây bố cục lại tốn kém. @keyframes định nghĩa hoạt ảnh nhiều bước dùng với thuộc tính animation. Giữ hoạt ảnh ngắn và có mục đích.
+
+12. Tổ chức CSS cho dự án
+
+Đặt tên class rõ ràng theo thành phần, như the-cong-viec, the-cong-viec--hoan-thanh theo quy ước BEM, hoặc dùng CSS Modules trong React để class chỉ có phạm vi trong từng component. Có thể dùng Tailwind CSS cho tốc độ làm việc, miễn là cả nhóm thống nhất. Tách biến thiết kế như màu, khoảng cách, bán kính bo góc vào một nơi. Bộ reset hoặc normalize giúp giao diện nhất quán giữa trình duyệt.
+
+13. Lỗi thường gặp
+
+Lỗi một: quên box-sizing nên hộp tràn. Lỗi hai: đặt chiều cao cố định bằng px làm chữ bị cắt khi phóng to. Lỗi ba: dùng position absolute để dàn bố cục thay vì Flexbox hoặc Grid. Lỗi bốn: z-index tăng dần lên hàng nghìn vì không hiểu ngữ cảnh xếp chồng. Lỗi năm: quên thẻ meta viewport khiến responsive không hoạt động trên điện thoại thật.
+
+14. Câu hỏi tự kiểm tra
+
+box-sizing: border-box thay đổi gì? rem khác em ở đâu? Khi nào chọn Grid thay vì Flexbox? Hàm repeat(auto-fill, minmax()) cho kết quả gì? Mobile first nghĩa là gì và vì sao cần thẻ viewport?

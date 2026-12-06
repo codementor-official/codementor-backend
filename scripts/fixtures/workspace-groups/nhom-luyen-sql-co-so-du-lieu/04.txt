@@ -1,0 +1,59 @@
+Use The Index, Luke: index hoạt động ra sao
+
+Ghi chú này tóm tắt các ý chính từ sách trực tuyến Use The Index, Luke (https://use-the-index-luke.com/) của Markus Winand, kèm ví dụ của nhóm trên PostgreSQL. Đây là tài liệu nên đọc trước buổi tối ưu truy vấn, vì hầu hết vấn đề hiệu năng của ứng dụng cơ sở dữ liệu quy về việc dùng index đúng hay sai.
+
+1. Index là gì
+
+Index là một cấu trúc dữ liệu riêng, sắp xếp theo giá trị của một hoặc nhiều cột và trỏ ngược về dòng thật trong bảng. Giống mục lục cuối sách: thay vì đọc cả cuốn để tìm một từ, bạn tra mục lục rồi nhảy đến trang đúng. Trong PostgreSQL, loại mặc định là B-tree. Các loại khác gồm Hash, GIN, GiST và BRIN cho những tình huống đặc thù như tìm kiếm toàn văn, mảng, JSON hoặc dữ liệu rất lớn có thứ tự tự nhiên.
+
+2. Cấu trúc B-tree
+
+B-tree là cây cân bằng nhiều nhánh. Các nút lá chứa khóa đã sắp xếp cùng con trỏ đến dòng, và các nút lá được nối với nhau thành danh sách liên kết hai chiều để duyệt theo thứ tự. Các nút bên trên là chỉ dẫn để đi nhanh xuống đúng nút lá. Chiều cao cây thường chỉ ba đến bốn tầng ngay cả với hàng chục triệu dòng, nên tìm một giá trị cần đọc rất ít trang. Độ phức tạp tìm kiếm là logarit theo số dòng.
+
+3. Ba bước của một lần tra index
+
+Bước một, đi xuống cây để tìm nút lá đầu tiên khớp. Bước hai, duyệt ngang qua các nút lá nếu có nhiều khóa khớp. Bước ba, với mỗi khóa tìm được, đọc dòng tương ứng trong bảng (table access). Bước ba thường đắt nhất vì dòng nằm rải rác, mỗi lần đọc có thể là một lần truy cập đĩa ngẫu nhiên. Điều này giải thích vì sao truy vấn khớp quá nhiều dòng có thể chậm hơn quét tuần tự.
+
+4. Seq Scan hay Index Scan
+
+Khi truy vấn trả về một tỷ lệ lớn của bảng, thường vài phần trăm trở lên, bộ tối ưu chọn quét tuần tự (Seq Scan) vì đọc liền mạch rẻ hơn hàng nghìn lần đọc ngẫu nhiên. Đây là hành vi đúng, không phải lỗi. Index chỉ hữu ích cho truy vấn có tính chọn lọc cao, tức là lọc ra ít dòng. Có thêm Bitmap Index Scan, một dạng trung gian gom các vị trí cần đọc rồi đọc theo thứ tự vật lý.
+
+5. Index nhiều cột và thứ tự cột
+
+Index trên (a, b) sắp xếp theo a trước, rồi trong cùng giá trị a sắp theo b. Vì vậy nó dùng hiệu quả cho điều kiện trên a, hoặc trên cả a và b, nhưng gần như vô dụng khi chỉ lọc theo b. Đây là nguyên tắc tiền tố ngoài cùng bên trái (leftmost prefix). Ví dụ trong nhóm, một bạn có index (customer_id, ordered_at) nhưng truy vấn chỉ lọc ordered_at nên vẫn quét tuần tự. Giải pháp là tạo index riêng cho ordered_at hoặc đảo thứ tự cột nếu truy vấn chính lọc theo ordered_at.
+
+6. Chọn thứ tự cột như thế nào
+
+Đặt cột lọc bằng (=) trước, cột lọc khoảng (>, <, BETWEEN) sau. Với (customer_id, ordered_at), điều kiện customer_id = 7 AND ordered_at >= '2026-01-01' đi thẳng đến vùng cần thiết và đọc liền một đoạn. Nếu đảo thành (ordered_at, customer_id), điều kiện khoảng ở cột đầu buộc phải quét nhiều khóa không liên quan. Cũng cân nhắc ORDER BY: index khớp thứ tự sắp xếp giúp bỏ bước sort.
+
+7. Những thứ làm mất index
+
+Bọc cột bằng hàm làm index trên cột đó không dùng được: WHERE lower(email) = 'a@x.com' không dùng index trên email thông thường. Giải pháp là index trên biểu thức (CREATE INDEX ON users (lower(email))). So sánh khác kiểu dữ liệu cũng gây ép kiểu ngầm trên cột. Điều kiện LIKE '%abc' bắt đầu bằng ký tự đại diện không dùng được B-tree, còn LIKE 'abc%' thì dùng được, với collation phù hợp hoặc toán tử text_pattern_ops. Điều kiện OR giữa các cột khác nhau thường cần Bitmap OR hoặc hai index riêng.
+
+8. Index bao phủ và Index Only Scan
+
+Nếu mọi cột truy vấn cần đều nằm trong index, PostgreSQL có thể trả kết quả mà không đọc bảng, gọi là Index Only Scan. Có thể thêm cột phụ không dùng để tìm kiếm bằng INCLUDE: CREATE INDEX ON orders (customer_id) INCLUDE (total). Index Only Scan còn phụ thuộc visibility map, được cập nhật bởi VACUUM, nên bảng thay đổi nhiều đôi khi vẫn phải đọc bảng.
+
+9. Index một phần (partial index)
+
+Chỉ đánh index một tập con dòng bằng WHERE: CREATE INDEX ON orders (customer_id) WHERE status = 'pending'. Index nhỏ hơn, nhanh hơn và rẻ khi ghi, rất hợp khi truy vấn quan trọng luôn nhắm vào một trạng thái hiếm, chẳng hạn đơn chưa xử lý.
+
+10. Index UNIQUE và khóa chính
+
+PRIMARY KEY và UNIQUE tự động tạo index duy nhất để thực thi ràng buộc. Khóa ngoại thì không tự tạo index ở bảng con, nên cần tự tạo cho các cột JOIN và cột được xóa theo cascade. Thiếu index khóa ngoại làm DELETE ở bảng cha phải quét toàn bảng con.
+
+11. Cái giá của index
+
+Mỗi index tăng chi phí INSERT, UPDATE và DELETE vì phải cập nhật thêm cấu trúc, chiếm dung lượng đĩa và bộ nhớ đệm. Bảng có mười index sẽ ghi chậm đáng kể. Nguyên tắc nhóm áp dụng: bắt đầu với khóa chính và khóa ngoại, thêm index khi có truy vấn cụ thể chậm, và định kỳ xóa index không dùng, có thể xem trong view pg_stat_user_indexes ở cột idx_scan bằng 0.
+
+12. Tạo index trên bảng đang chạy
+
+CREATE INDEX thông thường khóa ghi bảng trong lúc xây. Dùng CREATE INDEX CONCURRENTLY để vẫn cho phép ghi, đổi lại chậm hơn và không chạy được trong giao dịch. Nếu quá trình thất bại sẽ để lại index không hợp lệ cần xóa thủ công.
+
+13. Quy trình tối ưu của nhóm
+
+Bước một, xác định truy vấn chậm bằng log hoặc pg_stat_statements. Bước hai, chạy EXPLAIN (ANALYZE, BUFFERS) để xem plan. Bước ba, nghĩ xem điều kiện có chọn lọc và có dùng được index hiện có không. Bước bốn, thử tạo index, chạy ANALYZE và đo lại. Bước năm, kiểm tra tác động ghi. Luôn đo bằng dữ liệu cỡ thật, vì bảng nhỏ trong môi trường phát triển hầu như luôn dùng Seq Scan.
+
+14. Câu hỏi tự kiểm tra
+
+Vì sao index (a, b) không giúp truy vấn chỉ lọc b? Khi nào Seq Scan tốt hơn Index Scan? Vì sao lower(email) làm mất index và cách khắc phục? Index Only Scan cần điều kiện gì? Cái giá của việc thêm quá nhiều index là gì?

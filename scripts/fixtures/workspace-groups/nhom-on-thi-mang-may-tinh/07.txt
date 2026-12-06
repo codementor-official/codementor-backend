@@ -1,0 +1,59 @@
+TLS/SSL và chứng chỉ số
+
+Tài liệu ôn thi của Nhóm Ôn thi Mạng máy tính về giao thức bảo mật tầng giao vận TLS và hạ tầng chứng chỉ, dựa trên bài What is SSL của Cloudflare (https://www.cloudflare.com/learning/ssl/what-is-ssl/). TLS (Transport Layer Security) là kế thừa của SSL, là nền tảng của HTTPS. Thuật ngữ SSL vẫn được dùng phổ biến dù các phiên bản SSL đã lỗi thời và chỉ TLS 1.2 trở lên còn được khuyến nghị.
+
+1. Ba mục tiêu bảo mật
+
+TLS bảo đảm ba điều. Bí mật (confidentiality): dữ liệu được mã hóa nên kẻ nghe lén không đọc được. Toàn vẹn (integrity): dữ liệu không bị sửa trên đường đi mà không bị phát hiện, nhờ mã xác thực thông điệp. Xác thực (authentication): máy khách biết mình đang nói chuyện với đúng máy chủ nhờ chứng chỉ, và tùy chọn máy chủ xác thực máy khách. TLS không che giấu việc bạn kết nối đến đâu, địa chỉ IP vẫn lộ, và với SNI truyền thống tên miền cũng lộ.
+
+2. Mật mã đối xứng và bất đối xứng
+
+Mã hóa đối xứng dùng cùng một khóa để mã hóa và giải mã, như AES hay ChaCha20, rất nhanh nên dùng cho dữ liệu chính. Mã hóa bất đối xứng dùng cặp khóa công khai và riêng, như RSA hay đường cong elliptic, chậm hơn nhiều, dùng để trao đổi khóa và chữ ký số. TLS kết hợp cả hai: dùng bất đối xứng để hai bên thống nhất một khóa phiên đối xứng một cách an toàn, rồi dùng khóa đó mã hóa toàn bộ dữ liệu. Hàm băm như SHA-256 tạo giá trị tóm tắt cố định và dùng trong chữ ký số, mã xác thực.
+
+3. Chữ ký số
+
+Bên ký tính băm của dữ liệu rồi mã hóa giá trị băm bằng khóa riêng, tạo chữ ký. Bất kỳ ai cũng có thể dùng khóa công khai để giải mã chữ ký và so sánh với băm tự tính. Nếu khớp, dữ liệu nguyên vẹn và đúng chủ khóa riêng đã ký. Chữ ký số là cơ sở của chứng chỉ.
+
+4. Chứng chỉ số X.509
+
+Chứng chỉ gắn một khóa công khai với danh tính của chủ sở hữu, được một tổ chức cấp chứng chỉ (CA) ký. Các trường chính: tên chủ thể và các tên miền thay thế (SAN), khóa công khai, nhà phát hành, thời hạn từ ngày đến ngày, số sê-ri, thuật toán ký và chữ ký của CA. Trình duyệt hiện đại dựa vào trường SAN chứ không phải tên chung CN. Loại chứng chỉ theo mức xác minh: DV chỉ xác minh quyền kiểm soát tên miền, OV xác minh thêm tổ chức, EV xác minh chặt hơn. Chứng chỉ ký wildcard như *.example.com phủ mọi miền con cấp một.
+
+5. Chuỗi tin cậy
+
+Hệ điều hành và trình duyệt chứa sẵn kho chứng chỉ của các CA gốc đáng tin cậy. CA gốc hiếm khi ký trực tiếp cho máy chủ, mà ký cho CA trung gian, rồi CA trung gian ký chứng chỉ máy chủ. Máy chủ gửi chứng chỉ của mình kèm các chứng chỉ trung gian, và máy khách kiểm tra chữ ký từng mắt xích đi lên đến một gốc đã tin. Thiếu chứng chỉ trung gian là lỗi cấu hình thường gặp: một số trình duyệt vẫn chạy nhưng máy khách khác báo lỗi.
+
+6. Những gì trình duyệt kiểm tra
+
+Chữ ký của chuỗi hợp lệ đến một gốc tin cậy. Chứng chỉ còn trong thời hạn. Tên miền đang truy cập khớp với một tên trong SAN. Chứng chỉ chưa bị thu hồi, kiểm tra qua danh sách thu hồi CRL hoặc giao thức OCSP, và OCSP stapling để máy chủ đính kèm kết quả. Chứng chỉ được dùng đúng mục đích. Khi một điều kiện sai, trình duyệt cảnh báo như NET::ERR_CERT_DATE_INVALID khi hết hạn hay NET::ERR_CERT_COMMON_NAME_INVALID khi tên không khớp. Chứng chỉ hết hạn là một trong những nguyên nhân phổ biến nhất gây gián đoạn dịch vụ.
+
+7. Bắt tay TLS 1.2
+
+Máy khách gửi ClientHello chứa phiên bản, danh sách bộ mã hóa hỗ trợ, số ngẫu nhiên và tên máy chủ SNI. Máy chủ trả ServerHello chọn bộ mã hóa cùng số ngẫu nhiên, gửi chứng chỉ, và tham số trao đổi khóa. Máy khách xác minh chứng chỉ, gửi phần của mình trong trao đổi khóa, hai bên tính cùng một bí mật chung rồi dẫn xuất khóa phiên. Cả hai gửi Finished đã được mã hóa để chứng minh bắt tay không bị can thiệp. Sau đó truyền dữ liệu được mã hóa. Toàn bộ mất hai vòng đi về (2 RTT) cộng thời gian bắt tay TCP.
+
+8. TLS 1.3
+
+Phiên bản 1.3 đơn giản và nhanh hơn: bắt tay chỉ một vòng đi về (1-RTT), có thể 0-RTT cho phiên nối lại với đánh đổi về an toàn phát lại. Bỏ các thuật toán yếu như RC4, SHA-1, RSA trao đổi khóa tĩnh, CBC; chỉ còn các bộ mã hóa AEAD như AES-GCM và ChaCha20-Poly1305. Bắt buộc trao đổi khóa tạm thời Diffie-Hellman (ECDHE) nên có tính bí mật chuyển tiếp. Mã hóa phần lớn bắt tay, kể cả chứng chỉ máy chủ.
+
+9. Bí mật chuyển tiếp
+
+Bí mật chuyển tiếp (forward secrecy) nghĩa là nếu khóa riêng dài hạn của máy chủ bị lộ sau này thì kẻ tấn công vẫn không giải mã được các phiên đã ghi lại trong quá khứ. Đạt được nhờ dùng khóa tạm thời cho mỗi phiên bằng Diffie-Hellman tạm thời, và khóa phiên bị hủy sau khi xong. Đây là lý do cần ưu tiên ECDHE.
+
+10. Tấn công và phòng thủ
+
+Người đứng giữa (man-in-the-middle): kẻ tấn công chặn và giả mạo máy chủ, bị chặn bởi xác minh chứng chỉ, nên không bỏ qua cảnh báo chứng chỉ. Hạ cấp giao thức (downgrade) ép dùng phiên bản yếu, bị chặn bởi cơ chế chống hạ cấp của TLS 1.3 và HSTS. Các lỗ hổng lịch sử như Heartbleed trong OpenSSL, POODLE với SSL 3.0, BEAST, CRIME nhắc việc cập nhật và tắt giao thức cũ. Header Strict-Transport-Security buộc trình duyệt luôn dùng HTTPS. Ghim chứng chỉ giới hạn CA tin cậy nhưng nay ít khuyến nghị.
+
+11. Lấy chứng chỉ miễn phí và tự động hóa
+
+Let's Encrypt cấp chứng chỉ DV miễn phí qua giao thức ACME, thời hạn 90 ngày, khuyến khích tự động gia hạn bằng certbot hoặc máy chủ như Caddy tự quản lý. Hầu hết sự cố hết hạn đều do gia hạn thủ công bị quên hoặc bộ hẹn giờ gia hạn không chạy, nên cần giám sát ngày hết hạn và đặt cảnh báo. Với môi trường thử nghiệm có thể tự tạo chứng chỉ tự ký bằng openssl, nhưng trình duyệt sẽ không tin.
+
+12. Công cụ kiểm tra
+
+openssl s_client -connect example.com:443 -servername example.com hiển thị chuỗi chứng chỉ và thông số bắt tay. openssl x509 -in cert.pem -noout -dates -subject -issuer xem thời hạn và chủ thể. Trình duyệt cho phép xem chứng chỉ qua biểu tượng ổ khóa. Các dịch vụ như SSL Labs chấm điểm cấu hình máy chủ. Wireshark thấy ClientHello và ServerHello ở dạng rõ, còn dữ liệu sau đó đã mã hóa.
+
+13. Tóm tắt cho đề thi
+
+Bất đối xứng để trao đổi khóa và ký, đối xứng để mã hóa dữ liệu. Chứng chỉ gắn danh tính với khóa công khai và được CA ký. Chuỗi tin cậy kết thúc ở CA gốc có sẵn trong trình duyệt. TLS 1.3 nhanh hơn, an toàn hơn. Bí mật chuyển tiếp nhờ ECDHE. Hết hạn và sai tên miền là hai lỗi chứng chỉ phổ biến.
+
+14. Câu hỏi tự kiểm tra
+
+Vì sao TLS dùng cả mã hóa đối xứng lẫn bất đối xứng? Trình duyệt kiểm tra những gì trên chứng chỉ? Chuỗi tin cậy hoạt động ra sao? Bí mật chuyển tiếp là gì và đạt được thế nào? TLS 1.3 cải thiện gì so với 1.2?

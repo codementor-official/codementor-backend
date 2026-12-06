@@ -1,0 +1,59 @@
+TCP: bắt tay ba bước và điều khiển luồng
+
+Tài liệu ôn thi của Nhóm Ôn thi Mạng máy tính về giao thức TCP, dựa trên bài Transmission Control Protocol (https://en.wikipedia.org/wiki/Transmission_Control_Protocol) và RFC 9293. Đây là phần hay ra trong đề thi tự luận, thường yêu cầu vẽ hình bắt tay ba bước hoặc tính cửa sổ trượt.
+
+1. Đặc điểm của TCP
+
+TCP (Transmission Control Protocol) là giao thức tầng giao vận hướng kết nối và tin cậy. Hướng kết nối: hai đầu phải thiết lập kết nối trước khi trao đổi dữ liệu. Tin cậy: dữ liệu đến đúng, đủ và đúng thứ tự nhờ đánh số, xác nhận và truyền lại. Có kiểm soát luồng để người gửi không làm tràn bộ đệm người nhận, và kiểm soát tắc nghẽn để không làm quá tải mạng. Hai chiều đồng thời (full duplex), dạng luồng byte không có ranh giới thông điệp. Đổi lại, TCP nặng hơn UDP.
+
+2. Cấu trúc đoạn TCP
+
+Tiêu đề tối thiểu 20 byte gồm: cổng nguồn và cổng đích (mỗi cổng 16 bit), số thứ tự (sequence number, 32 bit), số xác nhận (acknowledgment number, 32 bit), độ dài tiêu đề, các cờ điều khiển, kích thước cửa sổ (window size, 16 bit), tổng kiểm (checksum), con trỏ khẩn. Các cờ quan trọng: SYN để khởi tạo kết nối, ACK để xác nhận, FIN để kết thúc, RST để hủy đột ngột, PSH yêu cầu đẩy dữ liệu lên ứng dụng ngay, URG cho dữ liệu khẩn.
+
+3. Bắt tay ba bước
+
+Thiết lập kết nối gồm ba đoạn. Bước một: máy khách gửi đoạn SYN với số thứ tự khởi tạo x chọn ngẫu nhiên, và chuyển sang trạng thái SYN_SENT. Bước hai: máy chủ trả đoạn SYN-ACK với số thứ tự khởi tạo của mình y và số xác nhận x+1, chuyển sang SYN_RECEIVED. Bước ba: máy khách gửi ACK với số xác nhận y+1, và cả hai vào trạng thái ESTABLISHED. Mục đích là đồng bộ số thứ tự hai phía và xác nhận khả năng gửi nhận hai chiều. Cần ba bước chứ không phải hai vì máy chủ cũng phải được biết rằng máy khách nhận được số thứ tự của mình.
+
+4. Số thứ tự và số xác nhận
+
+Mỗi byte dữ liệu có một số thứ tự. Số thứ tự trong đoạn là số của byte đầu tiên của phần dữ liệu. Số xác nhận là số thứ tự của byte tiếp theo mà bên nhận mong đợi, và là xác nhận tích lũy cho mọi byte trước đó. Ví dụ đoạn có số thứ tự 1000 mang 500 byte thì số xác nhận phản hồi là 1500. Cờ SYN và FIN mỗi cờ chiếm một số thứ tự dù không mang dữ liệu, vì vậy xác nhận SYN có số x+1.
+
+5. Truyền lại và phát hiện mất gói
+
+Người gửi đặt bộ đếm thời gian truyền lại (RTO) cho các đoạn chưa được xác nhận. Nếu hết hạn, truyền lại. RTO được tính động từ thời gian khứ hồi (RTT) đo được, trung bình mượt và độ lệch. Cách nhanh hơn là truyền lại nhanh (fast retransmit): khi nhận ba ACK trùng lặp liên tiếp cho cùng số xác nhận, người gửi hiểu rằng đoạn kế tiếp đã mất và gửi lại ngay mà không chờ hết hạn. Tùy chọn SACK cho phép người nhận báo các khối byte đã nhận, tránh gửi lại những gì không cần.
+
+6. Kiểm soát luồng và cửa sổ trượt
+
+Người nhận quảng bá kích thước cửa sổ nhận (rwnd) trong mỗi ACK, cho biết còn bao nhiêu byte bộ đệm trống. Người gửi không được có quá rwnd byte chưa xác nhận đang bay. Khi ACK về, cửa sổ trượt về phía trước và gửi thêm dữ liệu. Nếu bộ đệm đầy, rwnd bằng 0 và người gửi dừng, định kỳ gửi thăm dò kích thước cửa sổ. Ví dụ: người nhận quảng bá cửa sổ 4000 byte, mỗi đoạn 1000 byte, thì người gửi được gửi tối đa bốn đoạn liên tiếp trước khi phải chờ ACK.
+
+7. Kiểm soát tắc nghẽn
+
+Khác kiểm soát luồng (bảo vệ người nhận), kiểm soát tắc nghẽn bảo vệ mạng. Người gửi duy trì cửa sổ tắc nghẽn cwnd, và lượng dữ liệu được gửi là nhỏ hơn giữa cwnd và rwnd. Khởi đầu chậm (slow start): cwnd bắt đầu nhỏ, khoảng 10 MSS ở hệ thống hiện đại, và tăng gấp đôi mỗi RTT cho tới ngưỡng ssthresh. Sau đó chuyển sang tránh tắc nghẽn (congestion avoidance): tăng tuyến tính, thêm khoảng một MSS mỗi RTT. Khi phát hiện mất gói: với hết hạn thời gian, đặt ssthresh bằng một nửa cwnd và cwnd quay về mức khởi đầu; với ba ACK trùng (fast recovery), giảm cwnd một nửa và tiếp tục tăng tuyến tính. Mẫu tăng cộng, giảm nhân này gọi là AIMD. Các biến thể như Reno, CUBIC và BBR khác nhau ở chi tiết.
+
+8. Kết thúc kết nối bốn bước
+
+Mỗi chiều đóng độc lập. Bên chủ động đóng gửi FIN. Bên kia gửi ACK. Khi bên kia cũng xong, gửi FIN của mình, và bên chủ động ACK lại. Sau đó bên chủ động vào trạng thái TIME_WAIT, thường kéo dài 2 lần MSL tức khoảng 60 giây, để chắc chắn ACK cuối đến nơi và các đoạn trễ trong mạng hết hiệu lực. Vì vậy máy chủ khởi động lại nhanh có thể gặp lỗi cổng đang bị dùng, giải quyết bằng tùy chọn SO_REUSEADDR. Có thể hủy tức thì bằng cờ RST.
+
+9. Các trạng thái của TCP
+
+Chuỗi trạng thái điển hình: CLOSED, LISTEN (máy chủ chờ), SYN_SENT, SYN_RECEIVED, ESTABLISHED, rồi khi đóng là FIN_WAIT_1, FIN_WAIT_2, CLOSE_WAIT, LAST_ACK, TIME_WAIT. Công cụ netstat hoặc ss -tan hiển thị các trạng thái này. Nhiều kết nối kẹt ở CLOSE_WAIT thường báo hiệu ứng dụng quên đóng socket. Nhiều kết nối SYN_RECV có thể là dấu hiệu tấn công SYN flood.
+
+10. SYN flood và phòng chống
+
+Kẻ tấn công gửi vô số SYN với địa chỉ nguồn giả, buộc máy chủ giữ nửa kết nối trong hàng đợi cho đến khi đầy, từ chối người dùng thật. Phòng chống bằng SYN cookies, tức mã hóa thông tin trạng thái vào số thứ tự của SYN-ACK nên máy chủ không cần lưu nửa kết nối, cộng với giới hạn tốc độ và tường lửa.
+
+11. Kích thước đoạn và MTU
+
+MSS (Maximum Segment Size) là lượng dữ liệu tối đa trong một đoạn, được thương lượng trong bắt tay qua tùy chọn. MTU là kích thước khung tối đa của liên kết, thường 1500 byte với Ethernet. Với tiêu đề IP 20 byte và TCP 20 byte, MSS thường là 1460. Nếu gói lớn hơn MTU của một chặng, cần phân mảnh hoặc dùng khám phá MTU đường đi bằng cờ DF.
+
+12. So sánh TCP và UDP
+
+TCP: hướng kết nối, tin cậy, có thứ tự, có kiểm soát luồng và tắc nghẽn, tiêu đề tối thiểu 20 byte, dùng cho web, thư điện tử, truyền tệp, SSH. UDP: không kết nối, không bảo đảm, không thứ tự, tiêu đề chỉ 8 byte, độ trễ thấp, dùng cho DNS, DHCP, streaming, trò chơi, VoIP. Ứng dụng cần độ tin cậy trên UDP phải tự cài, như giao thức QUIC của HTTP/3.
+
+13. Bài tập mẫu
+
+Bài một: vẽ bắt tay ba bước với x = 100, y = 300, ghi số thứ tự và số xác nhận từng đoạn. Đáp án: SYN seq=100; SYN-ACK seq=300, ack=101; ACK seq=101, ack=301. Bài hai: người gửi đã gửi các đoạn seq 1, 1001, 2001 mỗi đoạn 1000 byte, người nhận nhận đoạn 1 và 2001 nhưng mất đoạn 1001. Người nhận gửi ACK nào? Đáp án: ACK 1001 lặp lại, ba ACK trùng kích hoạt truyền lại nhanh. Bài ba: cwnd bằng 8 MSS ngưỡng ssthresh bằng 16, sau hai RTT bằng bao nhiêu? Khởi đầu chậm: 16 sau một RTT, rồi tránh tắc nghẽn 17 sau RTT thứ hai.
+
+14. Câu hỏi tự kiểm tra
+
+Vì sao cần ba bước chứ không phải hai? Số xác nhận cho biết điều gì? Kiểm soát luồng khác kiểm soát tắc nghẽn ở điểm nào? Ba ACK trùng nghĩa là gì? TIME_WAIT dùng để làm gì?
