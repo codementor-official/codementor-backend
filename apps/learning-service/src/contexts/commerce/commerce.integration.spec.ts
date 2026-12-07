@@ -792,7 +792,9 @@ integration('Commerce transactions (real PostgreSQL)', () => {
     const entity = (await repository.findById(c))!;
     const expectedUpdatedAt = entity.updatedAt;
     entity.moderate('approve', null);
-    entity.edit({ tagIds: [randomUUID()] });
+    // Ép một lỗi FK giữa transaction. Không đi qua `edit()`: sửa khoá vừa công khai giờ vào bản
+    // chờ duyệt (`pending_revision`), nên tag lạ không bao giờ chạm `course_tags`.
+    (entity as unknown as { props: { tagIds: string[] } }).props.tagIds = [randomUUID()];
     await expect(repository.save(entity, { approve: true, actorId: admin, reason: 'Duyệt', expectedUpdatedAt })).rejects.toThrow();
     const [row] = await db.$queryRaw<{ status: string; price_vnd: number; pending_price_vnd: number }[]>`SELECT c.status::text,p.* FROM courses c JOIN course_prices p ON p.course_id=c.id WHERE c.id=${c}::uuid`;
     expect(row).toMatchObject({ status: 'pending_review', price_vnd: 200000, pending_price_vnd: 300000 });

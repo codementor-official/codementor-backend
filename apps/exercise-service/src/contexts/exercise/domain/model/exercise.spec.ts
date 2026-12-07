@@ -157,6 +157,15 @@ describe('Exercise — bài đang công khai gửi duyệt lại', () => {
     expect(exercise.revisionFeedback).toBeNull();
   });
 
+  it('hoàn tác lần trả bản sửa: bản sửa về hàng chờ, bài vẫn công khai', () => {
+    const exercise = live();
+    exercise.moderate('request_changes', 'Thiếu test');
+    expect(exercise.moderate('revert', null).isOk).toBe(true);
+    expect(exercise.status).toBe('pending_review');
+    expect(exercise.isPublic).toBe(true);
+    expect(exercise.revisionFeedback).toBeNull();
+  });
+
   it('bỏ bản sửa xoá cờ bản sửa và lý do', () => {
     const exercise = live();
     exercise.moderate('request_changes', 'Thiếu test');
