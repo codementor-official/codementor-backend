@@ -340,6 +340,29 @@ export class ObjectStorageService {
     return url.startsWith(this.publicUrlFor(key)) && !url.includes('..');
   }
 
+  /**
+   * Khoá của một video do chính `presignUpload` sinh cho `prefix` (nhánh công khai hoặc riêng tư),
+   * đọc ngược từ URL đã lưu. URL ngoài (YouTube, Vimeo, host khác) → `null`: chỉ thứ nằm đúng thư
+   * mục của bài này mới được coi là của mình để xoá.
+   */
+  uploadedVideoKey(url: string, prefix: string): string | null {
+    let path: string;
+    try {
+      path = decodeURIComponent(new URL(url).pathname);
+    } catch {
+      return null;
+    }
+    const tail = prefix.replace(/^\/+|\/+$/g, '');
+    for (const root of [this.videoPrefix, 'private/course-videos']) {
+      const dir = [root, tail].filter(Boolean).join('/') + '/';
+      const at = path.indexOf('/' + dir);
+      if (at < 0) continue;
+      const file = path.slice(at + 1 + dir.length);
+      if (/^[a-f0-9-]+\.[a-z0-9]+$/i.test(file)) return dir + file;
+    }
+    return null;
+  }
+
   async deleteObject(objectKey: string): Promise<void> {
     if (this.client === null || !this.bucket) return;
     await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: objectKey }));

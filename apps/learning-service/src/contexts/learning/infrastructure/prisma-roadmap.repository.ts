@@ -176,7 +176,8 @@ export class PrismaRoadmapRepository implements RoadmapRepository {
                WHERE rt.roadmap_id = r.id
              ), '[]'::jsonb) AS topics,
              r.created_by AS "createdBy", u.display_name AS "authorName",
-             (r.status = 'published' AND r.review_requested_at IS NULL AND r.rejection_reason IS NOT NULL) AS "removalRequested", r.updated_at AS "updatedAt"
+             (r.status = 'published' AND r.review_requested_at IS NULL AND r.rejection_reason IS NOT NULL) AS "removalRequested",
+             (r.review_requested_at IS NULL AND r.revision_feedback IS NOT NULL) AS "revisionReturned", r.updated_at AS "updatedAt"
       FROM roadmaps r
       LEFT JOIN users u ON u.id = r.created_by
       ${clause}

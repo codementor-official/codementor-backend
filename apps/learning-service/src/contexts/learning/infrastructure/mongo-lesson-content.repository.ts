@@ -40,4 +40,9 @@ export class MongoLessonContentRepository implements LessonContentRepository {
   async deleteByLessonIds(lessonIds: string[]): Promise<void> {
     if (lessonIds.length > 0) await this.collection.deleteMany({ lessonId: { $in: lessonIds } });
   }
+
+  async referencesMedia(objectKey: string): Promise<boolean> {
+    const escaped = objectKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return (await this.collection.countDocuments({ 'media.url': { $regex: escaped } }, { limit: 1 })) > 0;
+  }
 }

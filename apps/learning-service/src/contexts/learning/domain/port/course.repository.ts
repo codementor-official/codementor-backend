@@ -47,6 +47,8 @@ export interface CourseListItem {
    * vào thông báo sẽ dẫn tới một màn hình không có gì.
    */
   removalRequested: boolean;
+  /** Bản đang công khai có bản sửa bị admin trả về (`revision_feedback`) — khay "Đã từ chối". */
+  revisionReturned: boolean;
   /** `pending_review` nhưng vẫn công khai: bản đang sống chờ duyệt lại. */
   liveDuringReview: boolean;
   /** Bản công khai có thay đổi đã lưu mà chưa gửi duyệt lại. `false` ở danh mục công khai. */
@@ -180,6 +182,8 @@ export interface LessonContentRepository {
   findByLessonId(lessonId: string): Promise<LessonContent | null>;
   upsert(lessonId: string, content: LessonContent): Promise<string>;
   deleteByLessonIds(lessonIds: string[]): Promise<void>;
+  /** Còn thân bài nào trỏ `media.url` tới đối tượng này không (giảng viên dán lại URL của bài khác). */
+  referencesMedia(objectKey: string): Promise<boolean>;
 }
 
 export const COURSE_REPOSITORY = Symbol('COURSE_REPOSITORY');

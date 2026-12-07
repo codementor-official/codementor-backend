@@ -51,6 +51,8 @@ export interface ExerciseListItem {
    * vào thông báo sẽ dẫn tới một màn hình không có gì.
    */
   removalRequested: boolean;
+  /** Bản đang công khai có bản sửa bị admin trả về (`revision_feedback`) — khay "Đã từ chối". */
+  revisionReturned: boolean;
   /** `pending_review` nhưng vẫn công khai: bản đang sống chờ duyệt lại. */
   liveDuringReview: boolean;
   forkedFromId: string | null;
