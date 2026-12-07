@@ -220,6 +220,25 @@ describe('validateCurriculum', () => {
       expect(course.stagesRevision).toBe(false);
     });
 
+    it('hoàn tác lần trả bản sửa: bản sửa về hàng chờ, khoá vẫn công khai', () => {
+      const course = published();
+      course.edit({ description: 'Mô tả mới' });
+      course.submit(submittable, 'Sửa mô tả');
+      course.moderate('request_changes', 'Mô tả còn lỗi');
+      expect(course.moderate('revert', null).isOk).toBe(true);
+      expect(course.status).toBe('pending_review');
+      expect(course.isPublic).toBe(true);
+      expect(course.revisionFeedback).toBeNull();
+      expect(course.stagesRevision).toBe(true);
+    });
+
+    it('hoàn tác một lần duyệt (không có bản sửa bị trả về) vẫn gỡ khoá xuống', () => {
+      const course = published();
+      expect(course.moderate('revert', null).isOk).toBe(true);
+      expect(course.status).toBe('pending_review');
+      expect(course.isPublic).toBe(false);
+    });
+
     it('bỏ bản sửa đưa khoá về đúng bản đã duyệt', () => {
       const course = published();
       course.edit({ description: 'Mô tả mới' });

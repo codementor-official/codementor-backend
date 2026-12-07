@@ -404,9 +404,13 @@ export class Exercise extends AggregateRoot<string> {
           ),
         );
       }
+      // Bản sửa của nội dung đang công khai bị trả về (`revisionFeedback`): hoàn tác là đưa bản
+      // sửa đó lại hàng chờ, bản đã duyệt vẫn công khai — không gỡ nội dung xuống.
+      const revisionReturned = this.props.status === 'published' && !!this.props.revisionFeedback;
       this.props.status = 'pending_review';
       this.props.rejectionReason = null;
-      this.props.liveDuringReview = false;
+      this.props.liveDuringReview = revisionReturned;
+      this.props.revisionFeedback = null;
       this.props.updatedAt = new Date();
       return Result.ok(true);
     }
