@@ -145,6 +145,8 @@ export function validateCurriculum(
 export interface OrderedLesson {
   id: string;
   skipOrder: boolean;
+  /** Bài tùy chọn: học viên bỏ qua được, nên nó không chặn bài nào phía sau. */
+  optional?: boolean;
 }
 
 export interface OrderedChapter {
@@ -165,20 +167,28 @@ export interface OrderedChapter {
  */
 export function deriveLessonSources(chapters: OrderedChapter[]): Map<string, string[]> {
   const sources = new Map<string, string[]>();
+  // Bài tùy chọn không làm nguồn: "bỏ qua được mà vẫn hoàn thành khóa" thì không thể bắt học
+  // nó mới mở bài sau. Nên "bài liền trước" là bài BẮT BUỘC liền trước.
+  const required = (lessons: OrderedLesson[]) => lessons.filter((item) => !item.optional).map((item) => item.id);
 
   for (const [chapterIndex, chapter] of chapters.entries()) {
     for (const [lessonIndex, lesson] of chapter.lessons.entries()) {
       if (lesson.skipOrder) continue;
 
-      if (lessonIndex > 0) {
-        sources.set(lesson.id, [chapter.lessons[lessonIndex - 1].id]);
+      const before = required(chapter.lessons.slice(0, lessonIndex));
+      if (before.length > 0) {
+        sources.set(lesson.id, [before[before.length - 1]]);
         continue;
       }
-      if (chapterIndex > 0) {
-        const previous = chapters[chapterIndex - 1].lessons.map((item) => item.id);
-        if (previous.length > 0) sources.set(lesson.id, previous);
+      // Đầu chương (hoặc trước nó chỉ có bài tùy chọn): cần mọi bài bắt buộc của chương gần
+      // nhất phía trước còn bài bắt buộc. Không có thì là bài đầu tiên của cả khóa học.
+      for (let previous = chapterIndex - 1; previous >= 0; previous -= 1) {
+        const ids = required(chapters[previous].lessons);
+        if (ids.length > 0) {
+          sources.set(lesson.id, ids);
+          break;
+        }
       }
-      // Bài đầu tiên của cả khóa học: không có gì đứng trước để yêu cầu.
     }
   }
 

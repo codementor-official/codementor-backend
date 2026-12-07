@@ -7,7 +7,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService, containsPattern, mapDatabaseError } from '@codementor/platform';
 import { Course } from '../domain/model/course';
 import type { ContentStatus, CurrentLevel, ProgressionMode } from '../domain/model/roadmap';
-import { deriveLessonSources } from '../domain/model/curriculum';
+import { deriveLessonSources, type OrderedLesson } from '../domain/model/curriculum';
 import type { ChapterDraft } from '../domain/model/curriculum';
 import type {
   CourseAdminSummary,
@@ -355,7 +355,7 @@ export class PrismaCourseRepository implements CourseRepository {
 
     // Id thật của mọi bài, theo đúng thứ tự chương/bài cuối cùng — dùng để suy cạnh phụ
     // thuộc ngay dưới đây, không cần đọc lại từ CSDL.
-    const orderedChapters: { lessons: { id: string; skipOrder: boolean }[] }[] = [];
+    const orderedChapters: { lessons: OrderedLesson[] }[] = [];
 
     for (const [chapterIndex, chapter] of chapters.entries()) {
       const chapterId = chapter.id ?? randomUUID();
@@ -371,13 +371,13 @@ export class PrismaCourseRepository implements CourseRepository {
           updated_at  = now()
         WHERE chapters.course_id = EXCLUDED.course_id`);
 
-      const orderedLessons: { id: string; skipOrder: boolean }[] = [];
+      const orderedLessons: OrderedLesson[] = [];
 
       for (const [lessonIndex, lesson] of chapter.lessons.entries()) {
         const lessonId = lesson.id ?? randomUUID();
         // `isPreview` giờ mang cả hai nghĩa: mở cho người chưa ghi danh VÀ bỏ qua thứ tự
         // (hai cái đi cùng nhau, xem `LessonDraft.isPreview`).
-        orderedLessons.push({ id: lessonId, skipOrder: lesson.isPreview });
+        orderedLessons.push({ id: lessonId, skipOrder: lesson.isPreview, optional: lesson.isOptional });
         statements.push(db.$executeRaw`
           INSERT INTO lessons (id, chapter_id, course_id, title, type, duration_minutes,
                                is_preview, is_optional, position, exercise_id)

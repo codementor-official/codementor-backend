@@ -85,6 +85,29 @@ describe('deriveLessonSources — suy cạnh phụ thuộc từ thứ tự', () 
     expect(sources.get(C)).toEqual([B]);
     expect(sources.get(D)).toEqual([A, B, C]);
   });
+
+  it('bài tùy chọn không chặn bài sau — kể cả bài đầu chương sau', () => {
+    const D = '44444444-4444-4444-8444-444444444444';
+    const E = '55555555-5555-4555-8555-555555555555';
+    const chapters: OrderedChapter[] = [
+      {
+        lessons: [
+          { id: A, skipOrder: false },
+          { id: B, skipOrder: false, optional: true },
+          { id: C, skipOrder: false },
+        ],
+      },
+      { lessons: [{ id: D, skipOrder: false, optional: true }] },
+      { lessons: [{ id: E, skipOrder: false }] },
+    ];
+    const sources = deriveLessonSources(chapters);
+    // Bài tùy chọn vẫn theo thứ tự như mọi bài, chỉ là không ai phải chờ nó.
+    expect(sources.get(B)).toEqual([A]);
+    expect(sources.get(C)).toEqual([A]);
+    expect(sources.get(D)).toEqual([A, C]);
+    // Chương 2 chỉ có bài tùy chọn: chương 3 nối thẳng về chương 1.
+    expect(sources.get(E)).toEqual([A, C]);
+  });
 });
 
 describe('lessonDurationConflict', () => {
