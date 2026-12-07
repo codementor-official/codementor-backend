@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { EVENT_BUS, recordAdminEdit, type EventBus } from '@codementor/messaging';
-import { AlreadyExists, NotAuthorized, NotFound } from '@codementor/kernel';
+import { AlreadyExists, NotAuthorized, NotFound , assertSameVersion } from '@codementor/kernel';
 import { canEditExercise, type AuthenticatedUser } from '@codementor/platform';
 import type { ExerciseMetadataEdit } from '../domain/model/exercise';
 import { Slug } from '../domain/model/slug';
@@ -21,12 +21,16 @@ export class UpdateExerciseUseCase {
     user: AuthenticatedUser,
     id: string,
     edit: Omit<ExerciseMetadataEdit, 'slug'> & { slug?: string },
+    expectedUpdatedAt?: string,
   ): Promise<ExerciseView> {
     const exercise = await this.exercises.findById(id);
     if (exercise === null) throw new NotFound('Bài tập', id);
     if (!canEditExercise(user, { author_id: exercise.authorId })) {
       throw new NotAuthorized('sửa bài tập này');
     }
+    // Studio gửi `If-Match` = `updatedAt` nó đang giữ: bản trên máy chủ đã đổi (tab khác, máy
+    // khác) thì từ chối thay vì lặng lẽ đè lên.
+    assertSameVersion(exercise.updatedAt, expectedUpdatedAt);
 
     // Slug là value object có luật riêng; dịch chuỗi sang nó trước khi vào aggregate,
     // và kiểm trùng trước để ra 409 thay vì 23505 từ driver.

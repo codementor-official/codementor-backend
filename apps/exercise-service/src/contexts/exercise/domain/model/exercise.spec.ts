@@ -142,6 +142,30 @@ describe('Exercise — bài đang công khai gửi duyệt lại', () => {
     return exercise;
   };
 
+  it('trả bản sửa thì giữ lý do cho tác giả; gửi lại thì xoá', () => {
+    const exercise = live();
+    expect(exercise.moderate('request_changes', '  Thiếu test biên  ').isOk).toBe(true);
+    expect(exercise.status).toBe('published');
+    expect(exercise.revisionFeedback).toBe('Thiếu test biên');
+    expect(exercise.rejectionReason).toBeNull();
+    exercise.submit('Đã thêm test biên');
+    expect(exercise.revisionFeedback).toBeNull();
+    exercise.moderate('reject', 'Sai đề');
+    expect(exercise.revisionFeedback).toBe('Sai đề');
+    exercise.submit('Sửa đề');
+    exercise.moderate('approve', null);
+    expect(exercise.revisionFeedback).toBeNull();
+  });
+
+  it('bỏ bản sửa xoá cờ bản sửa và lý do', () => {
+    const exercise = live();
+    exercise.moderate('request_changes', 'Thiếu test');
+    exercise.discardRevision();
+    expect(exercise.stagesRevision).toBe(false);
+    expect(exercise.revisionFeedback).toBeNull();
+    expect(exercise.pendingContent).toBeNull();
+  });
+
   it('vẫn công khai trong lúc chờ: học viên làm được, fork được, không xoá được', () => {
     const exercise = live();
     expect(exercise.status).toBe('pending_review');

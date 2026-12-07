@@ -40,6 +40,10 @@ export interface ExerciseView {
   removalRequested: boolean;
   /** `pending_review` nhưng vẫn công khai: bản đang sống chờ duyệt lại. */
   liveDuringReview: boolean;
+  /** Có bản sửa chưa duyệt (học viên vẫn thấy bản đã duyệt). */
+  hasPendingRevision: boolean;
+  /** Lý do admin trả bản sửa gần nhất; `null` nếu chưa bị trả. */
+  revisionFeedback: string | null;
   publishedAt: string | null;
   updatedAt: string;
   /** Chỉ có ở endpoint chi tiết; danh sách không kéo theo thân bài. */
@@ -68,6 +72,8 @@ export function toExerciseView(exercise: Exercise, content?: ExerciseContent | n
     requiresSubmitNote: exercise.requiresSubmitNote,
     removalRequested: exercise.removalRequested,
     liveDuringReview: exercise.liveDuringReview,
+    hasPendingRevision: exercise.stagesRevision,
+    revisionFeedback: exercise.revisionFeedback,
     publishedAt: exercise.publishedAt?.toISOString() ?? null,
     updatedAt: exercise.updatedAt.toISOString(),
     ...(content !== undefined ? { content } : {}),

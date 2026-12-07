@@ -175,8 +175,9 @@ export class ExerciseController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateExerciseDto,
+    @Headers('if-match') ifMatch?: string,
   ) {
-    return this.updateExercise.execute(user, id, dto);
+    return this.updateExercise.execute(user, id, dto, ifMatch);
   }
 
   @Put(':id/content')
@@ -186,8 +187,9 @@ export class ExerciseController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: SaveContentDto,
+    @Headers('if-match') ifMatch?: string,
   ) {
-    return this.saveContent.execute(user, id, dto);
+    return this.saveContent.execute(user, id, dto, ifMatch);
   }
 
   @Delete(':id')
@@ -240,6 +242,14 @@ export class ExerciseController {
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.moderate.approveWithCourse(user, id);
+  }
+
+  @Post(':id/discard-revision')
+  @Roles('lecturer')
+  @ApiOperation({ summary: 'Bỏ bản sửa chưa duyệt, giữ đúng bản đang công khai' })
+  @ApiResponse({ status: 422, description: 'Không có bản sửa, hoặc đang chờ duyệt' })
+  discardRevision(@CurrentUser() user: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.review.discardRevision(user, id);
   }
 
   @Post(':id/withdraw')

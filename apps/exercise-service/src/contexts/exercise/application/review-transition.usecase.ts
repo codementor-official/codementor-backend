@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { EVENT_BUS, type EventBus } from '@codementor/messaging';
 import { TOPICS } from '@codementor/contracts';
-import { InvalidInput, NotAuthorized, NotFound } from '@codementor/kernel';
+import { InvalidInput, NotAuthorized, NotFound , BusinessRuleViolation } from '@codementor/kernel';
 import { canEditExercise, type AuthenticatedUser } from '@codementor/platform';
 import { validateForSubmission } from '../domain/model/exercise-content';
 import {
@@ -63,6 +63,19 @@ export class ReviewTransitionUseCase {
       );
     }
     return toExerciseView(exercise);
+  }
+
+  /** Bỏ bản sửa chưa duyệt — xem `CourseUseCases.discardRevision` bên learning-service. */
+  async discardRevision(user: AuthenticatedUser, id: string): Promise<ExerciseView> {
+    const exercise = await this.load(user, id);
+    if (exercise.isLockedForReview) {
+      throw new BusinessRuleViolation('Bài đang chờ duyệt. Hủy gửi duyệt trước khi bỏ bản sửa.');
+    }
+    if (!exercise.stagesRevision) throw new BusinessRuleViolation('Bài không có bản sửa nào chưa duyệt.');
+    const live = (await this.exercises.findById(id, { live: true }))!;
+    live.discardRevision();
+    await persistExercise(this.exercises, this.contents, live);
+    return toExerciseView(live, await this.contents.findByExerciseId(id));
   }
 
   async withdraw(user: AuthenticatedUser, id: string): Promise<ExerciseView> {

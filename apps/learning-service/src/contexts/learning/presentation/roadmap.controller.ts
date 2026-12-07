@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
   HttpStatus,
   Param,
@@ -137,8 +138,9 @@ export class RoadmapController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateRoadmapDto,
+    @Headers('if-match') ifMatch?: string,
   ) {
-    return this.roadmaps.update(user, id, dto);
+    return this.roadmaps.update(user, id, dto, ifMatch);
   }
 
   @Post(':id/cover-upload-url')
@@ -160,6 +162,7 @@ export class RoadmapController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ReplaceRoadmapCoursesDto,
+    @Headers('if-match') ifMatch?: string,
   ) {
     return this.roadmaps.replaceCourses(
       user,
@@ -168,6 +171,7 @@ export class RoadmapController {
         courseId: course.courseId,
         isOptional: course.isOptional ?? false,
       })),
+      ifMatch,
     );
   }
 
@@ -188,6 +192,14 @@ export class RoadmapController {
     @Body() dto: ModerateDto,
   ) {
     return this.roadmaps.moderate(user, id, dto.decision, dto.reason ?? null, dto.expectedUpdatedAt);
+  }
+
+  @Post(':id/discard-revision')
+  @Roles('lecturer')
+  @ApiOperation({ summary: 'Bỏ bản sửa chưa duyệt, giữ đúng bản đang công khai' })
+  @ApiResponse({ status: 422, description: 'Không có bản sửa, hoặc đang chờ duyệt' })
+  discardRevision(@CurrentUser() user: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.roadmaps.discardRevision(user, id);
   }
 
   @Post(':id/withdraw')

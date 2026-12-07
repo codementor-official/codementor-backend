@@ -24,6 +24,8 @@ interface ArticleProps {
    * repository ghi chúng vào `pending_revision`, cột công khai giữ bản đã duyệt.
    */
   revisionPending?: boolean;
+  /** Lý do admin trả bản sửa của nội dung đang công khai; bản đã duyệt vẫn công khai. */
+  revisionFeedback?: string | null;
   /** Thân bài mới chưa ghi vào Mongo (đang chờ duyệt); `null` = không đổi. */
   pendingContentHtml?: string | null;
   /**
@@ -204,6 +206,7 @@ export class Article extends AggregateRoot<string> {
       return Result.fail(new BusinessRuleViolation('Đang chờ duyệt yêu cầu xin gỡ'));
     }
     this.props.liveDuringReview = this.props.status === 'published';
+    this.props.revisionFeedback = null;
     this.props.editedSinceReview = false;
     this.props.status = 'pending_review';
     this.props.rejectionReason = null;
@@ -251,6 +254,7 @@ export class Article extends AggregateRoot<string> {
         return Result.fail(new InvalidInput('Phải nêu lý do khi gỡ nội dung đang công khai'));
       }
       this.props.status = 'archived';
+      this.props.revisionFeedback = null;
       this.props.rejectionReason = reason.trim();
       this.props.liveDuringReview = false;
       this.props.editedSinceReview = false;
@@ -289,6 +293,7 @@ export class Article extends AggregateRoot<string> {
       const firstPublish = this.props.publishedAt === null;
       this.props.status = 'published';
       this.props.revisionPending = false;
+      this.props.revisionFeedback = null;
       this.props.liveDuringReview = false;
       this.props.editedSinceReview = false;
       this.props.publishedAt ??= new Date();
@@ -305,6 +310,8 @@ export class Article extends AggregateRoot<string> {
     // giả qua thông báo — cột `rejection_reason` trên bản `published` là dấu hiệu xin gỡ.
     if (this.props.liveDuringReview) {
       this.props.status = 'published';
+      // Học viên vẫn dùng bản đã duyệt; tác giả cần thấy vì sao bản sửa bị trả về.
+      this.props.revisionFeedback = reason.trim();
       this.props.liveDuringReview = false;
       this.props.editedSinceReview = true;
       this.props.rejectionReason = null;
@@ -338,6 +345,7 @@ export class Article extends AggregateRoot<string> {
       return Result.fail(new BusinessRuleViolation('Bài viết đã được lưu trữ'));
     }
     this.props.status = 'archived';
+    this.props.revisionFeedback = null;
     this.props.liveDuringReview = false;
     this.props.editedSinceReview = false;
     this.props.updatedAt = new Date();
@@ -428,6 +436,21 @@ export class Article extends AggregateRoot<string> {
   /** Chỉnh sửa đang giữ riêng, người đọc chưa thấy. Xem `Roadmap.stagesRevision`. */
   get stagesRevision(): boolean {
     return !!this.props.revisionPending;
+  }
+  get revisionFeedback(): string | null {
+    return this.props.revisionFeedback ?? null;
+  }
+  /**
+   * Bỏ bản sửa chưa duyệt. Gọi trên bản ĐÃ DUYỆT (`findById(id, { live: true })`) rồi lưu: repository
+   * ghi lại đúng bản học viên đang thấy và xoá `pending_revision`.
+   */
+  discardRevision(): void {
+    this.props.revisionPending = false;
+    this.props.revisionFeedback = null;
+    this.props.revisionFeedback = null;
+    this.props.editedSinceReview = false;
+    this.props.pendingContentHtml = null;
+    this.props.updatedAt = new Date();
   }
   get pendingContentHtml(): string | null {
     return this.props.pendingContentHtml ?? null;

@@ -189,6 +189,8 @@ export class RoadmapUseCases {
         status: roadmap.isPublic ? 'published' : roadmap.status,
         liveDuringReview: false,
         editedSinceReview: false,
+        hasPendingRevision: false,
+        revisionFeedback: null,
         rejectionReason: null,
       });
     }
@@ -214,8 +216,11 @@ export class RoadmapUseCases {
     return toRoadmapView(roadmap.value, []);
   }
 
-  async update(user: AuthenticatedUser, id: string, edit: RoadmapEdit): Promise<RoadmapView> {
+  async update(user: AuthenticatedUser, id: string, edit: RoadmapEdit, expectedUpdatedAt?: string): Promise<RoadmapView> {
     const roadmap = await this.mustOwn(user, id);
+    // Studio gửi `If-Match` = `updatedAt` nó đang giữ: bản trên máy chủ đã đổi (tab khác, máy
+    // khác) thì từ chối thay vì lặng lẽ đè lên.
+    assertSameVersion(roadmap.updatedAt, expectedUpdatedAt);
 
     // Kiểm trùng trước để ra 409 thay vì 23505 thô từ driver.
     if (edit.slug !== undefined && edit.slug !== roadmap.slug) {
@@ -242,8 +247,12 @@ export class RoadmapUseCases {
     user: AuthenticatedUser,
     id: string,
     courses: RoadmapCourseInput[],
+    expectedUpdatedAt?: string,
   ): Promise<RoadmapView> {
     const roadmap = await this.mustOwn(user, id);
+    // Studio gửi `If-Match` = `updatedAt` nó đang giữ: bản trên máy chủ đã đổi (tab khác, máy
+    // khác) thì từ chối thay vì lặng lẽ đè lên.
+    assertSameVersion(roadmap.updatedAt, expectedUpdatedAt);
     if (roadmap.isLockedForReview) {
       throw new BusinessRuleViolation('Lộ trình đang chờ duyệt. Hủy gửi duyệt trước khi sửa.');
     }
@@ -315,6 +324,19 @@ export class RoadmapUseCases {
       );
     }
     return toRoadmapView(roadmap, courses);
+  }
+
+  /** Bỏ bản sửa chưa duyệt — xem `CourseUseCases.discardRevision`. */
+  async discardRevision(user: AuthenticatedUser, id: string): Promise<RoadmapView> {
+    const roadmap = await this.mustOwn(user, id);
+    if (roadmap.isLockedForReview) {
+      throw new BusinessRuleViolation('Lộ trình đang chờ duyệt. Hủy gửi duyệt trước khi bỏ bản sửa.');
+    }
+    if (!roadmap.stagesRevision) throw new BusinessRuleViolation('Lộ trình không có bản sửa nào chưa duyệt.');
+    const live = (await this.roadmaps.findById(id, { live: true }))!;
+    live.discardRevision();
+    await this.roadmaps.save(live);
+    return toRoadmapView(live, await this.courses(live));
   }
 
   async withdraw(user: AuthenticatedUser, id: string): Promise<RoadmapView> {

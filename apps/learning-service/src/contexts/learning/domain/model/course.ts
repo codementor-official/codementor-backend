@@ -26,6 +26,8 @@ interface CourseProps {
    * Mongo giữ bản đã duyệt. Chỉ `approve` gộp bản làm việc vào — xem `Roadmap.stagesRevision`.
    */
   revisionPending?: boolean;
+  /** Lý do admin trả bản sửa của nội dung đang công khai; bản đã duyệt vẫn công khai. */
+  revisionFeedback?: string | null;
   /** Mẫu chứng chỉ (`certificate_template_id`); `null` = mẫu mặc định của nền tảng. */
   certificateTemplateId?: string | null;
   /** Cây chương/bài mới (id đã cấp sẵn cho chương/bài mới); `null` = không đổi. */
@@ -201,6 +203,22 @@ export class Course extends AggregateRoot<string> {
   }
   get stagesRevision(): boolean {
     return !!this.props.revisionPending;
+  }
+  get revisionFeedback(): string | null {
+    return this.props.revisionFeedback ?? null;
+  }
+  /**
+   * Bỏ bản sửa chưa duyệt. Gọi trên bản ĐÃ DUYỆT (`findById(id, { live: true })`) rồi lưu: repository
+   * ghi lại đúng bản học viên đang thấy và xoá `pending_revision`.
+   */
+  discardRevision(): void {
+    this.props.revisionPending = false;
+    this.props.revisionFeedback = null;
+    this.props.revisionFeedback = null;
+    this.props.editedSinceReview = false;
+    this.props.pendingCurriculum = null;
+    this.props.pendingLessonContents = null;
+    this.props.updatedAt = new Date();
   }
   get pendingCurriculum(): ChapterDraft[] | null {
     return this.props.pendingCurriculum ?? null;
@@ -405,6 +423,8 @@ export class Course extends AggregateRoot<string> {
 
     this.props.liveDuringReview = this.props.status === 'published';
 
+    this.props.revisionFeedback = null;
+
     this.props.editedSinceReview = false;
     this.props.status = 'pending_review';
     // Ô `rejection_reason` mang nghĩa thứ ba ở đây: trong lúc `pending_review` nó là GHI
@@ -483,6 +503,7 @@ export class Course extends AggregateRoot<string> {
         return Result.fail(new InvalidInput('Phải nêu lý do khi gỡ nội dung đang công khai'));
       }
       this.props.status = 'archived';
+      this.props.revisionFeedback = null;
       this.props.rejectionReason = reason.trim();
       this.props.liveDuringReview = false;
       this.props.editedSinceReview = false;
@@ -540,6 +561,7 @@ export class Course extends AggregateRoot<string> {
     if (decision === 'approve') {
       this.props.status = 'published';
       this.props.revisionPending = false;
+      this.props.revisionFeedback = null;
       this.props.liveDuringReview = false;
       this.props.editedSinceReview = false;
       this.props.publishedAt ??= new Date();
@@ -556,6 +578,8 @@ export class Course extends AggregateRoot<string> {
     // giả qua thông báo — cột `rejection_reason` trên bản `published` là dấu hiệu xin gỡ.
     if (this.props.liveDuringReview) {
       this.props.status = 'published';
+      // Học viên vẫn dùng bản đã duyệt; tác giả cần thấy vì sao bản sửa bị trả về.
+      this.props.revisionFeedback = reason.trim();
       this.props.liveDuringReview = false;
       this.props.editedSinceReview = true;
       this.props.rejectionReason = null;
