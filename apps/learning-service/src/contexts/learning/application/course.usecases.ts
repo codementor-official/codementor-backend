@@ -473,8 +473,15 @@ export class CourseUseCases {
     if (key && content.media) content = { ...content, media: { ...content.media, url: this.storage.publicUrl(key) } };
     // Khoá đang công khai: nội dung mới vào bản chờ duyệt, Mongo giữ bản học viên đang học.
     // Khoá nháp: `persist` ghi thẳng (document trước, tham chiếu sau).
+    const replaced = this.videoKey(course.pendingLessonContents?.[lessonId]?.media?.url, courseId, lessonId);
     course.setLessonContent(lessonId, content);
     await this.persist(course);
+    // Thay video lần nữa trong cùng bản sửa: video lần trước chưa ai duyệt nên không ai dùng.
+    // Khoá nháp thì `persist` đã tự dọn (so với Mongo).
+    if (course.stagesRevision && replaced && replaced !== this.videoKey(content.media?.url, courseId, lessonId)) {
+      const staged = Object.values(course.pendingLessonContents ?? {}).map((item) => item.media?.url ?? '');
+      await this.sweep(courseId, [], [replaced], (key) => staged.some((url) => url.includes(key)));
+    }
     await recordAdminEdit(this.eventBus, user, { kind: 'course', id: courseId, title: course.title, ownerId: course.createdBy }, `nội dung bài “${lesson.title}”`, this.logger);
     return content;
   }
@@ -639,6 +646,9 @@ export class CourseUseCases {
     const live = (await this.courses.findById(id, { live: true }))!;
     live.discardRevision();
     await this.persist(live);
+    // Video tải lên cho bản sửa (bài mới, hoặc thay video) không còn ai dùng.
+    const staged = Object.entries(course.pendingLessonContents ?? {}).map(([lessonId, content]) => this.videoKey(content.media?.url, id, lessonId));
+    await this.sweep(id, [], staged.filter((key): key is string => key !== null));
     return this.get(user, id, { revision: true });
   }
 
@@ -724,8 +734,17 @@ export class CourseUseCases {
     // Lấy id bài trước khi xoá (CASCADE mất luôn), xoá Mongo SAU Postgres: Postgres lỗi thì
     // thân bài vẫn phải còn. Mongo lỗi sau đó chỉ để lại document mồ côi, vô hại.
     const lessonIds = (await this.courses.findCurriculum(id)).flatMap((c) => c.lessons.map((l) => l.id));
+    const videoKeys: string[] = [];
+    for (const lessonId of lessonIds) {
+      const key = this.videoKey((await this.contents.findByLessonId(lessonId))?.media?.url, id, lessonId);
+      if (key) videoKeys.push(key);
+    }
+    for (const [lessonId, content] of Object.entries(course.pendingLessonContents ?? {})) {
+      const key = this.videoKey(content.media?.url, id, lessonId);
+      if (key) videoKeys.push(key);
+    }
     await this.courses.delete(id);
-    await this.contents.deleteByLessonIds(lessonIds);
+    await this.sweep(id, lessonIds, videoKeys);
   }
 
   /**
@@ -880,13 +899,69 @@ export class CourseUseCases {
     pricingReview?: { approve: boolean; actorId: string; reason: string; expectedUpdatedAt: Date },
   ): Promise<void> {
     const refs: Record<string, string> = {};
-    if (!course.stagesRevision) {
+    const applying = !course.stagesRevision;
+    const leftovers = applying ? await this.liveLeftovers(course) : null;
+    if (applying) {
       for (const [lessonId, content] of Object.entries(course.pendingLessonContents ?? {})) {
         refs[lessonId] = await this.contents.upsert(lessonId, content);
       }
     }
     await this.courses.save(course, pricingReview, refs);
-    if (!course.stagesRevision) course.revisionApplied();
+    if (applying) course.revisionApplied();
+    if (leftovers) await this.sweep(course.id, leftovers.lessonIds, leftovers.videoKeys);
+  }
+
+  /**
+   * Bản live sắp bị thay (lưu khoá nháp, duyệt bản sửa): bài biến mất khỏi cây để lại thân bài
+   * Mongo mồ côi, và video đã tải lên của bài bị xoá hay bị thay video cũng thành rác trên S3. Tính
+   * TRƯỚC lệnh ghi (sau đó Mongo đã bị ghi đè), dọn SAU khi Postgres ghi xong — xem `sweep`.
+   */
+  private async liveLeftovers(course: Course): Promise<{ lessonIds: string[]; videoKeys: string[] }> {
+    const curriculum = course.pendingCurriculum;
+    const contents = course.pendingLessonContents ?? {};
+    if (!curriculum && Object.keys(contents).length === 0) return { lessonIds: [], videoKeys: [] };
+    // Chỉ là dọn rác: tính hỏng thì bỏ qua lượt dọn, không được chặn lệnh lưu thật.
+    try {
+      const kept = curriculum ? new Set(curriculum.flatMap((c) => c.lessons.map((l) => l.id))) : null;
+      const lessonIds = kept
+        ? (await this.courses.findCurriculum(course.id)).flatMap((c) => c.lessons.map((l) => l.id)).filter((id) => !kept.has(id))
+        : [];
+      const videoKeys: string[] = [];
+      for (const lessonId of new Set([...lessonIds, ...Object.keys(contents)])) {
+        const old = this.videoKey((await this.contents.findByLessonId(lessonId))?.media?.url, course.id, lessonId);
+        const next = lessonIds.includes(lessonId) ? null : this.videoKey(contents[lessonId]?.media?.url, course.id, lessonId);
+        if (old && old !== next) videoKeys.push(old);
+      }
+      return { lessonIds, videoKeys };
+    } catch (cause) {
+      this.logger.warn(`Không tính được thân bài/video cũ của khóa ${course.id}: ${String(cause)}`);
+      return { lessonIds: [], videoKeys: [] };
+    }
+  }
+
+  /** Khoá S3 của video do chính hệ thống tải lên cho đúng bài này; URL ngoài (YouTube…) → null. */
+  private videoKey(url: string | undefined, courseId: string, lessonId: string): string | null {
+    return url ? this.storage.uploadedVideoKey(url, `courses/${courseId}/lessons/${lessonId}`) : null;
+  }
+
+  /**
+   * Dọn rác SAU khi dữ liệu thật đã ghi xong: lỗi ở đây chỉ để lại rác, không bao giờ làm mất nội
+   * dung đang dùng, nên chỉ ghi log. Video còn được thân bài nào trỏ tới (giảng viên dán lại URL
+   * của bài khác) thì giữ.
+   * shortcut: không soi `pending_revision` của các khoá khác — một bản sửa chưa duyệt dán URL
+   * video của bài này sẽ mất video khi bài này bị xoá; soi cả jsonb đó nếu có người gặp.
+   */
+  private async sweep(courseId: string, lessonIds: string[], videoKeys: string[], stillUsed: (key: string) => boolean = () => false): Promise<void> {
+    if (lessonIds.length === 0 && videoKeys.length === 0) return;
+    try {
+      if (lessonIds.length > 0) await this.contents.deleteByLessonIds(lessonIds);
+      for (const key of new Set(videoKeys)) {
+        if (stillUsed(key) || (await this.contents.referencesMedia(key))) continue;
+        await this.storage.deleteObject(key);
+      }
+    } catch (cause) {
+      this.logger.warn(`Không dọn được thân bài/video cũ của khóa ${courseId}: ${String(cause)}`);
+    }
   }
 
   private async mustFind(id: string): Promise<Course> {

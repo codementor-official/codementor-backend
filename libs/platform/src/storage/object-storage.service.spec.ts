@@ -49,3 +49,24 @@ describe('ObjectStorageService.presignImageUpload', () => {
     expect(new URL(result.value.uploadUrl).searchParams.get('X-Amz-SignedHeaders')).not.toContain('cache-control');
   });
 });
+
+describe('ObjectStorageService.uploadedVideoKey', () => {
+  const s3 = storage({ AWS_S3_BUCKET: 'cm', AWS_S3_PUBLIC_URL: 'https://cdn.example.com/' });
+  const prefix = 'courses/c1/lessons/l1';
+
+  it('reads the key back from a public or private upload of this lesson', () => {
+    expect(s3.uploadedVideoKey('https://cdn.example.com/public/videos/courses/c1/lessons/l1/4d7b-aa.mp4', prefix)).toBe(
+      'public/videos/courses/c1/lessons/l1/4d7b-aa.mp4',
+    );
+    expect(s3.uploadedVideoKey('https://bucket.s3.amazonaws.com/private/course-videos/courses/c1/lessons/l1/ab12.webm?X-Amz=1', prefix)).toBe(
+      'private/course-videos/courses/c1/lessons/l1/ab12.webm',
+    );
+  });
+
+  it('ignores external videos, other lessons and odd file names', () => {
+    expect(s3.uploadedVideoKey('https://www.youtube.com/watch?v=1', prefix)).toBeNull();
+    expect(s3.uploadedVideoKey('https://cdn.example.com/public/videos/courses/c1/lessons/l2/ab.mp4', prefix)).toBeNull();
+    expect(s3.uploadedVideoKey('https://cdn.example.com/public/videos/courses/c1/lessons/l1/../l2/ab.mp4', prefix)).toBeNull();
+    expect(s3.uploadedVideoKey('not a url', prefix)).toBeNull();
+  });
+});

@@ -120,6 +120,7 @@ export class PrismaArticleRepository implements ArticleRepository {
              ${filter.publishedOnly ? Prisma.sql`a.cover_image_url` : Prisma.sql`CASE WHEN a.pending_revision IS NULL THEN a.cover_image_url ELSE a.pending_revision->>'coverImageUrl' END`} AS "coverImageUrl",
              a.read_minutes AS "readMinutes", a.author_id AS "authorId",
              u.display_name AS "authorName", (a.status = 'published' AND a.review_requested_at IS NULL AND a.rejection_reason IS NOT NULL) AS "removalRequested",
+             (a.review_requested_at IS NULL AND a.revision_feedback IS NOT NULL) AS "revisionReturned",
              t.name AS "tagName",
              a.published_at AS "publishedAt", a.created_at AS "createdAt",
              a.updated_at AS "updatedAt", a.rejection_reason AS "rejectionReason"

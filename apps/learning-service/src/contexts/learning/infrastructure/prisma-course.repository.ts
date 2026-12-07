@@ -194,6 +194,7 @@ export class PrismaCourseRepository implements CourseRepository {
                WHERE ct.course_id = c.id
              ), '[]'::jsonb) AS topics,
              u.display_name AS "authorName", (c.status = 'published' AND c.review_requested_at IS NULL AND c.rejection_reason IS NOT NULL) AS "removalRequested",
+             (c.review_requested_at IS NULL AND c.revision_feedback IS NOT NULL) AS "revisionReturned",
              c.updated_at AS "updatedAt"
       FROM courses c
       LEFT JOIN users u ON u.id = c.created_by

@@ -200,6 +200,7 @@ export class PrismaExerciseRepository implements ExerciseRepository {
              COALESCE(ep.attempt_count, 0)::int AS "attemptCount",
              ep.best_score AS "bestScore",
              (e.status = 'published' AND e.review_requested_at IS NULL AND e.rejection_reason IS NOT NULL) AS "removalRequested",
+             (e.review_requested_at IS NULL AND e.revision_feedback IS NOT NULL) AS "revisionReturned",
              e.forked_from_id AS "forkedFromId", e.updated_at AS "updatedAt"
       FROM exercises e
       LEFT JOIN users u ON u.id = e.author_id
