@@ -28,6 +28,7 @@ interface ArticleRow {
   created_at: Date;
   updated_at: Date;
   pending_revision?: PendingRevision | null;
+  revision_feedback?: string | null;
 }
 
 /** Bản làm việc của tác giả trên một bài đang công khai — cột `pending_revision`. */
@@ -58,7 +59,7 @@ export class PrismaArticleRepository implements ArticleRepository {
       SELECT id, slug::text AS slug, title, excerpt, takeaway, cover_image_url, author_id, tag_id,
              read_minutes, ${WORKFLOW_STATUS} AS status, (review_requested_at IS NOT NULL) AS live_during_review, edited_since_review,
              content_ref, rejection_reason,
-             published_at, created_at, updated_at, pending_revision
+             published_at, created_at, updated_at, pending_revision, revision_feedback
       FROM articles a WHERE id = ${id}::uuid LIMIT 1`;
     return rows[0] ? toEntity(rows[0], options.live) : null;
   }
@@ -68,7 +69,7 @@ export class PrismaArticleRepository implements ArticleRepository {
       SELECT id, slug::text AS slug, title, excerpt, takeaway, cover_image_url, author_id, tag_id,
              read_minutes, ${WORKFLOW_STATUS} AS status, (review_requested_at IS NOT NULL) AS live_during_review, edited_since_review,
              content_ref, rejection_reason,
-             published_at, created_at, updated_at, pending_revision
+             published_at, created_at, updated_at, pending_revision, revision_feedback
       FROM articles a WHERE slug = ${slug}::citext LIMIT 1`;
     return rows[0] ? toEntity(rows[0], options.live) : null;
   }
@@ -177,6 +178,7 @@ export class PrismaArticleRepository implements ArticleRepository {
             review_requested_at = CASE WHEN ${article.liveDuringReview}::boolean THEN COALESCE(articles.review_requested_at, now()) END,
             edited_since_review = ${article.editedSinceReview},
             pending_revision    = ${JSON.stringify(revision)}::jsonb,
+            revision_feedback   = ${article.revisionFeedback},
             updated_at          = ${article.updatedAt}
           WHERE id = ${article.id}::uuid`;
         return;
@@ -204,6 +206,7 @@ export class PrismaArticleRepository implements ArticleRepository {
                                      ELSE COALESCE(articles.review_requested_at, EXCLUDED.review_requested_at) END,
           edited_since_review = EXCLUDED.edited_since_review,
           pending_revision = NULL,
+          revision_feedback = NULL,
           updated_at = EXCLUDED.updated_at`;
     } catch (error) {
       throw mapDatabaseError(error);
@@ -254,6 +257,7 @@ function toEntity(row: ArticleRow, live = false): Article {
     liveDuringReview: row.live_during_review,
     editedSinceReview: row.edited_since_review,
     revisionPending: revision !== null,
+      revisionFeedback: revision !== null ? (row.revision_feedback ?? null) : null,
     pendingContentHtml: revision?.contentHtml ?? null,
     publishedAt: row.published_at,
     createdAt: row.created_at,

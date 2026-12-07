@@ -203,6 +203,33 @@ describe('validateCurriculum', () => {
       return course;
     };
 
+    it('trả bản sửa của khoá đang công khai: khoá vẫn công khai, tác giả thấy lý do', () => {
+      const course = published();
+      course.edit({ description: 'Mô tả mới' });
+      expect(course.stagesRevision).toBe(true);
+      course.submit(submittable, 'Sửa mô tả');
+      expect(course.moderate('request_changes', 'Mô tả còn lỗi').isOk).toBe(true);
+      expect(course.status).toBe('published');
+      expect(course.revisionFeedback).toBe('Mô tả còn lỗi');
+      expect(course.rejectionReason).toBeNull();
+      expect(course.removalRequested).toBe(false);
+      course.submit(submittable, 'Đã sửa');
+      expect(course.revisionFeedback).toBeNull();
+      course.moderate('approve', null);
+      expect(course.revisionFeedback).toBeNull();
+      expect(course.stagesRevision).toBe(false);
+    });
+
+    it('bỏ bản sửa đưa khoá về đúng bản đã duyệt', () => {
+      const course = published();
+      course.edit({ description: 'Mô tả mới' });
+      course.discardRevision();
+      expect(course.stagesRevision).toBe(false);
+      expect(course.editedSinceReview).toBe(false);
+      expect(course.pendingCurriculum).toBeNull();
+      expect(course.revisionFeedback).toBeNull();
+    });
+
     it('cờ "đã sửa, chưa gửi" theo đúng vòng đời của bản đang công khai', () => {
       const course = published();
       expect(course.editedSinceReview).toBe(false);

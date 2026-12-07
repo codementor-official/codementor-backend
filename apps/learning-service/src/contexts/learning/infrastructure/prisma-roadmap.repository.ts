@@ -43,6 +43,7 @@ interface RoadmapRow {
   published_at: Date | null;
   tag_ids?: string[] | null;
   pending_revision?: PendingRevision | null;
+  revision_feedback?: string | null;
   certificate_template_id: string | null;
   updated_at: Date;
 }
@@ -82,7 +83,7 @@ export class PrismaRoadmapRepository implements RoadmapRepository {
              r.progression_mode::text AS progression_mode, r.prerequisite_note,
              ${WORKFLOW_STATUS} AS status, (r.review_requested_at IS NOT NULL) AS live_during_review, r.edited_since_review,
              r.created_by, r.rejection_reason, r.published_at,
-             r.updated_at, r.pending_revision, r.certificate_template_id,
+             r.updated_at, r.pending_revision, r.revision_feedback, r.certificate_template_id,
              COALESCE(
                (SELECT array_agg(rt.tag_id::text ORDER BY rt.tag_id)
                 FROM roadmap_tags rt WHERE rt.roadmap_id = r.id),
@@ -275,6 +276,7 @@ export class PrismaRoadmapRepository implements RoadmapRepository {
             review_requested_at = ${reviewRequestedSql},
             edited_since_review = ${roadmap.editedSinceReview},
             pending_revision    = ${JSON.stringify(revision)}::jsonb,
+            revision_feedback   = ${roadmap.revisionFeedback},
             updated_at          = now()
           WHERE id = ${roadmap.id}::uuid`;
         return;
@@ -315,6 +317,7 @@ export class PrismaRoadmapRepository implements RoadmapRepository {
           edited_since_review = EXCLUDED.edited_since_review,
           certificate_template_id = EXCLUDED.certificate_template_id,
           pending_revision  = NULL,
+          revision_feedback = NULL,
           updated_at        = now()`,
         this.prisma.$executeRaw`
           DELETE FROM roadmap_tags
@@ -420,6 +423,7 @@ export class PrismaRoadmapRepository implements RoadmapRepository {
       liveDuringReview: row.live_during_review,
       editedSinceReview: row.edited_since_review,
       revisionPending: revision !== null,
+      revisionFeedback: revision !== null ? (row.revision_feedback ?? null) : null,
       certificateTemplateId: row.certificate_template_id,
       pendingCourses: revision?.courses ?? null,
       publishedAt: row.published_at,

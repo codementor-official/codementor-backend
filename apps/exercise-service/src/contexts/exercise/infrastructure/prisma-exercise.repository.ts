@@ -53,6 +53,7 @@ interface ExerciseRow {
   published_at: Date | null;
   updated_at: Date;
   pending_revision?: PendingRevision | null;
+  revision_feedback?: string | null;
 }
 
 /** Bản làm việc của tác giả trên một bài đang công khai — cột `pending_revision`. */
@@ -80,7 +81,7 @@ export class PrismaExerciseRepository implements ExerciseRepository {
              ${WORKFLOW_STATUS} AS status, (e.review_requested_at IS NOT NULL) AS live_during_review,
              e.visibility::text, e.xp_reward, e.estimated_minutes, e.time_limit_ms,
              e.memory_limit_kb, e.author_id, e.content_ref, e.forked_from_id, e.rejection_reason,
-             e.published_at, e.updated_at, e.pending_revision,
+             e.published_at, e.updated_at, e.pending_revision, e.revision_feedback,
              COALESCE(
                (SELECT array_agg(et.tag_id::text ORDER BY et.tag_id)
                 FROM exercise_tags et WHERE et.exercise_id = e.id),
@@ -278,6 +279,7 @@ export class PrismaExerciseRepository implements ExerciseRepository {
             published_at        = ${exercise.publishedAt},
             review_requested_at = CASE WHEN ${exercise.liveDuringReview}::boolean THEN COALESCE(exercises.review_requested_at, now()) END,
             pending_revision    = ${JSON.stringify(revision)}::jsonb,
+            revision_feedback   = ${exercise.revisionFeedback},
             updated_at          = now()
           WHERE id = ${exercise.id}::uuid`;
         return;
@@ -318,6 +320,7 @@ export class PrismaExerciseRepository implements ExerciseRepository {
           review_requested_at = CASE WHEN EXCLUDED.review_requested_at IS NULL THEN NULL
                                      ELSE COALESCE(exercises.review_requested_at, EXCLUDED.review_requested_at) END,
           pending_revision  = NULL,
+          revision_feedback = NULL,
           updated_at        = now()`,
         this.prisma.$executeRaw`
           DELETE FROM exercise_tags
@@ -433,6 +436,7 @@ export class PrismaExerciseRepository implements ExerciseRepository {
       rejectionReason: row.rejection_reason,
       liveDuringReview: row.live_during_review,
       revisionPending: revision !== null,
+      revisionFeedback: revision !== null ? (row.revision_feedback ?? null) : null,
       pendingContent: revision?.content ?? null,
       publishedAt: row.published_at,
       updatedAt: row.updated_at,

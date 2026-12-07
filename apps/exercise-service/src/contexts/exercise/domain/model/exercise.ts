@@ -44,6 +44,8 @@ interface ExerciseProps {
    * repository ghi chúng vào `pending_revision`, cột công khai (và Mongo) giữ bản đã duyệt.
    */
   revisionPending?: boolean;
+  /** Lý do admin trả bản sửa của nội dung đang công khai; bản đã duyệt vẫn công khai. */
+  revisionFeedback?: string | null;
   /** Thân bài ĐẦY ĐỦ (đã gộp) chưa ghi vào Mongo; `null` = không đổi. */
   pendingContent?: ExerciseContent | null;
   publishedAt: Date | null;
@@ -204,6 +206,20 @@ export class Exercise extends AggregateRoot<string> {
   get stagesRevision(): boolean {
     return !!this.props.revisionPending;
   }
+  get revisionFeedback(): string | null {
+    return this.props.revisionFeedback ?? null;
+  }
+  /**
+   * Bỏ bản sửa chưa duyệt. Gọi trên bản ĐÃ DUYỆT (`findById(id, { live: true })`) rồi lưu: repository
+   * ghi lại đúng bản học viên đang thấy và xoá `pending_revision`.
+   */
+  discardRevision(): void {
+    this.props.revisionPending = false;
+    this.props.revisionFeedback = null;
+    this.props.revisionFeedback = null;
+    this.props.pendingContent = null;
+    this.props.updatedAt = new Date();
+  }
   get pendingContent(): ExerciseContent | null {
     return this.props.pendingContent ?? null;
   }
@@ -327,6 +343,7 @@ export class Exercise extends AggregateRoot<string> {
       return Result.fail(new BusinessRuleViolation('Bài đang chờ duyệt yêu cầu xin gỡ'));
     }
     this.props.liveDuringReview = this.props.status === 'published';
+    this.props.revisionFeedback = null;
     this.props.status = 'pending_review';
     // Lý do từ chối cũ thuộc về lần gửi trước. Trong lúc `pending_review` cột này mang GHI
     // CHÚ CỦA TÁC GIẢ — cùng quy ước với `Course.submit`. Đọc qua `submitNote`.
@@ -405,6 +422,7 @@ export class Exercise extends AggregateRoot<string> {
         return Result.fail(new InvalidInput('Phải nêu lý do khi gỡ nội dung đang công khai'));
       }
       this.props.status = 'archived';
+      this.props.revisionFeedback = null;
       this.props.rejectionReason = reason.trim();
       this.props.liveDuringReview = false;
       this.props.updatedAt = new Date();
@@ -465,6 +483,7 @@ export class Exercise extends AggregateRoot<string> {
       }
       this.props.status = 'published';
       this.props.revisionPending = false;
+      this.props.revisionFeedback = null;
       this.props.liveDuringReview = false;
       // Chỉ ghi lần đầu: gỡ rồi duyệt lại không phải là ngày phát hành mới.
       this.props.publishedAt ??= new Date();
@@ -482,6 +501,8 @@ export class Exercise extends AggregateRoot<string> {
     // giả qua thông báo — cột `rejection_reason` trên bản `published` là dấu hiệu xin gỡ.
     if (this.props.liveDuringReview) {
       this.props.status = 'published';
+      // Học viên vẫn dùng bản đã duyệt; tác giả cần thấy vì sao bản sửa bị trả về.
+      this.props.revisionFeedback = reason.trim();
       this.props.liveDuringReview = false;
       this.props.rejectionReason = null;
       this.props.updatedAt = new Date();

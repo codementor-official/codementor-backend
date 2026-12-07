@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
   HttpStatus,
   Param,
@@ -112,8 +113,9 @@ export class ArticleController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateArticleDto,
+    @Headers('if-match') ifMatch?: string,
   ) {
-    return this.articles.update(user, id, dto);
+    return this.articles.update(user, id, dto, ifMatch);
   }
 
   @Post(':id/cover-upload-url')
@@ -134,8 +136,9 @@ export class ArticleController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: SaveArticleContentDto,
+    @Headers('if-match') ifMatch?: string,
   ) {
-    return this.articles.saveContent(user, id, dto.contentHtml);
+    return this.articles.saveContent(user, id, dto.contentHtml, ifMatch);
   }
 
   @Post(':id/submit')
@@ -143,6 +146,14 @@ export class ArticleController {
   @ApiOperation({ summary: 'Gửi bài đi duyệt' })
   submit(@CurrentUser() user: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.articles.submit(user, id);
+  }
+
+  @Post(':id/discard-revision')
+  @Roles('lecturer')
+  @ApiOperation({ summary: 'Bỏ bản sửa chưa duyệt, giữ đúng bản đang công khai' })
+  @ApiResponse({ status: 422, description: 'Không có bản sửa, hoặc đang chờ duyệt' })
+  discardRevision(@CurrentUser() user: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.articles.discardRevision(user, id);
   }
 
   @Post(':id/withdraw')

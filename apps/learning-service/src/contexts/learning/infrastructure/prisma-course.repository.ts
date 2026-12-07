@@ -54,6 +54,7 @@ interface CourseRow {
   updated_at: Date;
   certificate_template_id: string | null;
   pending_revision?: PendingRevision | null;
+  revision_feedback?: string | null;
 }
 
 /** Bản làm việc của tác giả trên một khoá đang công khai — cột `pending_revision`. */
@@ -100,7 +101,7 @@ export class PrismaCourseRepository implements CourseRepository {
              c.progression_mode::text AS progression_mode, ${WORKFLOW_STATUS} AS status,
              (c.review_requested_at IS NOT NULL) AS live_during_review, c.edited_since_review,
              c.created_by, c.rejection_reason, c.published_at, c.total_chapters, c.total_lessons,
-             c.updated_at, c.pending_revision, c.certificate_template_id,
+             c.updated_at, c.pending_revision, c.revision_feedback, c.certificate_template_id,
              COALESCE(
                (SELECT array_agg(ct.tag_id::text ORDER BY ct.tag_id)
                 FROM course_tags ct WHERE ct.course_id = c.id),
@@ -470,6 +471,7 @@ export class PrismaCourseRepository implements CourseRepository {
               review_requested_at = CASE WHEN ${course.liveDuringReview}::boolean THEN COALESCE(courses.review_requested_at, now()) END,
               edited_since_review = ${course.editedSinceReview},
               pending_revision    = ${JSON.stringify(revision)}::jsonb,
+            revision_feedback   = ${course.revisionFeedback},
               updated_at          = now()
             WHERE id = ${course.id}::uuid`;
           return;
@@ -505,6 +507,7 @@ export class PrismaCourseRepository implements CourseRepository {
           edited_since_review = EXCLUDED.edited_since_review,
           certificate_template_id = EXCLUDED.certificate_template_id,
           pending_revision  = NULL,
+          revision_feedback = NULL,
           updated_at        = now()`;
         await tx.$executeRaw`
           DELETE FROM course_tags
@@ -619,6 +622,7 @@ export class PrismaCourseRepository implements CourseRepository {
       liveDuringReview: row.live_during_review,
       editedSinceReview: row.edited_since_review,
       revisionPending: revision !== null,
+      revisionFeedback: revision !== null ? (row.revision_feedback ?? null) : null,
       certificateTemplateId: row.certificate_template_id,
       pendingCurriculum: revision?.curriculum ?? null,
       pendingLessonContents: revision?.lessonContents ?? null,

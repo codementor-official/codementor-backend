@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { EVENT_BUS, recordAdminEdit, type EventBus } from '@codementor/messaging';
-import { BusinessRuleViolation, NotAuthorized, NotFound } from '@codementor/kernel';
+import { BusinessRuleViolation, NotAuthorized, NotFound , assertSameVersion } from '@codementor/kernel';
 import { canEditExercise, sanitizeRichHtml, type AuthenticatedUser } from '@codementor/platform';
 import { validateForSubmission, type ExerciseContent } from '../domain/model/exercise-content';
 import { assertNotInCourseUnderReview } from './course-review-lock';
@@ -27,12 +27,16 @@ export class SaveContentUseCase {
     user: AuthenticatedUser,
     id: string,
     content: ExerciseContent,
+    expectedUpdatedAt?: string,
   ): Promise<ExerciseView> {
     const exercise = await this.exercises.findById(id);
     if (exercise === null) throw new NotFound('Bài tập', id);
     if (!canEditExercise(user, { author_id: exercise.authorId })) {
       throw new NotAuthorized('sửa bài tập này');
     }
+    // Studio gửi `If-Match` = `updatedAt` nó đang giữ: bản trên máy chủ đã đổi (tab khác, máy
+    // khác) thì từ chối thay vì lặng lẽ đè lên.
+    assertSameVersion(exercise.updatedAt, expectedUpdatedAt);
     if (exercise.isLockedForReview) {
       throw new BusinessRuleViolation('Bài đang chờ duyệt. Hủy gửi duyệt trước khi sửa.');
     }

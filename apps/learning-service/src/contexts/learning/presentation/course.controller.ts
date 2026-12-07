@@ -180,8 +180,9 @@ export class CourseController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateCourseDto,
+    @Headers('if-match') ifMatch?: string,
   ) {
-    return this.courses.update(user, id, dto);
+    return this.courses.update(user, id, dto, ifMatch);
   }
 
   @Post(':id/cover-upload-url')
@@ -203,6 +204,7 @@ export class CourseController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: SaveCurriculumDto,
+    @Headers('if-match') ifMatch?: string,
   ) {
     return this.courses.saveCurriculum(
       user,
@@ -222,6 +224,7 @@ export class CourseController {
           exerciseId: lesson.exerciseId ?? null,
         })),
       })),
+      ifMatch,
     );
   }
 
@@ -265,8 +268,9 @@ export class CourseController {
     @Param('id', ParseUUIDPipe) id: string,
     @Param('lessonId', ParseUUIDPipe) lessonId: string,
     @Body() dto: SaveLessonContentDto,
+    @Headers('if-match') ifMatch?: string,
   ) {
-    return this.courses.saveLessonContent(user, id, lessonId, dto);
+    return this.courses.saveLessonContent(user, id, lessonId, dto, ifMatch);
   }
 
   @Post(':id/submit')
@@ -292,6 +296,14 @@ export class CourseController {
     @Headers('authorization') authorization: string,
   ) {
     return this.courses.moderate(user, id, dto.decision, dto.reason ?? null, authorization, dto.expectedUpdatedAt);
+  }
+
+  @Post(':id/discard-revision')
+  @Roles('lecturer')
+  @ApiOperation({ summary: 'Bỏ bản sửa chưa duyệt, giữ đúng bản đang công khai' })
+  @ApiResponse({ status: 422, description: 'Không có bản sửa, hoặc đang chờ duyệt' })
+  discardRevision(@CurrentUser() user: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.courses.discardRevision(user, id);
   }
 
   @Post(':id/withdraw')

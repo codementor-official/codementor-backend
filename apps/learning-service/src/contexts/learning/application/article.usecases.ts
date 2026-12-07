@@ -50,6 +50,10 @@ export interface ArticleView {
   liveDuringReview: boolean;
   /** Bản công khai có thay đổi đã lưu mà chưa gửi duyệt lại. */
   editedSinceReview: boolean;
+  /** Có bản sửa chưa duyệt (học viên vẫn thấy bản đã duyệt). */
+  hasPendingRevision: boolean;
+  /** Lý do admin trả bản sửa gần nhất; `null` nếu chưa bị trả. */
+  revisionFeedback: string | null;
   authorName: string | null;
   tagName: string | null;
   publishedAt: string | null;
@@ -175,7 +179,10 @@ export class ArticleUseCases {
     const view = await this.toView(article);
     // Trang đọc công khai: bài đang sống là `published`, quy trình duyệt không lộ ra ngoài.
     if (article.isPublic) {
-      Object.assign(view, { status: 'published', liveDuringReview: false, editedSinceReview: false, rejectionReason: null });
+      Object.assign(view, {
+        status: 'published', liveDuringReview: false, editedSinceReview: false,
+        hasPendingRevision: false, revisionFeedback: null, rejectionReason: null,
+      });
     }
     return view;
   }
@@ -202,8 +209,11 @@ export class ArticleUseCases {
     return this.toView(created.value);
   }
 
-  async update(user: AuthenticatedUser, id: string, edit: ArticleEdit): Promise<ArticleView> {
+  async update(user: AuthenticatedUser, id: string, edit: ArticleEdit, expectedUpdatedAt?: string): Promise<ArticleView> {
     const article = await this.mustEdit(user, id);
+    // Studio gửi `If-Match` = `updatedAt` nó đang giữ: bản trên máy chủ đã đổi (tab khác, máy
+    // khác) thì từ chối thay vì lặng lẽ đè lên.
+    assertSameVersion(article.updatedAt, expectedUpdatedAt);
 
     if (edit.slug !== undefined && edit.slug !== article.slug) {
       if (await this.articles.existsBySlug(edit.slug)) {
@@ -223,8 +233,12 @@ export class ArticleUseCases {
     user: AuthenticatedUser,
     id: string,
     contentHtml: string,
+    expectedUpdatedAt?: string,
   ): Promise<ArticleView> {
     const article = await this.mustEdit(user, id);
+    // Studio gửi `If-Match` = `updatedAt` nó đang giữ: bản trên máy chủ đã đổi (tab khác, máy
+    // khác) thì từ chối thay vì lặng lẽ đè lên.
+    assertSameVersion(article.updatedAt, expectedUpdatedAt);
 
     // B-02: lọc trước khi lưu, bài viết render bằng dangerouslySetInnerHTML.
     if (article.isLockedForReview) {
@@ -265,6 +279,19 @@ export class ArticleUseCases {
   }
 
   /** Người viết rút bài khỏi hàng chờ. */
+  /** Bỏ bản sửa chưa duyệt — xem `CourseUseCases.discardRevision`. */
+  async discardRevision(user: AuthenticatedUser, id: string): Promise<ArticleView> {
+    const article = await this.mustEdit(user, id);
+    if (article.isLockedForReview) {
+      throw new BusinessRuleViolation('Bài viết đang chờ duyệt. Hủy gửi duyệt trước khi bỏ bản sửa.');
+    }
+    if (!article.stagesRevision) throw new BusinessRuleViolation('Bài viết không có bản sửa nào chưa duyệt.');
+    const live = (await this.articles.findById(id, { live: true }))!;
+    live.discardRevision();
+    await this.persist(live);
+    return this.toView(live);
+  }
+
   async withdraw(user: AuthenticatedUser, id: string): Promise<ArticleView> {
     const article = await this.mustEdit(user, id);
     const result = article.withdraw();
@@ -477,6 +504,8 @@ export class ArticleUseCases {
       removalRequested: article.removalRequested,
       liveDuringReview: article.liveDuringReview,
       editedSinceReview: article.editedSinceReview,
+      hasPendingRevision: article.stagesRevision,
+      revisionFeedback: article.revisionFeedback,
       authorName: described.authorName,
       tagName: described.tagName,
       publishedAt: article.publishedAt?.toISOString() ?? null,

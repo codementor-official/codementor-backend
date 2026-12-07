@@ -93,6 +93,10 @@ export interface CourseView {
   liveDuringReview: boolean;
   /** Bản công khai có thay đổi đã lưu mà chưa gửi duyệt lại. */
   editedSinceReview: boolean;
+  /** Có bản sửa chưa duyệt (học viên vẫn thấy bản đã duyệt). */
+  hasPendingRevision: boolean;
+  /** Lý do admin trả bản sửa gần nhất; `null` nếu chưa bị trả. */
+  revisionFeedback: string | null;
   /** Ghi chú tác giả gửi kèm lần duyệt đang chờ. Xem `Course.submitNote`. */
   submitNote: string | null;
   /** `true` khi lần gửi duyệt tới sẽ là gửi LẠI, tức là bắt buộc có ghi chú. */
@@ -124,6 +128,8 @@ function toView(course: Course, chapters?: StoredChapter[]): CourseView {
     removalRequested: course.removalRequested,
     liveDuringReview: course.liveDuringReview,
     editedSinceReview: course.editedSinceReview,
+    hasPendingRevision: course.stagesRevision,
+    revisionFeedback: course.revisionFeedback,
     submitNote: course.submitNote,
     requiresSubmitNote: course.requiresSubmitNote,
     publishedAt: course.publishedAt?.toISOString() ?? null,
@@ -269,6 +275,8 @@ export class CourseUseCases {
         status: course.isPublic ? 'published' : course.status,
         liveDuringReview: false,
         editedSinceReview: false,
+        hasPendingRevision: false,
+        revisionFeedback: null,
         rejectionReason: null,
         submitNote: null,
       });
@@ -310,8 +318,11 @@ export class CourseUseCases {
     return toView(course.value, []);
   }
 
-  async update(user: AuthenticatedUser, id: string, edit: CourseEdit): Promise<CourseView> {
+  async update(user: AuthenticatedUser, id: string, edit: CourseEdit, expectedUpdatedAt?: string): Promise<CourseView> {
     const course = await this.mustOwn(user, id);
+    // Studio gửi `If-Match` = `updatedAt` nó đang giữ: bản trên máy chủ đã đổi (tab khác, máy
+    // khác) thì từ chối thay vì lặng lẽ đè lên.
+    assertSameVersion(course.updatedAt, expectedUpdatedAt);
 
     if (edit.slug !== undefined && edit.slug !== course.slug) {
       if (await this.courses.existsBySlug(edit.slug)) {
@@ -337,8 +348,12 @@ export class CourseUseCases {
     user: AuthenticatedUser,
     id: string,
     chapters: ChapterDraft[],
+    expectedUpdatedAt?: string,
   ): Promise<CourseView> {
     const course = await this.mustOwn(user, id);
+    // Studio gửi `If-Match` = `updatedAt` nó đang giữ: bản trên máy chủ đã đổi (tab khác, máy
+    // khác) thì từ chối thay vì lặng lẽ đè lên.
+    assertSameVersion(course.updatedAt, expectedUpdatedAt);
     if (course.isLockedForReview) {
       throw new BusinessRuleViolation('Khóa học đang chờ duyệt. Hủy gửi duyệt trước khi sửa.');
     }
@@ -423,8 +438,12 @@ export class CourseUseCases {
     courseId: string,
     lessonId: string,
     content: LessonContent,
+    expectedUpdatedAt?: string,
   ): Promise<LessonContent> {
     const course = await this.mustOwn(user, courseId);
+    // Studio gửi `If-Match` = `updatedAt` nó đang giữ: bản trên máy chủ đã đổi (tab khác, máy
+    // khác) thì từ chối thay vì lặng lẽ đè lên.
+    assertSameVersion(course.updatedAt, expectedUpdatedAt);
     if (course.isLockedForReview) {
       throw new BusinessRuleViolation('Khóa học đang chờ duyệt. Hủy gửi duyệt trước khi sửa.');
     }
@@ -605,6 +624,22 @@ export class CourseUseCases {
     if (at < 0) return null;
     const filename = path.slice(at + marker.length);
     return /^[a-f0-9-]+\.[a-z0-9]+$/i.test(filename) ? prefix + filename : null;
+  }
+
+  /**
+   * Bỏ bản sửa chưa duyệt: ghi lại đúng bản học viên đang thấy. Không đụng giá nháp — giá có
+   * nút "Hủy giá mới" riêng.
+   */
+  async discardRevision(user: AuthenticatedUser, id: string): Promise<CourseView> {
+    const course = await this.mustOwn(user, id);
+    if (course.isLockedForReview) {
+      throw new BusinessRuleViolation('Khóa học đang chờ duyệt. Hủy gửi duyệt trước khi bỏ bản sửa.');
+    }
+    if (!course.stagesRevision) throw new BusinessRuleViolation('Khóa học không có bản sửa nào chưa duyệt.');
+    const live = (await this.courses.findById(id, { live: true }))!;
+    live.discardRevision();
+    await this.persist(live);
+    return this.get(user, id, { revision: true });
   }
 
   async withdraw(user: AuthenticatedUser, id: string): Promise<CourseView> {
