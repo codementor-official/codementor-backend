@@ -166,7 +166,10 @@ export class PrismaRoadmapRepository implements RoadmapRepository {
              ${filter.publishedOnly ? Prisma.sql`false` : Prisma.sql`(r.review_requested_at IS NOT NULL)`} AS "liveDuringReview",
              ${filter.publishedOnly ? Prisma.sql`false` : Prisma.sql`r.edited_since_review`} AS "editedSinceReview",
              r.estimated_hours AS "estimatedHours",
-             (SELECT count(*)::int FROM roadmap_courses rc WHERE rc.roadmap_id = r.id) AS "courseCount",
+             -- Danh mục công khai chỉ đếm khóa người mới còn học được.
+             (SELECT count(*)::int FROM roadmap_courses rc
+                ${filter.publishedOnly ? Prisma.sql`JOIN courses c ON c.id = rc.course_id AND c.status = 'published'` : Prisma.empty}
+               WHERE rc.roadmap_id = r.id) AS "courseCount",
              COALESCE((
                SELECT jsonb_agg(
                  jsonb_build_object('id', t.id, 'slug', t.slug::text, 'name', t.name, 'category', t.category)
@@ -215,12 +218,16 @@ export class PrismaRoadmapRepository implements RoadmapRepository {
       ORDER BY COUNT(DISTINCT r.id) DESC, t.name ASC`;
   }
 
-  async courseIdsByRoadmap(roadmapIds: string[]): Promise<Map<string, string[]>> {
+  async courseIdsByRoadmap(
+    roadmapIds: string[],
+    options: { publishedOnly?: boolean } = {},
+  ): Promise<Map<string, string[]>> {
     const result = new Map<string, string[]>(roadmapIds.map((id) => [id, []]));
     if (!roadmapIds.length) return result;
     const rows = await this.prisma.$queryRaw<{ roadmapId: string; courseId: string }[]>`
       SELECT rc.roadmap_id AS "roadmapId", rc.course_id AS "courseId"
       FROM roadmap_courses rc
+      ${options.publishedOnly ? Prisma.sql`JOIN courses c ON c.id = rc.course_id AND c.status = 'published'` : Prisma.empty}
       WHERE rc.roadmap_id IN (${Prisma.join(roadmapIds.map((id) => Prisma.sql`${id}::uuid`))})
       ORDER BY rc.roadmap_id, rc.position`;
     for (const row of rows) result.get(row.roadmapId)?.push(row.courseId);
@@ -236,6 +243,36 @@ export class PrismaRoadmapRepository implements RoadmapRepository {
       JOIN courses c ON c.id = rc.course_id
       WHERE rc.roadmap_id = ${roadmapId}::uuid
       ORDER BY rc.position`;
+  }
+
+  async listVisibleCourses(roadmapId: string, userId: string | null): Promise<RoadmapCourseItem[]> {
+    // `c.status = 'published'` cũng gồm khóa đang công khai chờ duyệt bản sửa (lưu là published +
+    // review_requested_at). Cùng điều kiện "còn quyền học" với fn_refresh_roadmap_progress (0062).
+    return this.prisma.$queryRaw<RoadmapCourseItem[]>`
+      SELECT rc.course_id AS "courseId",
+             (row_number() OVER (ORDER BY rc.position))::int AS position,
+             rc.is_optional AS "isOptional", c.title, c.slug::text AS slug,
+             (CASE WHEN c.status = 'published' THEN 'published' ELSE 'archived' END) AS status,
+             c.duration_hours AS "durationHours"
+      FROM roadmap_courses rc
+      JOIN courses c ON c.id = rc.course_id
+      WHERE rc.roadmap_id = ${roadmapId}::uuid
+        AND (c.status = 'published' OR EXISTS (
+              SELECT 1 FROM course_enrollments ce
+               WHERE ce.course_id = c.id AND ce.user_id = ${userId}::uuid AND ce.status <> 'dropped')
+            OR EXISTS (
+              SELECT 1 FROM course_access_grants g
+               WHERE g.course_id = c.id AND g.user_id = ${userId}::uuid AND g.revoked_at IS NULL))
+      ORDER BY rc.position`;
+  }
+
+  async activeLearnerExternalIds(roadmapId: string): Promise<string[]> {
+    const rows = await this.prisma.$queryRaw<{ externalId: string }[]>`
+      SELECT DISTINCT u.external_id AS "externalId"
+      FROM roadmap_enrollments re
+      JOIN users u ON u.id = re.user_id
+      WHERE re.roadmap_id = ${roadmapId}::uuid AND re.status <> 'dropped' AND u.external_id IS NOT NULL`;
+    return rows.map((row) => row.externalId);
   }
 
   async describeCourses(courses: RoadmapCourseInput[]): Promise<RoadmapCourseItem[]> {

@@ -1,5 +1,7 @@
 import type { InvalidInput, Result } from '@codementor/kernel';
 import type {
+  CourseUpdatedV1,
+  RoadmapUpdatedV1,
   AdminAnnouncementCreatedV1,
   AssignmentCreatedV1,
   AssignmentReminderV1,
@@ -197,6 +199,43 @@ export function fromAssignmentReminder(payload: AssignmentReminderV1): Draft {
       dueAt: payload.dueAt,
       reminderKind: payload.kind,
     },
+  });
+}
+
+/** Ghi chú thay đổi dài thì cắt, để câu thông báo còn đọc được trong chuông. */
+const CHANGE_NOTE_PREVIEW = 300;
+
+export function fromCourseUpdated(payload: CourseUpdatedV1, recipientExternalId: string): Draft {
+  const note = payload.changeNote?.trim();
+  const preview = note && note.length > CHANGE_NOTE_PREVIEW ? `${note.slice(0, CHANGE_NOTE_PREVIEW - 1)}…` : note;
+  return NotificationContent.create({
+    type: 'COURSE_UPDATED',
+    audienceType: 'USER',
+    audienceKey: recipientExternalId,
+    title: '📘 Khóa học bạn đang học vừa được cập nhật',
+    message: preview
+      ? `Khóa học ${quoted(payload.title)} vừa có bản mới. Giảng viên ghi chú: ${quoted(preview)}`
+      : `Khóa học ${quoted(payload.title)} vừa có bản mới. Mở khóa học để xem nội dung đã thay đổi.`,
+    referenceType: 'COURSE',
+    referenceId: payload.courseId,
+    actionLabel: 'Xem khóa học',
+    actionUrl: `/courses/${payload.courseId}`,
+    metadata: { slug: payload.slug },
+  });
+}
+
+export function fromRoadmapUpdated(payload: RoadmapUpdatedV1, recipientExternalId: string): Draft {
+  return NotificationContent.create({
+    type: 'ROADMAP_UPDATED',
+    audienceType: 'USER',
+    audienceKey: recipientExternalId,
+    title: '🧭 Lộ trình bạn đang học vừa được cập nhật',
+    message: `Lộ trình ${quoted(payload.title)} vừa có bản mới. Mở lộ trình để xem các khóa học hiện tại.`,
+    referenceType: 'ROADMAP',
+    referenceId: payload.roadmapId,
+    actionLabel: 'Xem lộ trình',
+    actionUrl: `/roadmaps/${payload.roadmapId}`,
+    metadata: { slug: payload.slug },
   });
 }
 

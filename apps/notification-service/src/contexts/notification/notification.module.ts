@@ -23,6 +23,8 @@ import {
   fromCoursePublished,
   fromExercisePublished,
   fromRoadmapPublished,
+  fromCourseUpdated,
+  fromRoadmapUpdated,
   fromWorkspaceJoinReviewed,
   fromWorkspaceMessage,
 } from './application/notification-content.factory';
@@ -111,6 +113,22 @@ export class NotificationModule implements OnModuleInit {
       )
       .on(TOPICS.COURSE_PUBLISHED, (payload, envelope) =>
         this.record.record(envelope, fromCoursePublished(payload)),
+      )
+      // Một message mang một lô người nhận: mỗi người một bản ghi, eventId riêng để giao lại
+      // message không sinh thông báo trùng — cùng cách với WORKSPACE_MESSAGE_CREATED.
+      .on(TOPICS.COURSE_UPDATED, async (payload, envelope) =>
+        Promise.all(
+          [...new Set(payload.recipientExternalIds)].map((externalId) =>
+            this.record.record({ ...envelope, eventId: `${envelope.eventId}:${externalId}` }, fromCourseUpdated(payload, externalId)),
+          ),
+        ).then(() => undefined),
+      )
+      .on(TOPICS.ROADMAP_UPDATED, async (payload, envelope) =>
+        Promise.all(
+          [...new Set(payload.recipientExternalIds)].map((externalId) =>
+            this.record.record({ ...envelope, eventId: `${envelope.eventId}:${externalId}` }, fromRoadmapUpdated(payload, externalId)),
+          ),
+        ).then(() => undefined),
       )
       .on(TOPICS.EXERCISE_PUBLISHED, (payload, envelope) =>
         this.record.record(envelope, fromExercisePublished(payload)),

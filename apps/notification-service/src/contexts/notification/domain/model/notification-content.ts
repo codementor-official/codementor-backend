@@ -14,6 +14,9 @@ export type NotificationType =
   | 'COURSE_PUBLISHED'
   | 'EXERCISE_PUBLISHED'
   | 'ROADMAP_PUBLISHED'
+  /** Bản sửa của khoá học/lộ trình bạn đang học vừa được duyệt — chỉ người đang học nhận. */
+  | 'COURSE_UPDATED'
+  | 'ROADMAP_UPDATED'
   | 'ARTICLE_PUBLISHED'
   | 'ADMIN_ANNOUNCEMENT'
   /** Giảng viên vừa gửi một nội dung đi duyệt — chỉ admin nhận. */

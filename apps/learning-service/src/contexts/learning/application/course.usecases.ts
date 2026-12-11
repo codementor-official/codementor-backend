@@ -39,6 +39,7 @@ import {
 } from '../domain/model/curriculum';
 import type { CurrentLevel } from '../domain/model/roadmap';
 import type { CatalogueTopicSummary } from '../domain/port/catalogue-topic';
+import { UPDATE_NOTICE_BATCH } from './update-notice';
 import {
   COURSE_REPOSITORY,
   LESSON_CONTENT_REPOSITORY,
@@ -767,6 +768,10 @@ export class CourseUseCases {
     // Chỉ lần công khai ĐẦU là "có khoá mới" với người học — cùng luật `firstPublish` của bài
     // viết. Duyệt bản cập nhật, hay duyệt lại sau khi từ chối/gỡ, thì học viên đã thấy khoá này.
     const firstPublish = entity.publishedAt === null;
+    // Duyệt bản sửa của khoá đang công khai: người đang học nhận bản mới ngay, nên báo họ kèm ghi
+    // chú tác giả đã viết lúc gửi duyệt. Đọc trước `moderate` vì sau đó ghi chú bị xoá.
+    const revisionApproved = decision === 'approve' && !firstPublish && entity.liveDuringReview;
+    const changeNote = entity.submitNote;
     const moderated = entity.moderate(decision, reason);
     if (moderated.isFail) throw moderated.error;
 
@@ -784,6 +789,7 @@ export class CourseUseCases {
     if (decision === 'approve' && firstPublish) {
       await this.announcePublished(entity);
     }
+    if (revisionApproved) await this.announceUpdated(entity, changeNote);
     await this.announceModerated(entity, decision, reason, {
       displayName: user.displayName,
       externalId: user.externalId,
@@ -822,6 +828,27 @@ export class CourseUseCases {
    * đánh đổi đúng ở đây; muốn đảm bảo không mất message thì đổi sang `OUTBOX_EVENT_BUS`,
    * vốn ghi cùng transaction với dữ liệu nghiệp vụ.
    */
+  /**
+   * Báo người đang học rằng khoá vừa có bản mới, kèm ghi chú thay đổi của tác giả. Chia lô để một
+   * message không phình theo số học viên; lỗi Kafka chỉ ghi log, như `announcePublished`.
+   */
+  private async announceUpdated(course: Course, changeNote: string | null): Promise<void> {
+    try {
+      const recipients = await this.courses.activeLearnerExternalIds(course.id);
+      for (let i = 0; i < recipients.length; i += UPDATE_NOTICE_BATCH) {
+        await this.eventBus.publish(TOPICS.COURSE_UPDATED, {
+          courseId: course.id,
+          slug: course.slug,
+          title: course.title,
+          changeNote,
+          recipientExternalIds: recipients.slice(i, i + UPDATE_NOTICE_BATCH),
+        });
+      }
+    } catch (error) {
+      this.logger.error(`không phát được ${TOPICS.COURSE_UPDATED} cho ${course.id}`, error as Error);
+    }
+  }
+
   private async announcePublished(course: Course): Promise<void> {
     try {
       await this.eventBus.publish(TOPICS.COURSE_PUBLISHED, {
