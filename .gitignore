@@ -22,3 +22,4 @@ content-cleanup-plan.*.json
 
 # Article covers are rendered by scripts/article-covers.mjs and live on S3.
 content/articles/covers/
+.deployed-sha
