@@ -235,6 +235,15 @@ export class PrismaCourseRepository implements CourseRepository {
       ORDER BY COUNT(DISTINCT c.id) DESC, t.name ASC`;
   }
 
+  async activeLearnerExternalIds(courseId: string): Promise<string[]> {
+    const rows = await this.prisma.$queryRaw<{ externalId: string }[]>`
+      SELECT DISTINCT u.external_id AS "externalId"
+      FROM course_enrollments ce
+      JOIN users u ON u.id = ce.user_id
+      WHERE ce.course_id = ${courseId}::uuid AND ce.status <> 'dropped' AND u.external_id IS NOT NULL`;
+    return rows.map((row) => row.externalId);
+  }
+
   async authorNameOf(userId: string): Promise<string | null> {
     const rows = await this.prisma.$queryRaw<{ displayName: string | null }[]>`
       SELECT display_name AS "displayName" FROM users WHERE id = ${userId}::uuid`;

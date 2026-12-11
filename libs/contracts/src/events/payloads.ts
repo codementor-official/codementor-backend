@@ -252,6 +252,24 @@ export interface RoadmapPublishedV1 {
   title: string;
 }
 
+/** Bản sửa của khoá đang công khai vừa được duyệt. Một lô người nhận — xem `TOPICS.COURSE_UPDATED`. */
+export interface CourseUpdatedV1 {
+  courseId: string;
+  slug: string;
+  title: string;
+  /** Ghi chú tác giả viết lúc gửi duyệt lại ("đã sửa gì"); `null` nếu không có. */
+  changeNote: string | null;
+  recipientExternalIds: string[];
+}
+
+/** Bản sửa của lộ trình đang công khai vừa được duyệt. Một lô người nhận. */
+export interface RoadmapUpdatedV1 {
+  roadmapId: string;
+  slug: string;
+  title: string;
+  recipientExternalIds: string[];
+}
+
 /** Phát khi admin bấm đăng, và chỉ ở lần đầu tiên. */
 export interface ArticlePublishedV1 {
   articleId: string;
@@ -530,6 +548,8 @@ export interface TopicPayloadMap {
   [TOPICS.COURSE_COMPLETED]: CourseCompletedV1;
   [TOPICS.COURSE_PUBLISHED]: CoursePublishedV1;
   [TOPICS.ROADMAP_PUBLISHED]: RoadmapPublishedV1;
+  [TOPICS.COURSE_UPDATED]: CourseUpdatedV1;
+  [TOPICS.ROADMAP_UPDATED]: RoadmapUpdatedV1;
   [TOPICS.ARTICLE_PUBLISHED]: ArticlePublishedV1;
 
   [TOPICS.CONTENT_REVIEW_REQUESTED]: ContentReviewRequestedV1;

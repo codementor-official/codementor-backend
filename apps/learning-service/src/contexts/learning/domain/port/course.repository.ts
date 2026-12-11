@@ -65,6 +65,8 @@ export interface CourseListItem {
  */
 export interface AuthorNameLookup {
   authorNameOf(userId: string): Promise<string | null>;
+  /** Keycloak `sub` của người đang học khóa này (ghi danh chưa bỏ) — để báo bản cập nhật. */
+  activeLearnerExternalIds(courseId: string): Promise<string[]>;
 }
 
 export interface StoredLesson {

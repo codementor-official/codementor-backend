@@ -43,6 +43,13 @@ export const TOPICS = {
   COURSE_PUBLISHED: 'evt.course.published.v1',
   ROADMAP_PUBLISHED: 'evt.roadmap.published.v1',
   /**
+   * Bản sửa của khoá học/lộ trình ĐANG CÔNG KHAI vừa được duyệt — người đang học nhận bản mới
+   * ngay. Mang sẵn danh sách người nhận (Keycloak `sub`), chia lô ở bên phát; notification-service
+   * không đọc bảng ghi danh của learning-service.
+   */
+  COURSE_UPDATED: 'evt.course.updated.v1',
+  ROADMAP_UPDATED: 'evt.roadmap.updated.v1',
+  /**
    * Bài viết biên tập — thứ mà yêu cầu gọi là "post". Hệ thống đã gọi nó là `article`
    * từ bảng `articles` tới route `/articles/[slug]` bên client, nên giữ nguyên tên đó.
    *
@@ -150,6 +157,8 @@ export const PARTITION_KEY: Record<TopicName, string> = {
   // chính tài nguyên để hai lần duyệt cùng một khoá học giữ đúng thứ tự.
   [TOPICS.COURSE_PUBLISHED]: 'courseId',
   [TOPICS.ROADMAP_PUBLISHED]: 'roadmapId',
+  [TOPICS.COURSE_UPDATED]: 'courseId',
+  [TOPICS.ROADMAP_UPDATED]: 'roadmapId',
   [TOPICS.ARTICLE_PUBLISHED]: 'articleId',
   // Khoá theo chính nội dung: hai quyết định liên tiếp trên cùng một bài phải tới đúng thứ tự.
   [TOPICS.CONTENT_REVIEW_REQUESTED]: 'contentId',

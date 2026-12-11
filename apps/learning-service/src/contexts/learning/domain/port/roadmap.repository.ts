@@ -99,8 +99,20 @@ export interface RoadmapRepository {
   list(filter: RoadmapListFilter): Promise<RoadmapListItem[]>;
   listTopics(): Promise<CatalogueTopicSummary[]>;
   listCourses(roadmapId: string): Promise<RoadmapCourseItem[]>;
-  /** Id khóa học của nhiều lộ trình trong một truy vấn — để tính giá cho cả trang danh mục. */
-  courseIdsByRoadmap(roadmapIds: string[]): Promise<Map<string, string[]>>;
+  /**
+   * Danh sách khóa mà MỘT người học thấy trong lộ trình: khóa đang công khai, cộng những khóa đã
+   * rời `published` mà người đó vẫn còn quyền học (ghi danh chưa bỏ hoặc quyền truy cập chưa
+   * thu hồi). `position` đánh lại 1..n theo thứ tự còn lại; khóa không công khai mang `archived`.
+   * `userId: null` (khách) chỉ thấy khóa đang công khai.
+   */
+  listVisibleCourses(roadmapId: string, userId: string | null): Promise<RoadmapCourseItem[]>;
+  /**
+   * Id khóa học của nhiều lộ trình trong một truy vấn — để tính giá cho cả trang danh mục.
+   * `publishedOnly`: bỏ khóa không còn công khai, vì người mua không mua được khóa đó.
+   */
+  courseIdsByRoadmap(roadmapIds: string[], options?: { publishedOnly?: boolean }): Promise<Map<string, string[]>>;
+  /** Keycloak `sub` của người đang học lộ trình (ghi danh chưa bỏ) — để báo bản cập nhật. */
+  activeLearnerExternalIds(roadmapId: string): Promise<string[]>;
   /** Thông tin hiển thị cho một danh sách khóa học chưa ghi (bản chờ duyệt), giữ thứ tự. */
   describeCourses(courses: RoadmapCourseInput[]): Promise<RoadmapCourseItem[]>;
   /**

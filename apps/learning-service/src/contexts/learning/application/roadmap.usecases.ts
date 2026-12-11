@@ -37,6 +37,7 @@ import {
 } from '../domain/port/roadmap.repository';
 import { toRoadmapView, type RoadmapView } from './roadmap-view';
 import { summarizePricing } from './roadmap-pricing';
+import { UPDATE_NOTICE_BATCH } from './update-notice';
 import { CommerceAccessService } from '../../commerce/application/commerce-access.service';
 import type { CatalogueTopicSummary } from '../domain/port/catalogue-topic';
 
@@ -85,9 +86,12 @@ export class RoadmapUseCases {
     private readonly access: CommerceAccessService,
   ) {}
 
-  /** Giá của từng lộ trình, cùng nguồn `offers()` mà danh mục khóa học dùng. */
-  private async pricing(roadmapIds: string[]): Promise<Map<string, RoadmapPricing>> {
-    const courseIds = await this.roadmaps.courseIdsByRoadmap(roadmapIds);
+  /**
+   * Giá của từng lộ trình, cùng nguồn `offers()` mà danh mục khóa học dùng. `publishedOnly` cho mọi
+   * màn hình phía người học: khóa đã gỡ không mua được nữa nên không được cộng vào tổng.
+   */
+  private async pricing(roadmapIds: string[], publishedOnly: boolean): Promise<Map<string, RoadmapPricing>> {
+    const courseIds = await this.roadmaps.courseIdsByRoadmap(roadmapIds, { publishedOnly });
     const offers = await this.access.offers([...new Set([...courseIds.values()].flat())]);
     return new Map(
       [...courseIds].map(([roadmapId, ids]) => [roadmapId, summarizePricing(ids, offers)]),
@@ -140,7 +144,7 @@ export class RoadmapUseCases {
       limit,
       cursor: query.cursor ? (decodeCursor(query.cursor) ?? undefined) : undefined,
     });
-    const pricing = await this.pricing(rows.map((row) => row.id));
+    const pricing = await this.pricing(rows.map((row) => row.id), 'publishedOnly' in scope);
     return toPage(
       rows.map((row) => ({ ...row, pricing: pricing.get(row.id) ?? summarizePricing([], new Map()) })),
       limit,
@@ -178,9 +182,13 @@ export class RoadmapUseCases {
     ) {
       throw new NotFound('Lộ trình', id);
     }
+    // Người học chỉ thấy khóa còn học được: khóa bị gỡ/trả về sửa sau khi lộ trình công khai vẫn
+    // nằm trong `roadmap_courses`, nhưng người chưa có quyền bấm vào chỉ gặp 404.
     const [courses, pricing] = await Promise.all([
-      this.courses(roadmap),
-      this.pricing([id]),
+      manager
+        ? this.courses(roadmap)
+        : this.roadmaps.listVisibleCourses(id, user.actorType === 'human' ? (user.id ?? null) : null),
+      this.pricing([id], !manager),
     ]);
     const view = toRoadmapView(roadmap, courses);
     // Người học không thấy quy trình duyệt — cùng luật với `CourseUseCases.get`.
@@ -435,10 +443,13 @@ export class RoadmapUseCases {
     assertSameVersion(entity.updatedAt, expectedUpdatedAt);
     // Chỉ lần công khai đầu mới là "có lộ trình mới" — xem `CourseUseCases.moderate`.
     const firstPublish = entity.publishedAt === null;
+    // Duyệt bản sửa của lộ trình đang công khai: người đang học nhận bản mới ngay, nên báo họ.
+    const revisionApproved = decision === 'approve' && !firstPublish && entity.liveDuringReview;
     const moderated = entity.moderate(decision, reason);
     if (moderated.isFail) throw moderated.error;
 
     await this.roadmaps.save(entity);
+    if (revisionApproved) await this.announceUpdated(entity);
 
     // Chỉ `approve` mới là "lộ trình mới ra mắt" — xem ghi chú ở CourseUseCases.moderate.
     if (decision === 'approve' && firstPublish) {
@@ -460,6 +471,26 @@ export class RoadmapUseCases {
       externalId: user.externalId,
     });
     return toRoadmapView(entity, await this.courses(entity));
+  }
+
+  /**
+   * Báo người đang học rằng lộ trình vừa có bản mới. Chia lô để một message không phình theo số
+   * người học; lỗi Kafka chỉ ghi log — cùng đánh đổi với `announceModerated`.
+   */
+  private async announceUpdated(roadmap: Roadmap): Promise<void> {
+    try {
+      const recipients = await this.roadmaps.activeLearnerExternalIds(roadmap.id);
+      for (let i = 0; i < recipients.length; i += UPDATE_NOTICE_BATCH) {
+        await this.eventBus.publish(TOPICS.ROADMAP_UPDATED, {
+          roadmapId: roadmap.id,
+          slug: roadmap.slug,
+          title: roadmap.title,
+          recipientExternalIds: recipients.slice(i, i + UPDATE_NOTICE_BATCH),
+        });
+      }
+    } catch (error) {
+      this.logger.error(`không phát được ${TOPICS.ROADMAP_UPDATED} cho ${roadmap.id}`, error as Error);
+    }
   }
 
   /** Báo riêng cho tác giả — xem ghi chú cùng tên ở `CourseUseCases`. */
