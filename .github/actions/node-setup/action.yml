@@ -1,0 +1,20 @@
+name: Node setup
+description: Checkout-sau; cài node, khôi phục node_modules theo lockfile (chỉ npm ci khi cache miss), generate Prisma client.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+        cache: npm
+    - id: nm
+      uses: actions/cache@v4
+      with:
+        path: node_modules
+        key: node-modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json') }}
+    - if: steps.nm.outputs.cache-hit != 'true'
+      shell: bash
+      run: npm ci
+    # Client Prisma phải có trước khi tsc/jest chạm vào @prisma/client.
+    - shell: bash
+      run: npx prisma generate

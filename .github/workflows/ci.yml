@@ -1,5 +1,8 @@
 name: CI
 
+# Mỗi job chỉ chạy khi file nó phụ thuộc đổi (job `changes`). Không dùng `paths-ignore` ở trigger:
+# workflow không chạy thì check bắt buộc treo "pending" mãi. Thay vào đó `ci-ok` luôn chạy và
+# là check duy nhất cần đặt làm bắt buộc ở branch protection.
 on:
   pull_request:
   push:
@@ -13,10 +16,82 @@ permissions:
   contents: read
 
 jobs:
-  node:
-    name: Lint, test, build (NestJS)
+  changes:
+    name: Detect changes
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      nest: ${{ steps.f.outputs.nest }}
+      ai: ${{ steps.f.outputs.ai }}
+      judge: ${{ steps.f.outputs.judge }}
+      judge_images: ${{ steps.f.outputs.judge_images }}
+      docker: ${{ steps.f.outputs.docker }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: f
+        with:
+          filters: |
+            nest:
+              - 'apps/core-service/**'
+              - 'apps/learning-service/**'
+              - 'apps/exercise-service/**'
+              - 'apps/workspace-service/**'
+              - 'apps/submission-service/**'
+              - 'apps/realtime-service/**'
+              - 'apps/notification-service/**'
+              - 'apps/recommendation-service/**'
+              - 'libs/**'
+              - 'prisma/**'
+              - 'package.json'
+              - 'package-lock.json'
+              - 'tsconfig*.json'
+              - 'nest-cli.json'
+              - 'jest.config.js'
+              - 'eslint.config.mjs'
+              - '.github/actions/node-setup/**'
+              - '.github/workflows/ci.yml'
+            ai:
+              - 'apps/ai-service/**'
+              - '.github/workflows/ci.yml'
+            judge:
+              - 'apps/judge-service/**'
+              - '.github/workflows/ci.yml'
+            judge_images:
+              - 'apps/judge-service/docker/**'
+              - 'apps/judge-service/scripts/build-images.sh'
+            docker:
+              - 'Dockerfile'
+              - '.dockerignore'
+              - 'package.json'
+              - 'package-lock.json'
+              - 'prisma/**'
+              - 'apps/ai-service/Dockerfile'
+              - 'apps/ai-service/pyproject.toml'
+              - 'apps/ai-service/uv.lock'
+              - '.github/workflows/ci.yml'
+
+  # Ba job Node chạy song song; mỗi job khôi phục node_modules từ cache (~10s thay vì npm ci ~60s).
+  lint:
+    name: Lint (NestJS)
+    needs: changes
+    if: needs.changes.outputs.nest == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/node-setup
+      - run: npm run lint
+
+  test:
+    name: Test (NestJS)
+    needs: changes
+    if: needs.changes.outputs.nest == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       # Giá trị giả cho validate env lúc nạp module; test không chạm DB thật.
       DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
@@ -26,44 +101,87 @@ jobs:
       KEYCLOAK_USER_SERVICE_CLIENT_SECRET: ci-not-a-secret
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      # Client Prisma phải có trước khi tsc/jest chạm vào @prisma/client.
-      - run: npx prisma generate
-      - run: npm run lint
+      - uses: ./.github/actions/node-setup
       - run: npm test
-      - run: npm run build:all
 
-  python:
-    name: ${{ matrix.service }} (ruff, pytest)
+  build:
+    name: Build (NestJS)
+    needs: changes
+    if: needs.changes.outputs.nest == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        service: [ai-service, judge-service]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/node-setup
+      # Build song song: mỗi app ghi vào outDir riêng (tsbuildinfo nằm trong outDir) nên không đụng nhau.
+      # Danh sách phải khớp script `build:all` trong package.json.
+      - run: |
+          printf '%s\n' core learning exercise workspace submission realtime notification recommendation \
+            | xargs -P4 -I{} npx --no-install nest build {}-service
+
+  ai-service:
+    name: ai-service (ruff, pytest)
+    needs: changes
+    if: needs.changes.outputs.ai == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
-        working-directory: apps/${{ matrix.service }}
+        working-directory: apps/ai-service
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
-          cache-dependency-glob: apps/${{ matrix.service }}/uv.lock
+          cache-dependency-glob: apps/ai-service/uv.lock
       - run: uv sync --locked
       - run: uv run ruff check .
-      # judge chấm bài trong container; test cần image sandbox (runner có sẵn Docker).
-      - if: matrix.service == 'judge-service'
-        run: ./scripts/build-images.sh
-      # ponytail: test_memory_exceeded phụ thuộc cgroup của máy; trên runner trả 'timeout'. Bỏ qua tới khi có cách đo ổn định.
-      - run: uv run pytest ${{ matrix.service == 'judge-service' && '--deselect tests/test_grading_docker.py::test_memory_exceeded_is_not_reported_as_runtime_error' || '' }}
+      - run: uv run pytest
 
+  judge-service:
+    name: judge-service (ruff, pytest)
+    needs: changes
+    if: needs.changes.outputs.judge == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/judge-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: apps/judge-service/uv.lock
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      # Test chấm bài chạy trong container, cần 6 image sandbox. Dựng mất ~60s nên lưu tar vào cache,
+      # khoá theo nội dung docker/ + script; chỉ dựng lại khi chúng đổi.
+      - id: runner-images
+        uses: actions/cache@v4
+        with:
+          path: ~/runner-images
+          key: judge-runner-images-${{ hashFiles('apps/judge-service/docker/**', 'apps/judge-service/scripts/build-images.sh') }}
+      - name: Nạp image sandbox từ cache
+        if: steps.runner-images.outputs.cache-hit == 'true'
+        run: for f in ~/runner-images/*.tar; do docker load -i "$f"; done
+      - name: Dựng image sandbox
+        if: steps.runner-images.outputs.cache-hit != 'true'
+        run: |
+          ./scripts/build-images.sh
+          mkdir -p ~/runner-images
+          for i in $(docker images --format '{{.Repository}}:{{.Tag}}' 'codementor-runner-*'); do
+            docker save "$i" -o ~/runner-images/"${i//[:\/]/_}".tar
+          done
+      # ponytail: test_memory_exceeded phụ thuộc cgroup của máy; trên runner trả 'timeout'. Bỏ qua tới khi có cách đo ổn định.
+      - run: uv run pytest --deselect tests/test_grading_docker.py::test_memory_exceeded_is_not_reported_as_runtime_error
+
+  # Chỉ dựng image khi thứ ảnh hưởng tới image đổi (Dockerfile, lockfile, prisma). Lỗi biên dịch code
+  # đã có job `build`; image thật được dựng lúc deploy (scripts/deploy-ec2.sh).
   docker:
     name: Docker image builds
+    needs: changes
+    if: needs.changes.outputs.docker == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -83,3 +201,14 @@ jobs:
           push: false
           cache-from: type=gha,scope=ai
           cache-to: type=gha,scope=ai,mode=max
+
+  # Check bắt buộc duy nhất: xanh khi mọi job cần thiết xanh hoặc bị bỏ qua có chủ đích.
+  ci-ok:
+    name: CI OK
+    if: always()
+    needs: [changes, lint, test, build, ai-service, judge-service, docker]
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo '${{ toJSON(needs) }}' | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          ! echo '${{ toJSON(needs) }}' | jq -e '[.[] | .result] | any(. == "failure" or . == "cancelled")' >/dev/null
