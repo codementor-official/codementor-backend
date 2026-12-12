@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 import { AlreadyExists, BusinessRuleViolation, NotAuthorized, NotFound, QuotaExceeded } from '@codementor/kernel';
 import { TOPICS } from '@codementor/contracts';
 import { EVENT_BUS, type EventBus } from '@codementor/messaging';
+import { ObjectStorageService } from '@codementor/platform';
 import {
   assertCanManageWorkspace,
   assertConfigurableRole,
@@ -58,6 +59,7 @@ export class WorkspaceService {
     @Inject(WORKSPACE_REPOSITORY) private readonly workspaces: WorkspaceRepository,
     @Inject(WORKSPACE_QUOTA_REPOSITORY) private readonly quota: WorkspaceQuotaRepository,
     @Inject(EVENT_BUS) private readonly events: EventBus,
+    private readonly storage: ObjectStorageService,
   ) {}
 
   async list(userId: string, query: ListWorkspacesQueryDto) {
@@ -253,6 +255,27 @@ export class WorkspaceService {
     const workspace = await this.requireOwner(userId, slug);
     await this.workspaces.update(workspace.id, { status: 'archived' });
     return { archived: true };
+  }
+  async restore(userId: string, slug: string) {
+    const workspace = await this.requireOwnerAnyStatus(userId, slug);
+    if (workspace.status === 'active') return { restored: true };
+    await this.workspaces.restore(workspace.id, workspace.ownerId, (snapshot) =>
+      assertWithinQuota(groupSlotProblem(snapshot.entitlements, snapshot.usage)),
+    );
+    return { restored: true };
+  }
+  async remove(userId: string, slug: string) {
+    const workspace = await this.requireOwnerAnyStatus(userId, slug);
+    const keys = await this.workspaces.remove(workspace.id);
+    // After commit: a failed object delete leaves an orphan file, never a broken group.
+    for (const key of new Set(keys)) {
+      try {
+        if (!(await this.quota.isDocumentKeyInUse(key))) await this.storage.deleteObject(key);
+      } catch (error) {
+        this.logger.warn(`Could not delete ${key} of removed workspace ${workspace.id}: ${(error as Error).message}`);
+      }
+    }
+    return { deleted: true };
   }
   async rotateInviteCode(userId: string, slug: string) {
     const workspace = await this.requireOwner(userId, slug);
@@ -692,6 +715,16 @@ export class WorkspaceService {
   private async requireActive(slug: string) {
     const workspace = await this.workspaces.findActiveBySlug(slug);
     if (!workspace) throw new NotFound('Không tìm thấy nhóm học tập');
+    return workspace;
+  }
+  private async requireOwnerAnyStatus(userId: string, slug: string) {
+    const workspace = await this.workspaces.findBySlug(slug);
+    if (!workspace) throw new NotFound('Không tìm thấy nhóm học tập');
+    // Members of an archived group must not learn it still exists.
+    if (workspace.ownerId !== userId) {
+      if (workspace.status !== 'active') throw new NotFound('Không tìm thấy nhóm học tập');
+      assertCanManageWorkspace('member');
+    }
     return workspace;
   }
   private async requireOwner(userId: string, slug: string) {

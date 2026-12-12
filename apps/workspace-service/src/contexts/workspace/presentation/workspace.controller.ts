@@ -486,6 +486,18 @@ export class WorkspaceController {
     return this.workspaces.archive(requireHumanId(user), slug);
   }
 
+  @Post(':slug/restore')
+  @ApiOperation({ summary: 'Khôi phục nhóm đã lưu trữ (chủ nhóm)' })
+  restore(@CurrentUser() user: AuthenticatedUser, @Param('slug') slug: string) {
+    return this.workspaces.restore(requireHumanId(user), slug);
+  }
+
+  @Delete(':slug')
+  @ApiOperation({ summary: 'Xoá vĩnh viễn nhóm (chủ nhóm)' })
+  remove(@CurrentUser() user: AuthenticatedUser, @Param('slug') slug: string) {
+    return this.workspaces.remove(requireHumanId(user), slug);
+  }
+
   @Post(':slug/invite-code/rotate')
   @ApiOperation({ summary: 'Xoay mã mời của nhóm' })
   rotateInviteCode(@CurrentUser() user: AuthenticatedUser, @Param('slug') slug: string) {
