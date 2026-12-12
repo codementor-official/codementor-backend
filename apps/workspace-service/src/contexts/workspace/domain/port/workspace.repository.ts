@@ -94,7 +94,7 @@ export interface WorkspaceJoinRequestRecord {
 }
 export interface WorkspaceListFilter {
   ids?: string[];
-  scope?: 'all' | 'mine' | 'owned' | 'joined' | 'public' | 'discover';
+  scope?: 'all' | 'mine' | 'owned' | 'joined' | 'public' | 'discover' | 'archived';
   q?: string;
   topic?: string;
   page: number;
@@ -151,6 +151,12 @@ export interface WorkspaceRepository {
   isPlatformAdmin(userId: string): Promise<boolean>;
   findActiveBySlug(slug: string): Promise<WorkspaceRecord | null>;
   findActiveByInviteCode(inviteCode: string): Promise<WorkspaceRecord | null>;
+  /** Any status — the owner restores or deletes an archived group by slug. */
+  findBySlug(slug: string): Promise<WorkspaceRecord | null>;
+  /** `guard` runs under the owner's quota lock: a restored group takes a plan slot again. */
+  restore(id: string, ownerId: string, guard: QuotaGuard): Promise<void>;
+  /** Deletes the group and everything under it; returns the storage keys its documents used. */
+  remove(id: string): Promise<string[]>;
   /** `guard` runs under the owner's quota lock, before anything is written. */
   create(
     input: {

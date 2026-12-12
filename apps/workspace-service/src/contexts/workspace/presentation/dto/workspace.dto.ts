@@ -25,6 +25,8 @@ export const WORKSPACE_SCOPES = [
   'joined',
   'public',
   'discover',
+  // Groups the user owns and archived: the only place an owner can restore or delete them.
+  'archived',
 ] as const;
 export const WORKSPACE_ROLES = ['deputy', 'member'] as const;
 export const WORKSPACE_PERMISSIONS = [

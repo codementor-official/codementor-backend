@@ -67,6 +67,10 @@ export class PrismaWorkspaceRepository implements WorkspaceRepository {
         // disappear just because the current user is already a member.
         where.privacy = workspace_privacy.public;
         break;
+      case 'archived':
+        where.status = group_status.archived;
+        where.group_members = { some: { ...membership, role: group_role.owner } };
+        break;
       case 'all':
         where.OR = [{ privacy: workspace_privacy.public }, { group_members: { some: membership } }];
         break;
@@ -325,6 +329,28 @@ export class PrismaWorkspaceRepository implements WorkspaceRepository {
   async findActiveBySlug(slug: string) {
     const row = await this.prisma.study_groups.findUnique({ where: { slug } });
     return row?.status === group_status.active ? this.toWorkspace(row) : null;
+  }
+  async findBySlug(slug: string) {
+    const row = await this.prisma.study_groups.findUnique({ where: { slug } });
+    return row ? this.toWorkspace(row) : null;
+  }
+  async restore(id: string, ownerId: string, guard: QuotaGuard) {
+    await this.prisma.$transaction(async (tx) => {
+      guard(await lockOwnerQuota(tx, ownerId));
+      await tx.study_groups.update({ where: { id }, data: { status: group_status.active } });
+    });
+  }
+  async remove(id: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const documents = await tx.group_documents.findMany({
+        where: { group_id: id, storage_key: { not: null } },
+        select: { storage_key: true },
+      });
+      // Every group table cascades from study_groups; group-private exercises stay because
+      // submissions reference them (RESTRICT) and they are unreachable once the link is gone.
+      await tx.study_groups.delete({ where: { id } });
+      return documents.map((row) => row.storage_key as string);
+    });
   }
   async findActiveByInviteCode(inviteCode: string) {
     const row = await this.prisma.study_groups.findUnique({ where: { invite_code: inviteCode } });

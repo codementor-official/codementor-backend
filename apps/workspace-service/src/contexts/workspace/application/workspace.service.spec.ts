@@ -3,6 +3,7 @@ import type { OwnerEntitlements, OwnerUsage } from '../domain/model/workspace-qu
 import { WorkspaceService } from './workspace.service';
 
 jest.mock('@codementor/messaging', () => ({ EVENT_BUS: Symbol('EVENT_BUS') }));
+jest.mock('@codementor/platform', () => ({ ObjectStorageService: class {} }));
 
 const free: OwnerEntitlements = {
   source: 'free',
@@ -32,6 +33,11 @@ function setup(usage: OwnerUsage, activeMembers = 10) {
     findUserByHandle: jest.fn().mockResolvedValue({ id: userId }),
     recordActivity: jest.fn(),
     createMember: jest.fn(),
+    findBySlug: jest.fn().mockResolvedValue({ ...group, status: 'archived' }),
+    restore: jest.fn(async (_id: string, _owner: string, guard: (s: unknown) => void) => {
+      guard({ entitlements: free, usage });
+    }),
+    remove: jest.fn().mockResolvedValue(['workspaces/g/a.pdf', 'workspaces/g/shared.pdf', 'workspaces/g/a.pdf']),
   };
   const quota = {
     snapshot: jest.fn().mockResolvedValue({ entitlements: free, usage }),
@@ -45,9 +51,11 @@ function setup(usage: OwnerUsage, activeMembers = 10) {
       guard({ entitlements: free, usage }, { members: activeMembers, storedBytes: 0 });
       return { id: 'offer', groupId: group.id, toMembershipId: 'm2' };
     }),
+    isDocumentKeyInUse: jest.fn(async (key: string) => key.endsWith('shared.pdf')),
   };
-  const service = new WorkspaceService(workspaces as never, quota as never, { publish: jest.fn() } as never);
-  return { service, workspaces, quota };
+  const storage = { deleteObject: jest.fn() };
+  const service = new WorkspaceService(workspaces as never, quota as never, { publish: jest.fn() } as never, storage as never);
+  return { service, workspaces, quota, storage };
 }
 
 describe('WorkspaceService plan limits', () => {
@@ -96,5 +104,28 @@ describe('WorkspaceService plan limits', () => {
   it('re-checks the recipient on acceptance, after their usage may have changed', async () => {
     const { service } = setup({ ownedGroups: 1, storedBytes: 0, reservedBytes: 0 }, 5);
     await expect(service.acceptTransfer(userId, 'g', 'offer')).rejects.toMatchObject({ code: 'WORKSPACE_GROUP_LIMIT_REACHED' });
+  });
+});
+
+describe('WorkspaceService archive lifecycle', () => {
+  it('restores an archived group only while the plan has a free group slot', async () => {
+    const { service, workspaces } = setup({ ownedGroups: 1, storedBytes: 0, reservedBytes: 0 });
+    await expect(service.restore(ownerId, 'g')).rejects.toMatchObject({ code: 'WORKSPACE_GROUP_LIMIT_REACHED' });
+    expect(workspaces.restore).toHaveBeenCalledTimes(1);
+    const free = setup({ ownedGroups: 0, storedBytes: 0, reservedBytes: 0 });
+    await expect(free.service.restore(ownerId, 'g')).resolves.toEqual({ restored: true });
+  });
+
+  it('hides an archived group from anyone but its owner', async () => {
+    const { service, workspaces } = setup({ ownedGroups: 0, storedBytes: 0, reservedBytes: 0 });
+    await expect(service.remove(userId, 'g')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(service.restore(userId, 'g')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    expect(workspaces.remove).not.toHaveBeenCalled();
+  });
+
+  it('deletes the group, then each stored file once unless another document still uses it', async () => {
+    const { service, storage } = setup({ ownedGroups: 0, storedBytes: 0, reservedBytes: 0 });
+    await expect(service.remove(ownerId, 'g')).resolves.toEqual({ deleted: true });
+    expect(storage.deleteObject.mock.calls).toEqual([['workspaces/g/a.pdf']]);
   });
 });
