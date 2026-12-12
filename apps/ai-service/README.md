@@ -23,7 +23,7 @@ Read the same **codementor-backend/.env** as the Node services:
 ~~~dotenv
 OPENAI_API_KEY=
 OPENAI_EMBEDDING_MODEL=text-embedding-3-small
-OPENAI_CHAT_MODEL=gpt-5-nano
+OPENAI_CHAT_MODEL=gpt-5.4-nano
 AI_SERVICE_URL=http://localhost:3008
 AI_REQUEST_TIMEOUT_MS=90000
 AI_DAILY_REQUEST_LIMIT=50
@@ -183,4 +183,4 @@ Official API references used:
 [PowerPoint extraction](https://python-pptx.readthedocs.io/en/latest/user/quickstart.html),
 [Embeddings](https://developers.openai.com/api/docs/guides/embeddings),
 [Structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs),
-[GPT-5 nano](https://developers.openai.com/api/docs/models/gpt-5-nano).
+[GPT-5.4 nano](https://developers.openai.com/api/docs/models/gpt-5.4-nano).

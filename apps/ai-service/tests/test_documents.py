@@ -21,7 +21,7 @@ from app.rag.documents import (
 def test_requested_model_defaults_and_no_key():
     config = Settings(_env_file=None)
     assert config.openai_embedding_model == "text-embedding-3-small"
-    assert config.openai_chat_model == "gpt-5-nano"
+    assert config.openai_chat_model == "gpt-5.4-nano"
     assert not config.configured
 
 
@@ -142,7 +142,7 @@ def test_cosine():
 def test_tutor_has_its_own_model_without_moving_other_surfaces():
     config = Settings(_env_file=None)
     assert config.ai_tutor_model == "gpt-5.4-nano"
-    assert config.openai_chat_model == "gpt-5-nano"
+    assert config.openai_chat_model == "gpt-5.4-nano"
 
     from app.codey.capability import CODEY
     from app.config import settings

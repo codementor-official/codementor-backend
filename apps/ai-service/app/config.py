@@ -18,7 +18,9 @@ class Settings(BaseSettings):
     internal_service_token: SecretStr = SecretStr("")
     openai_api_key: SecretStr = SecretStr("")
     openai_embedding_model: str = "text-embedding-3-small"
-    openai_chat_model: str = "gpt-5-nano"
+    # `gpt-5-nano` started answering the Responses API with 404 `model_not_found` on 2026-12-12
+    # (it still lists under /v1/models), which broke every quick-completion surface with a 502.
+    openai_chat_model: str = "gpt-5.4-nano"
     # Tutor tách riêng: đo 2026-11-29 trên 44 câu có nhãn x 2 lượt, `gpt-5.4-nano` đạt 84/88
     # (`gpt-5-nano` 83/88), cả câu p50 2,9s thay vì 4,7s, chữ đầu 0,7s thay vì 2,8s, giá mỗi câu
     # cao hơn khoảng 18%. Đặt `AI_TUTOR_MODEL=gpt-5-nano` để quay lại.
