@@ -779,11 +779,13 @@ model submissions {
   note           String?
   run_detail_ref String?
   submitted_at   DateTime           @default(now()) @db.Timestamptz(6)
+  idempotency_key String?            @db.Uuid
   assignments    assignments?       @relation(fields: [assignment_id], references: [id], onUpdate: NoAction)
   exercises      exercises          @relation(fields: [exercise_id], references: [id], onUpdate: NoAction)
   users          users              @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@unique([user_id, exercise_id, attempt_number])
+  @@unique([user_id, idempotency_key])
   @@index([exercise_id, submitted_at(sort: Desc)], map: "idx_submissions_exercise")
   @@index([user_id, submitted_at(sort: Desc)], map: "idx_submissions_user_recent")
 }
@@ -967,6 +969,20 @@ model outbox {
   payload       Json
   created_at    DateTime  @default(now()) @db.Timestamptz(6)
   published_at  DateTime? @db.Timestamptz(6)
+}
+
+/// Message consumer đã thử MAX_ATTEMPTS lần vẫn lỗi. Phát lại: scripts/replay-dead-letters.mjs
+model dead_letters {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  consumer      String
+  topic         String
+  partition_key String?
+  event_id      String    @db.Uuid
+  payload       Json
+  error         String
+  attempts      Int
+  created_at    DateTime  @default(now()) @db.Timestamptz(6)
+  replayed_at   DateTime? @db.Timestamptz(6)
 }
 
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments

@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
+  ConflictException,
   Inject,
   Injectable,
   Logger,
@@ -8,8 +10,7 @@ import {
   OnModuleInit,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { TOPICS, redactHiddenCases, type TopicName } from '@codementor/contracts';
-import { EVENT_BUS, type EventBus } from '@codementor/messaging';
+import { TOPICS, redactHiddenCases } from '@codementor/contracts';
 import { requireHumanId, type AuthenticatedUser } from '@codementor/platform';
 import {
   EXERCISE_GRADING_PORT,
@@ -21,10 +22,15 @@ import {
 } from '../domain/grading.port';
 import type { JudgeResult, SubmissionRecord } from '../domain/submission';
 import {
+  DuplicateSubmissionError,
   SUBMISSION_REPOSITORY,
+  type StagedEvent,
   type SubmissionRepository,
 } from '../domain/submission.repository';
 import type { CreateSubmissionDto, ListMySubmissionsDto } from '../presentation/dto/submission.dto';
+
+const SYSTEM_ERROR_MESSAGE =
+  'Hệ thống chấm tạm thời gián đoạn. Bài nộp này không bị tính lượt, bạn hãy nộp lại sau ít phút.';
 
 function view(record: SubmissionRecord, includeSource = false) {
   return {
@@ -54,7 +60,6 @@ export class CreateSubmissionUseCase {
     @Inject(EXERCISE_GRADING_PORT) private readonly exercises: ExerciseGradingPort,
     @Inject(JUDGE_PORT) private readonly judge: JudgePort,
     @Inject(WORKSPACE_ASSIGNMENT_PORT) private readonly assignments: WorkspaceAssignmentPort,
-    @Inject(EVENT_BUS) private readonly events: EventBus,
   ) {}
 
   async execute(user: AuthenticatedUser, dto: CreateSubmissionDto, authorization: string) {
@@ -63,6 +68,13 @@ export class CreateSubmissionUseCase {
     if (Boolean(dto.courseId) !== Boolean(dto.lessonId)) {
       throw new BadRequestException('courseId và lessonId phải cùng có hoặc cùng vắng mặt');
     }
+
+    // Gửi lại cùng khoá (mạng chập chờn, proxy thử lại): trả bài đã có thay vì chấm và tính lượt lần nữa.
+    if (dto.idempotencyKey) {
+      const existing = await this.submissions.findByIdempotencyKey(userId, dto.idempotencyKey);
+      if (existing) return replay(existing, dto.exerciseId);
+    }
+    const correlationId = randomUUID();
 
     let isLate = false;
     if (dto.assignmentId) {
@@ -93,23 +105,37 @@ export class CreateSubmissionUseCase {
     if (testCases.length === 0) throw new BadRequestException('Bài tập chưa có bộ test để chấm');
 
     const hadAccepted = await this.submissions.hasAccepted(userId, dto.exerciseId);
-    const pending = await this.submissions.createPending({
-      userId,
-      exerciseId: dto.exerciseId,
-      assignmentId: dto.assignmentId ?? null,
-      language: dto.language,
-      sourceCode: dto.sourceCode,
-      isLate,
-    });
-
-    await this.publishBestEffort(TOPICS.SUBMISSION_CREATED, {
-      submissionId: pending.id,
-      userId,
-      exerciseId: dto.exerciseId,
-      assignmentId: dto.assignmentId ?? null,
-      language: dto.language,
-      attemptNumber: pending.attemptNumber,
-    });
+    let pending: SubmissionRecord;
+    try {
+      pending = await this.submissions.createPending(
+        {
+          userId,
+          exerciseId: dto.exerciseId,
+          assignmentId: dto.assignmentId ?? null,
+          language: dto.language,
+          sourceCode: dto.sourceCode,
+          isLate,
+          idempotencyKey: dto.idempotencyKey ?? null,
+        },
+        (created) => [
+          {
+            topic: TOPICS.SUBMISSION_CREATED,
+            payload: {
+              submissionId: created.id,
+              userId,
+              exerciseId: dto.exerciseId,
+              assignmentId: dto.assignmentId ?? null,
+              language: dto.language,
+              attemptNumber: created.attemptNumber,
+            },
+            correlationId,
+          },
+        ],
+      );
+    } catch (error) {
+      if (error instanceof DuplicateSubmissionError) return replay(error.existing, dto.exerciseId);
+      throw error;
+    }
 
     const signature = snapshot.content.signature;
     const checker = snapshot.content.evaluation?.checker;
@@ -146,15 +172,6 @@ export class CreateSubmissionUseCase {
         expected: testCase.expected,
         weight: testCase.weight ?? 1,
       })),
-      ...(dto.courseId && dto.lessonId
-        ? {
-            context: {
-              courseId: dto.courseId,
-              lessonId: dto.lessonId,
-              exerciseId: dto.exerciseId,
-            },
-          }
-        : {}),
     };
 
     let judgeResult: JudgeResult;
@@ -167,21 +184,44 @@ export class CreateSubmissionUseCase {
       );
       if (error instanceof BadRequestException) throw error;
       this.logger.error(`Judge lỗi khi chấm ${pending.id}`, error as Error);
-      throw new ServiceUnavailableException(
-        'Hệ thống chấm tạm thời gián đoạn. Bài nộp này không bị tính lượt, bạn hãy nộp lại sau ít phút.',
-      );
+      throw new ServiceUnavailableException(SYSTEM_ERROR_MESSAGE);
     }
 
-    const completed = await this.submissions.complete(pending.id, judgeResult);
-    await this.publishBestEffort(TOPICS.SUBMISSION_EVALUATED, {
-      submissionId: completed.id,
-      userId,
-      exerciseId: completed.exerciseId,
-      assignmentId: completed.assignmentId,
-      accepted: completed.verdict === 'accepted',
-      score: completed.score ?? 0,
-      firstAccepted: completed.verdict === 'accepted' && !hadAccepted,
-      xpAwarded: completed.verdict === 'accepted' && !hadAccepted ? snapshot.xpReward : 0,
+    const completed = await this.submissions.complete(pending.id, judgeResult, (done) => {
+      const accepted = done.verdict === 'accepted';
+      const events: StagedEvent[] = [
+        {
+          topic: TOPICS.SUBMISSION_EVALUATED,
+          payload: {
+            submissionId: done.id,
+            userId,
+            exerciseId: done.exerciseId,
+            assignmentId: done.assignmentId,
+            accepted,
+            score: done.score ?? 0,
+            firstAccepted: accepted && !hadAccepted,
+            xpAwarded: accepted && !hadAccepted ? snapshot.xpReward : 0,
+          },
+          correlationId,
+        },
+      ];
+      // Trước đây judge phát event này sau khi chấm, bằng producer nuốt lỗi. Phát từ đây để nó
+      // đi cùng transaction với kết quả chấm; điều kiện giữ nguyên: đạt và nộp trong một bài học.
+      if (accepted && dto.courseId && dto.lessonId) {
+        events.push({
+          topic: TOPICS.EXERCISE_SOLVED,
+          payload: {
+            externalUserId: user.externalId,
+            exerciseId: dto.exerciseId,
+            courseId: dto.courseId,
+            lessonId: dto.lessonId,
+            score: judgeResult.score,
+            solvedAt: new Date().toISOString(),
+          },
+          correlationId,
+        });
+      }
+      return events;
     });
 
     // Bản đầy đủ đã nằm ở DB/run detail cho người ra đề; học viên chỉ thấy chi tiết test công khai.
@@ -193,14 +233,21 @@ export class CreateSubmissionUseCase {
     };
   }
 
-  private async publishBestEffort(topic: TopicName, payload: unknown): Promise<void> {
-    try {
-      // TypeScript cannot retain the dependent topic/payload pair through this small helper.
-      await this.events.publish(topic, payload as never);
-    } catch (error) {
-      this.logger.error(`Không phát được ${topic}; submission vẫn đã được lưu`, error as Error);
-    }
+}
+
+/** Phản hồi cho lần gửi lại cùng `idempotencyKey`, khớp với những gì lần gửi đầu đã nhận. */
+function replay(existing: SubmissionRecord, exerciseId: string) {
+  if (existing.exerciseId !== exerciseId) {
+    throw new ConflictException('idempotencyKey này đã được dùng cho một bài nộp khác');
   }
+  if (existing.verdict === 'pending') {
+    throw new ConflictException('Bài nộp này đang được chấm, hãy đợi kết quả.');
+  }
+  if (existing.verdict === 'system_error') {
+    throw new ServiceUnavailableException(SYSTEM_ERROR_MESSAGE);
+  }
+  // Chi tiết từng test không lưu ở bản ghi; lịch sử bài nộp cũng chỉ hiện tổng kết.
+  return { ...view(existing, true), compileOutput: null, consoleOutput: '', cases: [] };
 }
 
 /** Lưới an toàn khi process chết giữa lúc chấm: bài `pending` quá 10 phút thành `system_error`. */

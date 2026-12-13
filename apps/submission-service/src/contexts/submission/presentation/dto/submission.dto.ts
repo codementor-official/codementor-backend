@@ -36,6 +36,11 @@ export class CreateSubmissionDto {
   @IsOptional()
   @IsUUID()
   lessonId?: string;
+
+  /** Client sinh một lần cho mỗi lượt bấm Nộp; gửi lại cùng khoá thì nhận lại bài đã có. */
+  @IsOptional()
+  @IsUUID()
+  idempotencyKey?: string;
 }
 
 export class ListMySubmissionsDto {

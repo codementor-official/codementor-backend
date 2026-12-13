@@ -6,6 +6,9 @@ import { KafkaClient } from './kafka.client';
 import { MESSAGING_OPTIONS, type MessagingOptions } from './messaging.options';
 import type { EventBus, PublishOptions } from './event-bus.port';
 
+/** Client Prisma gốc hoặc `tx` trong `$transaction`: outbox chỉ cần chạy một câu INSERT. */
+export type OutboxWriter = Pick<PrismaService, '$executeRaw'>;
+
 /**
  * Transactional outbox.
  *
@@ -28,16 +31,18 @@ export class OutboxEventBus implements EventBus {
   ) {}
 
   /**
-   * Gọi bên trong `prisma.$transaction` cùng với lệnh ghi nghiệp vụ để có đảm bảo nguyên tử.
-   * Gọi ngoài transaction thì vẫn chạy, nhưng mất đúng thứ mà outbox sinh ra để giải quyết.
+   * Truyền `tx` của `prisma.$transaction` đang ghi dữ liệu nghiệp vụ để có đảm bảo nguyên tử:
+   * Prisma không tự lan transaction, nên thiếu `tx` thì INSERT chạy trên connection khác.
+   * Gọi không có `tx` thì vẫn chạy, nhưng mất đúng thứ mà outbox sinh ra để giải quyết.
    */
   async publish<T extends TopicName>(
     topic: T,
     payload: TopicPayloadMap[T],
     options: PublishOptions = {},
+    tx: OutboxWriter = this.prisma,
   ): Promise<void> {
     const envelope = buildEnvelope(topic, payload, this.options.serviceName, options);
-    await this.prisma.$executeRaw`
+    await tx.$executeRaw`
       INSERT INTO outbox (id, topic, partition_key, payload)
       VALUES (
         ${envelope.eventId}::uuid,
