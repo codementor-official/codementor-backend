@@ -1,9 +1,10 @@
-import { HttpException, Inject, Injectable } from '@nestjs/common';
+import { HttpException, Inject, Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { BusinessRuleViolation } from '@codementor/kernel';
 import { EVENT_BUS, type EventBus } from '@codementor/messaging';
 import { TOPICS } from '@codementor/contracts';
+import { RedisService } from '@codementor/platform';
 import { KeycloakAdminService, type ResetAccount } from '../infrastructure/keycloak-admin.service';
 
 const LINK_TTL_MS = 30 * 60_000;
@@ -18,13 +19,15 @@ const LINK_TTL_MS = 30 * 60_000;
 @Injectable()
 export class PasswordResetService {
   private readonly key: Buffer;
-  // shortcut: counters live in this instance only; move to Redis or Kong rate limiting if core-service scales out.
+  // Fallback only: counters live in Redis, shared by every instance and kept across restarts.
+  // Without Redis (not configured, or down) they fall back to this instance's memory, as before.
   private readonly hits = new Map<string, { count: number; until: number }>();
 
   constructor(
     private readonly keycloak: KeycloakAdminService,
     @Inject(EVENT_BUS) private readonly eventBus: EventBus,
     config: ConfigService,
+    @Optional() private readonly redis?: RedisService,
   ) {
     // Derived from the service-account secret so no new secret has to be deployed; rotating that
     // secret voids open links, which is fine for 30-minute links.
@@ -35,10 +38,10 @@ export class PasswordResetService {
 
   /** Always answers the same way, so the form never tells whether an email has an account. */
   async request(email: string, ip: string): Promise<void> {
-    this.limit(`request:${ip}`, 10, 60 * 60_000);
+    await this.limit(`request:${ip}`, 10, 60 * 60_000);
     const address = email.trim().toLowerCase();
     // One email per address per minute; quietly, like an unknown address.
-    if (!this.allow(`email:${address}`, 1, 60_000)) return;
+    if (!(await this.allow(`email:${address}`, 1, 60_000))) return;
     const account = await this.keycloak.findByEmail(address);
     if (!account?.enabled || !account.email) return;
     const expiresAt = Date.now() + LINK_TTL_MS;
@@ -53,13 +56,13 @@ export class PasswordResetService {
   }
 
   async check(token: string, ip: string) {
-    this.limit(`token:${ip}`, 30, 10 * 60_000);
+    await this.limit(`token:${ip}`, 30, 10 * 60_000);
     const account = await this.verify(token);
     return { valid: Boolean(account), email: account ? maskEmail(account.email) : null };
   }
 
   async reset(token: string, password: string, ip: string) {
-    this.limit(`token:${ip}`, 30, 10 * 60_000);
+    await this.limit(`token:${ip}`, 30, 10 * 60_000);
     const account = await this.verify(token);
     if (!account)
       throw new BusinessRuleViolation('Liên kết đặt lại mật khẩu đã hết hạn hoặc đã được dùng. Hãy yêu cầu liên kết mới.', {
@@ -73,7 +76,7 @@ export class PasswordResetService {
 
   /** Change password from Settings: the current password is required, then every session ends. */
   async change(externalId: string, current: string, next: string) {
-    this.limit(`change:${externalId}`, 5, 15 * 60_000);
+    await this.limit(`change:${externalId}`, 5, 15 * 60_000);
     if (current === next) throw new BusinessRuleViolation('Mật khẩu mới phải khác mật khẩu hiện tại.');
     const account = await this.keycloak.account(externalId);
     if ((await this.keycloak.passwordStamp(externalId)) === 'none')
@@ -105,7 +108,9 @@ export class PasswordResetService {
     return createHmac('sha256', this.key).update(`${body}.${stamp}`).digest('base64url');
   }
 
-  private allow(key: string, max: number, windowMs: number): boolean {
+  private async allow(key: string, max: number, windowMs: number): Promise<boolean> {
+    const shared = await this.redis?.hit(`password-reset:${key}`, windowMs);
+    if (shared != null) return shared <= max;
     const now = Date.now();
     for (const [k, v] of this.hits) if (v.until <= now) this.hits.delete(k);
     const hit = this.hits.get(key) ?? { count: 0, until: now + windowMs };
@@ -114,8 +119,8 @@ export class PasswordResetService {
     return hit.count <= max;
   }
 
-  private limit(key: string, max: number, windowMs: number) {
-    if (!this.allow(key, max, windowMs))
+  private async limit(key: string, max: number, windowMs: number) {
+    if (!(await this.allow(key, max, windowMs)))
       throw new HttpException({ message: 'Bạn đã thử quá nhiều lần. Vui lòng đợi một lúc rồi thử lại.' }, 429);
   }
 }

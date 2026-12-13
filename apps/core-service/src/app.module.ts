@@ -7,6 +7,7 @@ import {
   LoggingModule,
   MongoModule,
   PrismaModule,
+  RedisModule,
   StorageModule,
 } from '@codementor/platform';
 import { MessagingModule } from '@codementor/messaging';
@@ -30,6 +31,7 @@ import { SystemModule } from './contexts/system/system.module';
     ConfigModule,
     LoggingModule,
     PrismaModule,
+    RedisModule,
     StorageModule,
     MongoModule,
     MessagingModule.forRoot({ serviceName: 'core-service', enableOutbox: true }),

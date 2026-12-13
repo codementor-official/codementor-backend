@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { AuthModule, RemoteIdentityModule, ConfigModule, HealthModule, HttpModule, LoggingModule, MongoModule, PrismaModule, StorageModule } from '@codementor/platform';
+import { AuthModule, RemoteIdentityModule, ConfigModule, HealthModule, HttpModule, LoggingModule, MongoModule, PrismaModule, RedisModule, StorageModule } from '@codementor/platform';
 import { MessagingModule } from '@codementor/messaging';
 import { CertificateModule } from './contexts/certificate/certificate.module';
 import { LearningModule } from './contexts/learning/learning.module';
@@ -26,6 +26,7 @@ import { WorkspaceBillingModule } from './contexts/workspace-billing/workspace-b
     LoggingModule,
     MongoModule,
     PrismaModule,
+    RedisModule,
     // Video bài học nằm ở kho đối tượng, không ở CSDL. Chưa cấu hình S3 thì module vẫn
     // nạp và chỉ tắt riêng nút tải lên — xem `ObjectStorageService`.
     StorageModule,

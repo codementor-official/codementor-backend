@@ -6,6 +6,7 @@ import { LearningReportService } from './application/learning-report.service';
 import { LearningReportController } from './presentation/learning-report.controller';
 import { ArticleUseCases } from './application/article.usecases';
 import { CourseUseCases } from './application/course.usecases';
+import { CatalogueCache } from './application/catalogue-cache';
 import { EnrollmentUseCases } from './application/enrollment.usecases';
 import { ExerciseSolvedConsumer } from './application/exercise-solved.consumer';
 import { RoadmapUseCases } from './application/roadmap.usecases';
@@ -38,6 +39,7 @@ import { RoadmapController } from './presentation/roadmap.controller';
     LearningReportService,
     RoadmapUseCases,
     CourseUseCases,
+    CatalogueCache,
     ArticleUseCases,
     EnrollmentUseCases,
     UserActivityUseCases,

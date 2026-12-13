@@ -29,6 +29,7 @@ jobs:
       judge: ${{ steps.f.outputs.judge }}
       judge_images: ${{ steps.f.outputs.judge_images }}
       docker: ${{ steps.f.outputs.docker }}
+      kong: ${{ steps.f.outputs.kong }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -63,6 +64,9 @@ jobs:
             judge_images:
               - 'apps/judge-service/docker/**'
               - 'apps/judge-service/scripts/build-images.sh'
+            kong:
+              - 'kong/**'
+              - '.github/workflows/ci.yml'
             docker:
               - 'Dockerfile'
               - '.dockerignore'
@@ -202,11 +206,22 @@ jobs:
           cache-from: type=gha,scope=ai
           cache-to: type=gha,scope=ai,mode=max
 
+  # kong.yml sai thì Kong không khởi động và mọi route cùng sập; kiểm bằng đúng image đang chạy.
+  kong:
+    name: Kong config
+    needs: changes
+    if: needs.changes.outputs.kong == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker run --rm -e KONG_DATABASE=off -v "$PWD/kong:/kong:ro" kong:3.9 kong config parse /kong/kong.yml
+
   # Check bắt buộc duy nhất: xanh khi mọi job cần thiết xanh hoặc bị bỏ qua có chủ đích.
   ci-ok:
     name: CI OK
     if: always()
-    needs: [changes, lint, test, build, ai-service, judge-service, docker]
+    needs: [changes, lint, test, build, ai-service, judge-service, docker, kong]
     runs-on: ubuntu-latest
     steps:
       - run: |

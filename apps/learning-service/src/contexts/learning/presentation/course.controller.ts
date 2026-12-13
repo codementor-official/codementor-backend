@@ -46,7 +46,7 @@ export class CourseController {
   @Public()
   @ApiOperation({ summary: 'Danh mục khóa học đã công khai' })
   catalogue(@Query() query: ListCoursesQueryDto) {
-    return this.courses.list({ publishedOnly: true }, query);
+    return this.courses.catalogue(query);
   }
 
   @Get('topics')

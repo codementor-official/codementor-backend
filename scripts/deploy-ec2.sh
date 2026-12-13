@@ -41,7 +41,7 @@ if grep -q host.docker.internal kong/kong.ec2.yml; then
 fi
 
 compose=(sudo docker compose -f docker-compose.yml -f docker-compose.ec2.yml)
-infra=(kafka kong caddy)
+infra=(kafka redis kong caddy)
 nest=(core-service learning-service exercise-service workspace-service
   submission-service realtime-service recommendation-service notification-service)
 all_apps=("${nest[@]}" judge-service ai-service)

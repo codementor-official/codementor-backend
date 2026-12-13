@@ -223,8 +223,8 @@ PostgreSQL, MongoDB and Keycloak run on the data host managed by
 # 1. Configure the environment
 cp .env.example .env
 
-# 2. Start the local platform: Kafka, Kafka UI and the Kong gateway
-docker compose up -d kafka kafka-ui kong
+# 2. Start the local platform: Kafka, Kafka UI, Redis and the Kong gateway
+docker compose up -d kafka kafka-ui redis kong
 
 # 3. Install dependencies and generate the Prisma client from the live schema
 npm ci
