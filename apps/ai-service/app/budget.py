@@ -5,7 +5,7 @@ liệu, và trộn chung một bộ đếm nghĩa là một người soạn bài
 Tutor. Khoá mang `kind` nên mỗi bề mặt có ngân sách riêng.
 """
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 
 from fastapi import HTTPException
 from pymongo import ReturnDocument
@@ -21,6 +21,21 @@ def _now() -> datetime:
 DEFAULT_MESSAGE = "Bạn đã dùng hết lượt AI hôm nay. Vui lòng thử lại vào ngày mai (UTC)."
 
 
+def _key(user_id: str, kind: str) -> str:
+    return f"{user_id}:{kind}:{_now().date().isoformat()}"
+
+
+def resets_at() -> datetime:
+    """Bộ đếm theo ngày UTC: lượt mới bắt đầu lúc 00:00 UTC, tức 07:00 giờ Việt Nam."""
+    return datetime.combine(_now().date() + timedelta(days=1), time.min, tzinfo=UTC)
+
+
+async def used(db, user_id: str, kind: str) -> int:
+    """Số lượt đã dùng hôm nay, đọc đúng khoá mà `consume` tăng."""
+    usage = await db["ai_usage"].find_one({"_id": _key(user_id, kind)})
+    return usage["count"] if usage else 0
+
+
 async def consume(
     db, user_id: str, kind: str, limit: int, cost: int = 1, message: str | None = None
 ) -> None:
@@ -30,7 +45,7 @@ async def consume(
     người dùng không biết điều đó — họ hỏi Codey và nhận câu "hết lượt AI" trong khi AI Tutor
     vẫn còn nguyên lượt là một câu gây hiểu nhầm.
     """
-    key = f"{user_id}:{kind}:{_now().date().isoformat()}"
+    key = _key(user_id, kind)
     update = {"$inc": {"count": cost}, "$setOnInsert": {"expiresAt": _now() + timedelta(days=3)}}
     try:
         usage = await db["ai_usage"].find_one_and_update(

@@ -25,6 +25,6 @@ TUTOR = Capability(
     daily_limit=settings.ai_daily_request_limit,
     # Vòng đợi index tối đa 72 bước (3 phút) cộng ba node còn lại.
     recursion_limit=100,
-    budget_message="Bạn đã dùng hết lượt hỏi trợ lý AI hôm nay. Thử lại vào ngày mai (UTC) nhé.",
+    budget_message="Bạn đã dùng hết lượt hỏi Trợ lý Tutor hôm nay. Thử lại vào ngày mai (UTC) nhé.",
     build_graph=build,
 )
