@@ -529,3 +529,29 @@ def test_quoted_code_keeps_its_lines_and_closes_its_fence():
     # Dấu đóng ``` đứng riêng một dòng, mã nguồn xuống dòng dưới — markdown nhận đủ khối code.
     assert turn["answer"].endswith("> ```\n> [S1]")
     assert ">     if n <= 1:" in turn["answer"]
+
+
+@pytest.mark.asyncio
+async def test_usage_reads_the_counter_that_consume_increments(monkeypatch):
+    """Vòng tròn hạn mức phải đọc đúng khoá mà lượt hỏi trừ, không thì nó báo còn lượt khi đã hết."""
+    from app import budget
+
+    store: dict[str, dict] = {}
+
+    class Usage:
+        async def find_one_and_update(self, query, update, **_kwargs):
+            doc = store.setdefault(query["_id"], {"count": 0})
+            doc["count"] += update["$inc"]["count"]
+            return doc
+
+        async def find_one(self, query):
+            return store.get(query["_id"])
+
+    monkeypatch.setattr(budget, "_now", lambda: datetime(2026, 12, 13, 23, 30, tzinfo=UTC))
+    db = {"ai_usage": Usage()}
+    assert await budget.used(db, "u1", TUTOR.budget_key) == 0
+    await budget.consume(db, "u1", TUTOR.budget_key, limit=50)
+    await budget.consume(db, "u1", TUTOR.budget_key, limit=50)
+    assert await budget.used(db, "u1", TUTOR.budget_key) == 2
+    assert await budget.used(db, "u2", TUTOR.budget_key) == 0
+    assert budget.resets_at() == datetime(2026, 12, 14, tzinfo=UTC)

@@ -15,7 +15,7 @@ from uuid import UUID
 from ag_ui.core.types import RunAgentInput
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from app import sessions
+from app import budget, sessions
 from app.agent_stream import stream_run
 from app.auth import require_user
 from app.lecter import http
@@ -163,6 +163,20 @@ async def run(
         workspace_id=workspace_id,
         persist_state=PERSISTED,
     )
+
+
+@router.get("/usage")
+async def usage(request: Request, claims: dict = Depends(require_user)):
+    """Lượt hỏi hôm nay của chính người gọi, cho vòng tròn hạn mức ở trang Trợ lý Tutor."""
+    used = await budget.used(request.app.state.db, claims["sub"], TUTOR.budget_key)
+    return {
+        "data": {
+            # Lượt bị từ chối vẫn được đếm, nên số đếm có thể vượt hạn mức.
+            "used": min(used, TUTOR.daily_limit),
+            "limit": TUTOR.daily_limit,
+            "resetsAt": budget.resets_at().isoformat(),
+        }
+    }
 
 
 @router.get("/workspace/{slug}/sessions")
