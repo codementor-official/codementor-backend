@@ -60,6 +60,8 @@ export const envSchema = z.object({
   INTERNAL_SERVICE_TOKEN: z.string().min(24).optional(),
 
   KAFKA_BROKERS: z.string().default('localhost:9092'),
+  /** Cache và bộ đếm dựng lại được. Không đặt thì tắt cache, bộ đếm chạy trong RAM. */
+  REDIS_URL: z.string().url().optional(),
 
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   SWAGGER_ENABLED: z

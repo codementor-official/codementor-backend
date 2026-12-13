@@ -2,11 +2,12 @@ import { ConfigService } from '@nestjs/config';
 import { PasswordResetService, maskEmail } from './password-reset.service';
 
 jest.mock('@codementor/messaging', () => ({ EVENT_BUS: Symbol('EVENT_BUS') }));
+jest.mock('@codementor/platform', () => ({ RedisService: class {} }));
 jest.mock('../infrastructure/keycloak-admin.service', () => ({ KeycloakAdminService: class {} }));
 
 const ID = '3f1c2a9e-1b2c-4d5e-8f90-123456789abc';
 
-function setup() {
+function setup(redis?: { hit: (key: string, windowMs: number) => Promise<number | null> }) {
   let stamp = '1700000000000';
   const account = { id: ID, email: 'owner@example.test', displayName: 'Owner', enabled: true };
   const keycloak = {
@@ -19,7 +20,7 @@ function setup() {
   };
   const eventBus = { publish: jest.fn() };
   const service = new PasswordResetService(keycloak as never, eventBus as never,
-    new ConfigService({ KEYCLOAK_USER_SERVICE_CLIENT_SECRET: 'secret' }));
+    new ConfigService({ KEYCLOAK_USER_SERVICE_CLIENT_SECRET: 'secret' }), redis as never);
   const token = () => eventBus.publish.mock.calls.at(-1)![1].token as string;
   return { service, keycloak, eventBus, token, account };
 }
@@ -36,6 +37,25 @@ describe('PasswordResetService', () => {
 
   it('sends at most one email per address per minute', async () => {
     const { service, eventBus } = setup();
+    await service.request('owner@example.test', 'ip');
+    await service.request('owner@example.test', 'ip');
+    expect(eventBus.publish).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts in Redis when it is there, so every instance and restart shares the limit', async () => {
+    const counts = new Map<string, number>();
+    const redis = { hit: jest.fn(async (key: string) => counts.set(key, (counts.get(key) ?? 0) + 1).get(key)!) };
+    const first = setup(redis);
+    const second = setup(redis); // another core-service instance, same Redis
+    await first.service.request('owner@example.test', 'ip');
+    await second.service.request('owner@example.test', 'ip');
+    expect(first.eventBus.publish).toHaveBeenCalledTimes(1);
+    expect(second.eventBus.publish).not.toHaveBeenCalled();
+    expect(redis.hit).toHaveBeenCalledWith('password-reset:email:owner@example.test', 60_000);
+  });
+
+  it('falls back to memory when Redis is unavailable', async () => {
+    const { service, eventBus } = setup({ hit: async () => null });
     await service.request('owner@example.test', 'ip');
     await service.request('owner@example.test', 'ip');
     expect(eventBus.publish).toHaveBeenCalledTimes(1);

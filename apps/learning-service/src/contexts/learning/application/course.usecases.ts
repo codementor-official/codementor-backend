@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { CommerceAccessService } from '../../commerce/application/commerce-access.service';
+import { CatalogueCache } from './catalogue-cache';
 import { randomUUID } from 'node:crypto';
 import { EVENT_BUS, recordAdminEdit, type EventBus } from '@codementor/messaging';
 import { TOPICS } from '@codementor/contracts';
@@ -168,7 +169,15 @@ export class CourseUseCases {
     private readonly storage: ObjectStorageService,
     private readonly access: CommerceAccessService,
     @Inject(EXERCISE_APPROVAL_PORT) private readonly exerciseApproval: ExerciseApprovalPort,
+    // Không bắt buộc: test dựng use case không có Redis vẫn chạy, chỉ là không cache.
+    private readonly catalogueCache?: CatalogueCache,
   ) {}
+
+  /** Danh mục công khai: giống nhau với mọi người xem nên đi qua cache. */
+  catalogue(query: ListCoursesQuery): Promise<Page<CourseListItem>> {
+    const load = () => this.list({ publishedOnly: true }, query);
+    return this.catalogueCache ? this.catalogueCache.through('list', query, load) : load();
+  }
 
   coverUploadConfig(): { enabled: boolean; maxBytes: number; acceptedTypes: string[] } {
     return {
@@ -247,7 +256,8 @@ export class CourseUseCases {
   }
 
   topics(): Promise<CatalogueTopicSummary[]> {
-    return this.courses.listTopics();
+    const load = () => this.courses.listTopics();
+    return this.catalogueCache ? this.catalogueCache.through('topics', {}, load) : load();
   }
 
   /**
@@ -745,6 +755,7 @@ export class CourseUseCases {
       if (key) videoKeys.push(key);
     }
     await this.courses.delete(id);
+    await this.catalogueCache?.invalidate();
     await this.sweep(id, lessonIds, videoKeys);
   }
 
@@ -934,6 +945,8 @@ export class CourseUseCases {
       }
     }
     await this.courses.save(course, pricingReview, refs);
+    // Mọi thay đổi khóa học đi qua đây (sửa, duyệt, gỡ, khôi phục): làm mới danh mục ngay.
+    await this.catalogueCache?.invalidate();
     if (applying) course.revisionApplied();
     if (leftovers) await this.sweep(course.id, leftovers.lessonIds, leftovers.videoKeys);
   }

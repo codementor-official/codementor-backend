@@ -76,6 +76,31 @@ services:
         paths:
           - /api/v1/submissions
         strip_path: false
+      # Tách riêng để chỉ lệnh nộp bài bị giới hạn: judge chỉ chạy 2 sandbox một lúc trên
+      # 2 vCPU, một người spam là cả lớp phải chờ. Xem lịch sử, chi tiết không bị giới hạn.
+      - name: submission-create
+        methods: [POST]
+        paths:
+          - /api/v1/submissions
+        strip_path: false
+        plugins:
+          - name: rate-limiting
+            config:
+              minute: 10
+              hour: 150
+              # Kong không xác thực (xem đầu file) nên đếm theo token; request không có
+              # token thì Kong đếm theo IP. Token đổi khi làm mới, mất tối đa một cửa sổ đếm.
+              limit_by: header
+              header_name: Authorization
+              # Bộ đếm chung cho mọi worker và sống qua lần Kong khởi động lại.
+              policy: redis
+              redis:
+                host: redis
+                port: 6379
+                timeout: 500
+              # Redis sập thì cho qua: giới hạn là lớp bảo vệ, không được làm sập API.
+              fault_tolerant: true
+              error_message: "Bạn nộp bài quá nhanh. Vui lòng đợi một chút rồi thử lại."
 
   - name: notification-service
     url: http://host.docker.internal:3012
@@ -103,6 +128,30 @@ services:
         paths:
           - /api/v1/judge
         strip_path: false
+      # "Chạy thử" cũng chiếm sandbox judge như nộp bài, chỉ không lưu lịch sử.
+      - name: judge-run
+        methods: [POST]
+        paths:
+          - /api/v1/judge/run
+        strip_path: false
+        plugins:
+          - name: rate-limiting
+            config:
+              minute: 20
+              hour: 300
+              # Kong không xác thực (xem đầu file) nên đếm theo token; request không có
+              # token thì Kong đếm theo IP. Token đổi khi làm mới, mất tối đa một cửa sổ đếm.
+              limit_by: header
+              header_name: Authorization
+              # Bộ đếm chung cho mọi worker và sống qua lần Kong khởi động lại.
+              policy: redis
+              redis:
+                host: redis
+                port: 6379
+                timeout: 500
+              # Redis sập thì cho qua: giới hạn là lớp bảo vệ, không được làm sập API.
+              fault_tolerant: true
+              error_message: "Bạn chạy thử quá nhanh. Vui lòng đợi một chút rồi thử lại."
 
   # ai-service tự kiểm JWT Keycloak trên /api/v1/ai/* (app/auth.py) — Kong ở đây không có
   # plugin JWT. Đường nội bộ /api/v1/internal/* KHÔNG nằm trong route này và vẫn chỉ tới

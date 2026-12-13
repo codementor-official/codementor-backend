@@ -17,6 +17,9 @@ services:
   kafka:
     ports: !reset []
 
+  redis:
+    ports: !reset []
+
   kong:
     ports: !reset []
     # kong.ec2.yml sinh từ kong.yml lúc deploy: cùng route, upstream theo tên service.

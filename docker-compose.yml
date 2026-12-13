@@ -4,7 +4,7 @@
 # (13.214.122.227), xem ../codementor-connect.txt. File này chỉ dựng phần hạ tầng
 # không có state: Kafka và Kong.
 #
-#   docker compose up -d kafka kafka-ui kong     # hạ tầng local
+#   docker compose up -d kafka kafka-ui redis kong   # hạ tầng local
 #   docker compose up -d                         # thêm các service
 
 x-service-base: &service-base
@@ -21,6 +21,7 @@ x-service-base: &service-base
     DATABASE_URL: ${DATABASE_URL:-postgresql://codementor:codementor@host.docker.internal:55432/codementor?schema=public}
     MONGO_URI: ${MONGO_URI:-mongodb://codementor:codementor@host.docker.internal:57017/codementor?authSource=admin}
     KAFKA_BROKERS: kafka:29092
+    REDIS_URL: redis://redis:6379
     # The issuer is part of the JWT signature contract and must match the exact
     # public `iss` claim. Allow production (and remote-infra development) to
     # supply it via the ignored `.env`; keep the container URL only as a local
@@ -82,6 +83,22 @@ services:
       interval: 10s
       timeout: 10s
       retries: 15
+
+  # Chỉ chứa thứ dựng lại được: bộ đếm rate limit của Kong và cache danh mục khóa học.
+  # Không lưu xuống đĩa; mất container thì đếm lại từ 0 và cache tự đầy lại.
+  redis:
+    image: redis:7.4-alpine
+    container_name: codementor-redis
+    command: ['redis-server', '--maxmemory', '64mb', '--maxmemory-policy', 'allkeys-lru', '--save', '', '--appendonly', 'no']
+    mem_limit: 96m
+    ports:
+      - '6379:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
 
   kong:
     # DB-less: cấu hình nằm ở kong/kong.yml, không cần Postgres riêng cho Kong.
