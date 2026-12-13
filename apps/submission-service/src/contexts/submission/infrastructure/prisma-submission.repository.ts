@@ -1,12 +1,15 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { Prisma, type submissions } from '@prisma/client';
+import { OUTBOX_EVENT_BUS, type OutboxEventBus, type OutboxWriter } from '@codementor/messaging';
 import { PrismaService } from '@codementor/platform';
 import type { JudgeResult, SubmissionRecord, SubmissionVerdict } from '../domain/submission';
 import { foldVerdictLanguage, type SubmissionStats, type VerdictLanguageRow } from '../domain/submission-stats';
-import type {
-  CreateSubmissionInput,
-  SubmissionPage,
-  SubmissionRepository,
+import {
+  DuplicateSubmissionError,
+  type CreateSubmissionInput,
+  type EventsFor,
+  type SubmissionPage,
+  type SubmissionRepository,
 } from '../domain/submission.repository';
 
 function toRecord(row: submissions): SubmissionRecord {
@@ -32,15 +35,33 @@ function toRecord(row: submissions): SubmissionRecord {
 
 @Injectable()
 export class PrismaSubmissionRepository implements SubmissionRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(OUTBOX_EVENT_BUS) private readonly outbox: OutboxEventBus,
+  ) {}
 
-  createPending(input: CreateSubmissionInput): Promise<SubmissionRecord> {
+  /** Bài nộp và event cùng commit hoặc cùng rollback: Kafka sập không còn làm mất event. */
+  private async stage(tx: OutboxWriter, record: SubmissionRecord, events: EventsFor): Promise<void> {
+    for (const event of events(record)) {
+      await this.outbox.publish(event.topic, event.payload as never, { correlationId: event.correlationId }, tx);
+    }
+  }
+
+  createPending(input: CreateSubmissionInput, events: EventsFor): Promise<SubmissionRecord> {
     return this.prisma.$transaction(
       async (tx) => {
         // Serialize attempt allocation for one learner/exercise pair. MAX()+1 without this
         // lock races when the user double-clicks Submit or has two tabs open.
         await tx.$executeRaw`
           SELECT pg_advisory_xact_lock(hashtextextended(${`${input.userId}:${input.exerciseId}`}, 0))`;
+
+        // Sau khoá: hai request cùng khoá gửi song song thì request thứ hai thấy bài của request đầu.
+        if (input.idempotencyKey) {
+          const existing = await tx.submissions.findFirst({
+            where: { user_id: input.userId, idempotency_key: input.idempotencyKey },
+          });
+          if (existing) throw new DuplicateSubmissionError(toRecord(existing));
+        }
 
         const aggregate = await tx.submissions.aggregate({
           where: { user_id: input.userId, exercise_id: input.exerciseId },
@@ -55,18 +76,22 @@ export class PrismaSubmissionRepository implements SubmissionRepository {
             source_code: input.sourceCode,
             is_late: input.isLate,
             attempt_number: (aggregate._max.attempt_number ?? 0) + 1,
+            idempotency_key: input.idempotencyKey,
           },
         });
-        return toRecord(row);
+        const record = toRecord(row);
+        await this.stage(tx, record, events);
+        return record;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
   }
 
-  async complete(id: string, result: JudgeResult): Promise<SubmissionRecord> {
-    return toRecord(
-      await this.prisma.submissions.update({
-        where: { id },
+  complete(id: string, result: JudgeResult, events: EventsFor): Promise<SubmissionRecord> {
+    return this.prisma.$transaction(async (tx) => {
+      const record = toRecord(
+        await tx.submissions.update({
+          where: { id },
         data: {
           verdict: result.verdict,
           score: result.score,
@@ -75,9 +100,17 @@ export class PrismaSubmissionRepository implements SubmissionRepository {
           runtime_ms: result.runtimeMs,
           memory_kb: result.memoryKb,
           run_detail_ref: result.runDetailRef ?? null,
-        },
-      }),
-    );
+          },
+        }),
+      );
+      await this.stage(tx, record, events);
+      return record;
+    });
+  }
+
+  async findByIdempotencyKey(userId: string, key: string): Promise<SubmissionRecord | null> {
+    const row = await this.prisma.submissions.findFirst({ where: { user_id: userId, idempotency_key: key } });
+    return row ? toRecord(row) : null;
   }
 
   async failPending(id: string): Promise<void> {

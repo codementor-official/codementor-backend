@@ -8,7 +8,7 @@ import { EventConsumer } from './event-consumer';
  * một lần. Bảng `processed_events` được giả bằng một Set có cùng khoá chính
  * (consumer, event_id), nên INSERT trùng trả về 0 hàng như ON CONFLICT DO NOTHING thật.
  */
-function harness(processed = new Set<string>()) {
+function harness(processed = new Set<string>(), deadLetters: unknown[][] = []) {
   const key = (values: unknown[]) => `${values[0]}|${values[1]}`;
   const prisma = {
     $executeRaw: jest.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
@@ -22,13 +22,21 @@ function harness(processed = new Set<string>()) {
         processed.delete(key(values));
         return 1;
       }
+      if (sql.includes('INSERT INTO dead_letters')) {
+        deadLetters.push(values);
+        return 1;
+      }
       throw new Error(`unexpected SQL: ${sql}`);
     }),
     $queryRaw: jest.fn(async (_s: TemplateStringsArray, ...values: unknown[]) => [
       { present: processed.has(key(values)) },
     ]),
   };
-  let eachMessage!: (m: { topic: string; message: { value: Buffer } }) => Promise<void>;
+  let eachMessage!: (m: {
+    topic: string;
+    partition: number;
+    message: { value: Buffer; offset: string; key: Buffer | null };
+  }) => Promise<void>;
   const kafka = {
     ensureTopics: jest.fn(async () => undefined),
     createConsumer: () => ({
@@ -43,9 +51,16 @@ function harness(processed = new Set<string>()) {
   const deliver = (envelope: EventEnvelope<unknown>) =>
     eachMessage({
       topic: TOPICS.SUBMISSION_EVALUATED,
-      message: { value: Buffer.from(JSON.stringify(envelope)) },
+      partition: 0,
+      message: { value: Buffer.from(JSON.stringify(envelope)), offset: '7', key: null },
     });
-  return { consumer, deliver, processed };
+  const deliverRaw = (value: string) =>
+    eachMessage({
+      topic: TOPICS.SUBMISSION_EVALUATED,
+      partition: 0,
+      message: { value: Buffer.from(value), offset: '8', key: null },
+    });
+  return { consumer, deliver, deliverRaw, processed, deadLetters };
 }
 
 function evaluated(): EventEnvelope<unknown> {
@@ -122,5 +137,44 @@ describe('EventConsumer: khử trùng sự kiện kết quả chấm (TC-07)', (
 
     expect(handlerA).toHaveBeenCalledTimes(1);
     expect(handlerB).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('EventConsumer: dead letter khi handler lỗi mãi', () => {
+  const OLD = process.env.KAFKA_CONSUME;
+  beforeAll(() => delete process.env.KAFKA_CONSUME);
+  afterAll(() => (process.env.KAFKA_CONSUME = OLD));
+
+  it('lỗi tới MAX_ATTEMPTS thì ghi dead_letters, nhả dấu và đi tiếp thay vì chặn partition', async () => {
+    const { consumer, deliver, processed, deadLetters } = harness();
+    const handler = jest.fn(async () => {
+      throw new Error('payload hỏng');
+    });
+    consumer.on(TOPICS.SUBMISSION_EVALUATED, handler);
+    await consumer.start('exercise-service');
+
+    const event = evaluated();
+    for (let i = 1; i < EventConsumer.MAX_ATTEMPTS; i++) {
+      await expect(deliver(event)).rejects.toThrow('payload hỏng');
+    }
+    expect(deadLetters).toHaveLength(0);
+
+    await expect(deliver(event)).resolves.toBeUndefined();
+    expect(handler).toHaveBeenCalledTimes(EventConsumer.MAX_ATTEMPTS);
+    expect(deadLetters).toHaveLength(1);
+    expect(deadLetters[0].slice(0, 4)).toEqual(['exercise-service', TOPICS.SUBMISSION_EVALUATED, null, event.eventId]);
+    // Chưa đánh dấu đã xử lý: phát lại từ dead_letters sau khi sửa lỗi vẫn chạy được.
+    expect(processed.size).toBe(0);
+  });
+
+  it('message không phải JSON hoặc thiếu eventId thì bỏ qua, không ném', async () => {
+    const { consumer, deliverRaw } = harness();
+    const handler = jest.fn(async () => undefined);
+    consumer.on(TOPICS.SUBMISSION_EVALUATED, handler);
+    await consumer.start('exercise-service');
+
+    await expect(deliverRaw('không phải json')).resolves.toBeUndefined();
+    await expect(deliverRaw(JSON.stringify({ payload: {} }))).resolves.toBeUndefined();
+    expect(handler).not.toHaveBeenCalled();
   });
 });

@@ -17,6 +17,10 @@ export type EventHandler<T extends TopicName> = (
  *
  * Chống trùng bằng bảng `processed_events` với khoá chính (consumer, event_id):
  * ghi trùng sẽ vi phạm PK → bỏ qua message.
+ *
+ * Handler lỗi thì ném lại để kafkajs giao lại (lỗi tạm thời tự khỏi). Lỗi tới lần thứ
+ * `MAX_ATTEMPTS` thì message vào bảng `dead_letters` và consumer đi tiếp — không thì một
+ * message hỏng chặn cả partition mãi mãi. Phát lại bằng `scripts/replay-dead-letters.mjs`.
  */
 @Injectable()
 export class EventConsumer implements OnModuleDestroy {
@@ -28,6 +32,11 @@ export class EventConsumer implements OnModuleDestroy {
     fromBeginning: boolean;
   }[] = [];
   private started = false;
+  /** Số lần lỗi theo vị trí message. Trong RAM: restart process thì đếm lại, chỉ thêm vài lượt thử. */
+  private readonly failures = new Map<string, number>();
+
+  /** Đủ dài để vượt qua một lần DB/SES chập chờn (kafkajs lùi dần giữa các lần), đủ ngắn để không kẹt partition. */
+  static readonly MAX_ATTEMPTS = 10;
 
   constructor(
     private readonly kafka: KafkaClient,
@@ -67,13 +76,25 @@ export class EventConsumer implements OnModuleDestroy {
     }
 
     await consumer.run({
-      eachMessage: async ({ topic, message }) => {
+      eachMessage: async ({ topic, partition, message }) => {
         if (!message.value) return;
 
-        const envelope = JSON.parse(message.value.toString()) as EventEnvelope;
+        let envelope: EventEnvelope;
+        try {
+          envelope = JSON.parse(message.value.toString()) as EventEnvelope;
+        } catch {
+          // Không parse được thì giao lại bao nhiêu lần cũng vậy; ném sẽ chặn partition.
+          this.logger.error(`bỏ qua message không phải JSON trên ${topic} offset ${message.offset}`);
+          return;
+        }
+        if (!envelope.eventId) {
+          this.logger.error(`bỏ qua message thiếu eventId trên ${topic} offset ${message.offset}`);
+          return;
+        }
         const handled = this.registrations.filter((r) => r.topic === topic);
 
-        for (const { handler, replaySafe } of handled) {
+        for (const [index, { handler, replaySafe }] of handled.entries()) {
+          const position = `${topic}:${partition}:${message.offset}:${index}`;
           // Opt-in for handlers whose own writes are idempotent. Mark AFTER success,
           // so a process crash cannot acknowledge an event before scheduling it.
           const isNew = replaySafe
@@ -86,14 +107,23 @@ export class EventConsumer implements OnModuleDestroy {
           try {
             await handler(envelope.payload as never, envelope as never);
             if (replaySafe) await this.markProcessed(consumerName, envelope.eventId, topic);
+            this.failures.delete(position);
           } catch (error) {
-            // Nhả dấu đã-xử-lý để lần giao lại còn chạy được.
+            // Nhả dấu đã-xử-lý để lần giao lại (hoặc lần phát lại từ dead_letters) còn chạy được.
             if (!replaySafe) await this.unmarkProcessed(consumerName, envelope.eventId);
+            const attempts = (this.failures.get(position) ?? 0) + 1;
             this.logger.error(
-              `xử lý ${topic} thất bại (correlationId=${envelope.correlationId})`,
+              `xử lý ${topic} thất bại lần ${attempts}/${EventConsumer.MAX_ATTEMPTS} (correlationId=${envelope.correlationId})`,
               error as Error,
             );
-            throw error; // kafkajs sẽ retry theo cấu hình
+            if (attempts < EventConsumer.MAX_ATTEMPTS) {
+              this.failures.set(position, attempts);
+              throw error; // kafkajs sẽ retry theo cấu hình
+            }
+            // Ghi DLQ lỗi (DB sập) thì ném: bộ đếm giữ nguyên, lần giao sau lại tới ngưỡng và ghi lại.
+            await this.deadLetter(consumerName, topic, message.key?.toString() ?? null, envelope, error, attempts);
+            this.failures.delete(position);
+            this.logger.error(`đã chuyển ${topic} (${envelope.eventId}) vào dead_letters, đi tiếp`);
           }
         }
       },
@@ -106,6 +136,21 @@ export class EventConsumer implements OnModuleDestroy {
 
   onModuleDestroy(): void {
     this.started = false;
+  }
+
+  private async deadLetter(
+    consumer: string,
+    topic: string,
+    partitionKey: string | null,
+    envelope: EventEnvelope,
+    error: unknown,
+    attempts: number,
+  ): Promise<void> {
+    const reason = error instanceof Error ? (error.stack ?? error.message) : String(error);
+    await this.prisma.$executeRaw`
+      INSERT INTO dead_letters (consumer, topic, partition_key, event_id, payload, error, attempts)
+      VALUES (${consumer}, ${topic}, ${partitionKey}, ${envelope.eventId}::uuid,
+              ${JSON.stringify(envelope)}::jsonb, ${reason.slice(0, 4000)}, ${attempts})`;
   }
 
   /** true nếu đây là lần đầu thấy event này. */

@@ -22,6 +22,7 @@
     "verify:client-support": "node --env-file=.env scripts/verify-client-support.mjs",
     "migrate:workspace-content": "node --env-file=.env scripts/migrate-workspace-content.mjs",
     "migrate:workspace-ui": "node --env-file=.env scripts/migrate-workspace-ui.mjs",
+    "migrate:messaging-reliability": "node --env-file=.env scripts/migrate-messaging-reliability.mjs",
     "build": "nest build core-service",
     "lint": "eslint \"apps/**/*.ts\" \"libs/**/*.ts\"",
     "format": "prettier --write \"src/**/*.ts\"",

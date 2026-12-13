@@ -70,7 +70,6 @@ export interface JudgePort {
       expected?: unknown;
       weight: number;
     }>;
-    context?: { courseId: string; lessonId: string; exerciseId: string };
   }): Promise<JudgeResult>;
 }
 
