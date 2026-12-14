@@ -43,6 +43,22 @@ describe('SaveContentUseCase — bài đang công khai (B-04)', () => {
     expect((exercise.pendingContent as { languages: { label: string }[] }).languages.map((l) => l.label)).toEqual(['Python', 'Go']);
   });
 
+  it('ngôn ngữ lạ hoặc khai trùng thì chặn, không ghi', async () => {
+    const { useCase, exercises } = build();
+    await expect(
+      useCase.execute(user, 'e1', { languages: [{ id: 'cobol', label: 'COBOL', referenceSolution: 'x' }] } as never),
+    ).rejects.toThrow('không hỗ trợ: cobol');
+    await expect(
+      useCase.execute(user, 'e1', {
+        languages: [
+          { id: 'python', label: 'Python', referenceSolution: 'a' },
+          { id: 'python', label: 'Python', referenceSolution: 'b' },
+        ],
+      } as never),
+    ).rejects.toThrow('khai trùng: python');
+    expect(exercises.save).not.toHaveBeenCalled();
+  });
+
   it('xoá hết test case thì chặn, không ghi', async () => {
     const { useCase, contents, exercises } = build();
     await expect(useCase.execute(user, 'e1', { testCases: [] } as never)).rejects.toThrow('test case');

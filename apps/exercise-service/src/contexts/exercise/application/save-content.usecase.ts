@@ -2,7 +2,8 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { EVENT_BUS, recordAdminEdit, type EventBus } from '@codementor/messaging';
 import { BusinessRuleViolation, NotAuthorized, NotFound , assertSameVersion } from '@codementor/kernel';
 import { canEditExercise, sanitizeRichHtml, type AuthenticatedUser } from '@codementor/platform';
-import { normalizeLanguageLabels, validateForSubmission, type ExerciseContent } from '../domain/model/exercise-content';
+import { languageListProblem, normalizeLanguageLabels } from '@codementor/contracts';
+import { validateForSubmission, type ExerciseContent } from '../domain/model/exercise-content';
 import { assertNotInCourseUnderReview } from './course-review-lock';
 import {
   EXERCISE_CONTENT_REPOSITORY,
@@ -53,6 +54,9 @@ export class SaveContentUseCase {
       ...((await workingContent(this.contents, exercise)) ?? {}),
       ...changed,
     } as ExerciseContent);
+    // Chặn ở mọi lần lưu, kể cả bản nháp: id lạ hay trùng không bao giờ thành bài làm được.
+    const languageProblem = languageListProblem(merged.languages);
+    if (languageProblem) throw new BusinessRuleViolation(languageProblem);
 
     // Bài đang công khai phải vẫn đạt điều kiện gửi duyệt sau khi sửa — không được xoá hết
     // test, bỏ lời giải mẫu… (B-04). Bản sửa không tới học viên trước khi admin duyệt, nhưng

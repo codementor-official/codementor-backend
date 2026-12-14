@@ -1,4 +1,5 @@
 import { BusinessRuleViolation } from '@codementor/kernel';
+import { languageListProblem, normalizeLanguageLabels } from '@codementor/contracts';
 import { Injectable } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import type { Connection } from 'mongoose';
@@ -1146,8 +1147,15 @@ function sanitizeExerciseContent(input: Record<string, unknown>) {
     'evaluation',
     'theory',
   ];
-  return Object.fromEntries(
-    allowed.flatMap((key) => (input[key] === undefined ? [] : [[key, input[key]]])),
+  // Cùng luật với exercise-service: id phải hỗ trợ và không trùng; tên chuẩn theo id ("Go 1.22" → "Go").
+  const languageProblem = languageListProblem(
+    input.languages as Array<{ id: string }> | undefined,
+  );
+  if (languageProblem) throw new BusinessRuleViolation(languageProblem);
+  return normalizeLanguageLabels(
+    Object.fromEntries(
+      allowed.flatMap((key) => (input[key] === undefined ? [] : [[key, input[key]]])),
+    ) as { languages?: Array<{ id: string; label: string }> },
   );
 }
 
