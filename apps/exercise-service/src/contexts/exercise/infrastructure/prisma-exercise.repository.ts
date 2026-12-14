@@ -17,6 +17,7 @@ import type {
   ExerciseListItem,
   ExerciseRepository,
   ExerciseProgressSummary,
+  ExerciseViewerProgress,
   ExerciseTopicSummary,
 } from '../domain/port/exercise.repository';
 
@@ -259,6 +260,13 @@ export class PrismaExerciseRepository implements ExerciseRepository {
         ON ep.exercise_id = e.id AND ep.user_id = ${userId}::uuid
       WHERE e.visibility = 'public' AND e.status = 'published'`;
     return rows[0] ?? { total: 0, solved: 0, attempted: 0, unsolved: 0 };
+  }
+
+  async progressOf(exerciseId: string, userId: string): Promise<ExerciseViewerProgress> {
+    const rows = await this.prisma.$queryRaw<{ status: ExerciseViewerProgress }[]>`
+      SELECT status::text AS status FROM exercise_progress
+      WHERE exercise_id = ${exerciseId}::uuid AND user_id = ${userId}::uuid`;
+    return rows[0]?.status ?? 'todo';
   }
 
   async save(exercise: Exercise): Promise<void> {

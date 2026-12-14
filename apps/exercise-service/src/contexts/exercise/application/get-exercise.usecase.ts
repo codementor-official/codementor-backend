@@ -50,6 +50,7 @@ export class GetExerciseUseCase {
       exercise,
       content && !canSeeGradingContent ? toLearnerExerciseContent(content) : content,
     );
+    if (user.id) view.viewerProgress = await this.exercises.progressOf(id, user.id);
     // Người học không thấy quy trình duyệt: bài đang sống là `published`, ghi chú của tác giả
     // và lý do duyệt không rời khỏi studio.
     if (!canSeeGradingContent && exercise.isPublic) {

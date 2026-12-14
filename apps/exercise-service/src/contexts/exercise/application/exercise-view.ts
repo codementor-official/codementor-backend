@@ -46,6 +46,11 @@ export interface ExerciseView {
   revisionFeedback: string | null;
   publishedAt: string | null;
   updatedAt: string;
+  /**
+   * Tiến độ của người đang xem — chỉ có ở endpoint chi tiết. XP chỉ cộng ở lần giải đúng ĐẦU
+   * TIÊN, nên trang giải bài cần biết để không hứa "+X XP" với người đã giải.
+   */
+  viewerProgress?: 'todo' | 'attempted' | 'solved';
   /** Chỉ có ở endpoint chi tiết; danh sách không kéo theo thân bài. */
   content?: ExerciseContent | LearnerExerciseContent | null;
 }

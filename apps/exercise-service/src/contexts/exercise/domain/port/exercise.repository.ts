@@ -88,6 +88,8 @@ export interface ExerciseAdminSummary {
   removalRequested: number;
 }
 
+export type ExerciseViewerProgress = 'todo' | 'attempted' | 'solved';
+
 export interface ExerciseRepository {
   adminSummary(): Promise<ExerciseAdminSummary>;
   /**
@@ -101,6 +103,8 @@ export interface ExerciseRepository {
   /** Chỉ chủ đề đang được dùng bởi bài public + published, kèm số bài. */
   listTopics(userId: string): Promise<ExerciseTopicSummary[]>;
   progressSummary(userId: string): Promise<ExerciseProgressSummary>;
+  /** Tiến độ của MỘT người trên MỘT bài; chưa đụng tới thì `todo`. */
+  progressOf(exerciseId: string, userId: string): Promise<ExerciseViewerProgress>;
   save(exercise: Exercise): Promise<void>;
   delete(id: string): Promise<void>;
   /** `viewerId` null = thấy hết (admin). */

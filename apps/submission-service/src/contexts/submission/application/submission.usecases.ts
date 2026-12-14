@@ -230,6 +230,9 @@ export class CreateSubmissionUseCase {
       compileOutput: judgeResult.compileOutput ?? null,
       consoleOutput: judgeResult.consoleOutput ?? '',
       cases: redactHiddenCases(judgeResult.cases, testCases),
+      // XP chỉ cộng ở lần giải đúng ĐẦU TIÊN. Trả đúng con số sự kiện mang đi, để trang giải bài
+      // nói học viên được bao nhiêu thay vì luôn hứa `xpReward`.
+      xpAwarded: completed.verdict === 'accepted' && !hadAccepted ? snapshot.xpReward : 0,
     };
   }
 

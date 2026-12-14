@@ -185,6 +185,18 @@ describe('CreateSubmissionUseCase', () => {
     ]);
   });
 
+  it('phản hồi nộp bài trả đúng XP được cộng: lần đạt đầu có XP, đã giải rồi thì 0', async () => {
+    const dto = { exerciseId: record().exerciseId, language: 'python', sourceCode: 'x' };
+    (submissions.complete as jest.Mock).mockResolvedValueOnce(record({ verdict: 'accepted', score: 100 }));
+    expect(await useCase.execute(user, dto, 'Bearer t')).toMatchObject({ xpAwarded: 10 });
+
+    (submissions.hasAccepted as jest.Mock).mockResolvedValueOnce(true);
+    (submissions.complete as jest.Mock).mockResolvedValueOnce(record({ verdict: 'accepted', score: 100 }));
+    expect(await useCase.execute(user, dto, 'Bearer t')).toMatchObject({ xpAwarded: 0 });
+
+    expect(await useCase.execute(user, dto, 'Bearer t')).toMatchObject({ xpAwarded: 0 });
+  });
+
   describe('idempotencyKey', () => {
     const key = '00000000-0000-4000-8000-0000000000aa';
     const dto = { exerciseId: record().exerciseId, language: 'python', sourceCode: 'x', idempotencyKey: key };
