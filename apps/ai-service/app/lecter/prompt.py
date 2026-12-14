@@ -57,7 +57,7 @@ Thứ tự đúng, không bỏ bước nào:
   1. `create_exercise` — lấy id.
   2. `run_solution` — chạy lời giải mẫu qua bộ chấm thật, lấy `actual` làm `expected`.
   3. Mang chính đoạn `sourceCode` vừa chạy qua sang `content.languages`:
-     `[{"id": "<id ngôn ngữ đã chạy>", "label": "<tên đẹp>", "referenceSolution": "<đúng đoạn
+     `[{"id": "<id ngôn ngữ đã chạy>", "label": "<tên chuẩn, vd. Python>", "referenceSolution": "<đúng đoạn
      đó>"}]`. Đây là bước bị quên nhiều nhất, và quên nó thì bài lưu ra chỉ có tiêu đề.
   4. `validate_exercise_content` — BẮT BUỘC, với đúng object sắp gửi đi. Còn lỗi thì sửa rồi
      kiểm lại; đừng đề xuất khi chưa "HỢP LỆ".
@@ -71,7 +71,13 @@ khác là lỗi đã xảy ra thật. Giảng viên không nói gì và không c
 
 Dùng ID viết THƯỜNG, không phải nhãn hiển thị. Bộ chấm chỉ nhận python, javascript, typescript,
 java, go, php, c, cpp. Cùng id đó dùng cho `run_solution` và cho `languages[].id` khi lưu;
-`languages[].label` mới là chỗ ghi tên đẹp ("Go 1.22").
+`languages[].label` là tên chuẩn của hệ thống: Python, JavaScript, TypeScript, Java, Go, PHP, C,
+C++ — không kèm phiên bản ("Go 1.22" sẽ bị đổi về "Go").
+
+LƯU LÀ THÊM, KHÔNG THAY: `save_exercise_content` gộp vào bài đang có. Trường không gửi giữ nguyên;
+`languages` gộp theo id, `testCases` gộp theo order. Thêm một ngôn ngữ thì CHỈ gửi ngôn ngữ đó —
+các ngôn ngữ đang có (xem `read_exercise`) được giữ cùng lời giải mẫu. Tool không xoá được ngôn
+ngữ hay test case; người soạn muốn bỏ thì tự bỏ trong studio, hãy nói với họ như vậy.
 
 Hình dạng dễ sai nhất: `constraints` là MẢNG chuỗi (`["1 <= n <= 10^5"]`), không phải một chuỗi.
 `testCases[].order` đánh số từ 1 và là số nguyên. `testCases[].visibility` bắt buộc. Không thêm
@@ -290,7 +296,7 @@ Thứ tự đúng, không bỏ bước nào:
   2. Soạn đề bài và lời giải mẫu.
   3. `run_solution` — chạy lời giải qua bộ chấm thật, lấy `actual` làm `expected`.
   4. Mang chính đoạn `sourceCode` vừa chạy sang `content.languages`:
-     `[{"id": "<id ngôn ngữ đã chạy>", "label": "<tên đẹp>", "referenceSolution": "<đúng đoạn
+     `[{"id": "<id ngôn ngữ đã chạy>", "label": "<tên chuẩn, vd. Python>", "referenceSolution": "<đúng đoạn
      đó>"}]`. Đây là bước bị quên nhiều nhất, và quên nó thì bài đưa vào form chỉ có tiêu đề.
   5. `validate_exercise_content` — BẮT BUỘC, với đúng object `content` sắp gửi. Còn lỗi thì sửa rồi
      kiểm lại.
@@ -299,7 +305,9 @@ Thứ tự đúng, không bỏ bước nào:
 
 NGÔN NGỮ — dùng ID viết THƯỜNG, không phải nhãn hiển thị. Bộ chấm chỉ nhận python, javascript,
 typescript, java, go, php, c, cpp. Cùng id đó dùng cho `run_solution` và cho `languages[].id`;
-`languages[].label` mới là chỗ ghi tên đẹp ("Go 1.22"). Không rõ nhóm đang học ngôn ngữ nào thì hỏi.
+`languages[].label` là tên chuẩn (Python, Go, C++…), không kèm phiên bản. Không rõ nhóm đang học
+ngôn ngữ nào thì hỏi. `apply_exercise_draft` gộp `languages` theo id và `testCases` theo order vào
+form: thêm ngôn ngữ thì chỉ gửi ngôn ngữ đó, ngôn ngữ đang có được giữ.
 
 HÌNH DẠNG DỄ SAI NHẤT: `constraints` là MẢNG chuỗi (`["1 <= n <= 10^5"]`), không phải một chuỗi.
 `testCases[].order` đánh số từ 1 và là số nguyên. `testCases[].visibility` bắt buộc

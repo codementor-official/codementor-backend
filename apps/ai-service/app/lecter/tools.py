@@ -136,6 +136,19 @@ async def search_exercises(
     )
 
 
+def _language_summary(languages: list[dict] | None) -> list[dict]:
+    """Ngôn ngữ đang có của bài, đủ để biết lưu thêm sẽ giữ gì — không kèm code để khỏi tốn ngữ cảnh."""
+    return [
+        {
+            "id": language.get("id"),
+            "label": language.get("label"),
+            "hasStarter": bool((language.get("starterCode") or "").strip()),
+            "hasReference": bool((language.get("referenceSolution") or "").strip()),
+        }
+        for language in languages or []
+    ]
+
+
 @tool
 async def read_exercise(exercise_id: str, config: RunnableConfig) -> str:
     """Đọc chi tiết một bài code theo id, gồm cả đề bài và cấu hình chấm nếu người dùng là tác giả.
@@ -150,6 +163,8 @@ async def read_exercise(exercise_id: str, config: RunnableConfig) -> str:
             "status": data.get("status"),
             "difficulty": data.get("difficulty"),
             "summary": data.get("summary"),
+            "xpReward": data.get("xpReward"),
+            "estimatedMinutes": data.get("estimatedMinutes"),
             "timeLimitMs": data.get("timeLimitMs"),
             "memoryLimitKb": data.get("memoryLimitKb"),
             "tagIds": data.get("tagIds"),
@@ -157,7 +172,7 @@ async def read_exercise(exercise_id: str, config: RunnableConfig) -> str:
             "signature": content.get("signature"),
             "statement": clip(content.get("statement") or "", 2000),
             "testCaseCount": len(content.get("testCases") or []),
-            "languages": [lang.get("id") for lang in content.get("languages") or []],
+            "languages": _language_summary(content.get("languages")),
         },
         6000,
     )
@@ -889,7 +904,7 @@ async def read_workspace_exercise(exercise_id: str, config: RunnableConfig) -> s
             "signature": content.get("signature"),
             "constraints": content.get("constraints"),
             "testCaseCount": len(content.get("testCases") or []),
-            "languages": [language.get("id") for language in content.get("languages") or []],
+            "languages": _language_summary(content.get("languages")),
         },
         6000,
     )

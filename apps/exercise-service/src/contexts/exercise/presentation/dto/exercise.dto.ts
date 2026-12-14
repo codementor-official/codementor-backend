@@ -178,7 +178,7 @@ class LanguageDto {
   @IsString()
   id!: string;
 
-  @ApiProperty({ example: 'Python 3.11' })
+  @ApiProperty({ example: 'Python', description: 'Lưu xong luôn là tên chuẩn theo id' })
   @IsString()
   label!: string;
 

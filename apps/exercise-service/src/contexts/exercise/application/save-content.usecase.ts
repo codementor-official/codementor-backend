@@ -2,7 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { EVENT_BUS, recordAdminEdit, type EventBus } from '@codementor/messaging';
 import { BusinessRuleViolation, NotAuthorized, NotFound , assertSameVersion } from '@codementor/kernel';
 import { canEditExercise, sanitizeRichHtml, type AuthenticatedUser } from '@codementor/platform';
-import { validateForSubmission, type ExerciseContent } from '../domain/model/exercise-content';
+import { normalizeLanguageLabels, validateForSubmission, type ExerciseContent } from '../domain/model/exercise-content';
 import { assertNotInCourseUnderReview } from './course-review-lock';
 import {
   EXERCISE_CONTENT_REPOSITORY,
@@ -49,7 +49,10 @@ export class SaveContentUseCase {
     // Lưu là gộp: trường vắng mặt giữ giá trị cũ. Bỏ key `undefined` — DTO của Nest mang sẵn
     // mọi trường tuỳ chọn với giá trị undefined, spread thẳng sẽ đè mất dữ liệu cũ.
     const changed = Object.fromEntries(Object.entries(content).filter(([, v]) => v !== undefined));
-    const merged = { ...((await workingContent(this.contents, exercise)) ?? {}), ...changed } as ExerciseContent;
+    const merged = normalizeLanguageLabels({
+      ...((await workingContent(this.contents, exercise)) ?? {}),
+      ...changed,
+    } as ExerciseContent);
 
     // Bài đang công khai phải vẫn đạt điều kiện gửi duyệt sau khi sửa — không được xoá hết
     // test, bỏ lời giải mẫu… (B-04). Bản sửa không tới học viên trước khi admin duyệt, nhưng

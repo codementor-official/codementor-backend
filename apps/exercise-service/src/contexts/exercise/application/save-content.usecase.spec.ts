@@ -32,6 +32,17 @@ describe('SaveContentUseCase — bài đang công khai (B-04)', () => {
     expect(exercises.save).toHaveBeenCalledWith(exercise);
   });
 
+  it('tên ngôn ngữ về tên chuẩn theo id ("Python 3.11" → "Python")', async () => {
+    const { useCase, exercise } = build();
+    await useCase.execute(user, 'e1', {
+      languages: [
+        { id: 'python', label: 'Python 3.11', referenceSolution: 'print(input())' },
+        { id: 'go', label: 'Go 1.22', referenceSolution: 'package main' },
+      ],
+    } as never);
+    expect((exercise.pendingContent as { languages: { label: string }[] }).languages.map((l) => l.label)).toEqual(['Python', 'Go']);
+  });
+
   it('xoá hết test case thì chặn, không ghi', async () => {
     const { useCase, contents, exercises } = build();
     await expect(useCase.execute(user, 'e1', { testCases: [] } as never)).rejects.toThrow('test case');

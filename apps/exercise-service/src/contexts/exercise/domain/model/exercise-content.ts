@@ -69,6 +69,28 @@ const MIN_TEST_CASES = 3;
  */
 export const JUDGE_LANGUAGES = ['python', 'c', 'cpp', 'java', 'php', 'javascript', 'typescript', 'go'] as const;
 
+/** Tên hiển thị chuẩn theo id — khớp `LANGUAGES` của `@codementor/solve` ở frontend. */
+const LANGUAGE_LABELS: Record<string, string> = {
+  python: 'Python', c: 'C', cpp: 'C++', java: 'Java', php: 'PHP',
+  javascript: 'JavaScript', typescript: 'TypeScript', go: 'Go',
+};
+
+/**
+ * Đưa `languages[].label` về tên chuẩn theo id. Lecter từng lưu "Python 3.11", "Go 1.22", và
+ * trang giải bài khớp theo tên nên rơi về đủ 8 ngôn ngữ với template rỗng. Id lạ giữ nguyên để
+ * kiểm tra gửi duyệt báo đúng thứ đã gửi.
+ */
+export function normalizeLanguageLabels(content: ExerciseContent): ExerciseContent {
+  if (!content.languages) return content;
+  return {
+    ...content,
+    languages: content.languages.map((language) => ({
+      ...language,
+      label: LANGUAGE_LABELS[language.id] ?? language.label,
+    })),
+  };
+}
+
 const FUNCTION_NAME_PATTERN = /^[a-z][a-z0-9_]*$/;
 
 /**
