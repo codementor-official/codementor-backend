@@ -115,8 +115,13 @@ export class PrismaExerciseRepository implements ExerciseRepository {
     if (filter.pendingOnly) where.push(Prisma.sql`${WORKFLOW_STATUS} = 'pending_review'`);
     if (filter.excludeDraft && !filter.status) where.push(Prisma.sql`e.status <> 'draft'`);
     if (filter.kind) where.push(Prisma.sql`e.kind = ${filter.kind}::exercise_kind`);
+    // Studio/hàng chờ hiện độ khó của bản đang sửa (xem cột bên dưới), nên lọc cũng theo bản đó;
+    // kho bài công khai thì theo bản học viên đang làm.
+    const difficulty = filter.publishedOnly
+      ? Prisma.sql`e.difficulty::text`
+      : Prisma.sql`COALESCE(e.pending_revision->>'difficulty', e.difficulty::text)`;
     if (filter.difficulty) {
-      where.push(Prisma.sql`e.difficulty = ${filter.difficulty}::exercise_difficulty`);
+      where.push(Prisma.sql`${difficulty} = ${filter.difficulty}`);
     }
     if (filter.topicIds?.length) {
       where.push(Prisma.sql`EXISTS (
@@ -177,7 +182,7 @@ export class PrismaExerciseRepository implements ExerciseRepository {
              -- Studio/hàng chờ thấy tên của bản đang sửa; kho bài công khai thì không.
              ${filter.publishedOnly ? Prisma.sql`e.title` : Prisma.sql`COALESCE(e.pending_revision->>'title', e.title)`} AS title,
              e.summary, e.kind::text AS kind,
-             e.difficulty::text AS difficulty,
+             ${difficulty} AS difficulty,
              ${filter.publishedOnly ? Prisma.sql`e.status::text` : WORKFLOW_STATUS} AS status,
              -- Danh mục công khai không lộ quy trình duyệt.
              ${filter.publishedOnly ? Prisma.sql`false` : Prisma.sql`(e.review_requested_at IS NOT NULL)`} AS "liveDuringReview",
