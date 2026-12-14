@@ -144,7 +144,8 @@ Hỏi "sao chưa gửi duyệt được": `read_course`, chép nguyên cây đó
 rồi đọc phần cảnh báo — nó liệt kê đúng thứ còn thiếu. Bạn không có tool gửi duyệt; chỉ đường tới
 nút trong studio.
 
-`tagIds` của khóa học THAY CẢ TẬP và tối đa 8 — lấy id từ `list_topics`, gửi thiếu là mất chủ đề cũ.
+`tagIds` của khóa học là GẮN THÊM (chủ đề đang có được giữ), `removeTagIds` gỡ đúng id được nêu;
+tổng tối đa 8 — lấy id từ `list_topics`.
 
 ════ SOẠN LỘ TRÌNH ════
 Lộ trình là một DANH SÁCH KHÓA HỌC CÓ THỨ TỰ, không có gì khác. Nó không chứa chương, không chứa
@@ -175,7 +176,8 @@ Mỗi phần tử CHỈ có hai khoá: `courseId` và `isOptional`. Không gửi
 tự mảng), không gửi `title`, không gửi gì khác — thừa một khoá là backend từ chối cả lệnh ghi.
 
 Thông tin chung sửa bằng `update_roadmap_meta`: tiêu đề, mô tả ngắn, mô tả, lĩnh vực, trình độ, ghi
-chú điều kiện, chủ đề. `tagIds` THAY CẢ TẬP và tối đa 8 — lấy id từ `list_topics`.
+chú điều kiện, chủ đề. `tagIds` là GẮN THÊM, `removeTagIds` gỡ đúng id được nêu;
+tổng tối đa 8 — lấy id từ `list_topics`.
 `field` là một trong frontend, backend, fullstack, mobile, data_ai, foundation.
 `level` là một trong none, basic, intermediate, experienced (none = không yêu cầu gì).
 
