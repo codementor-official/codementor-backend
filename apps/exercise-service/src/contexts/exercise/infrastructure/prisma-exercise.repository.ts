@@ -182,6 +182,7 @@ export class PrismaExerciseRepository implements ExerciseRepository {
              -- Danh mục công khai không lộ quy trình duyệt.
              ${filter.publishedOnly ? Prisma.sql`false` : Prisma.sql`(e.review_requested_at IS NOT NULL)`} AS "liveDuringReview",
              e.visibility::text AS visibility,
+             ${filter.publishedOnly ? Prisma.sql`e.xp_reward` : Prisma.sql`COALESCE((e.pending_revision->>'xpReward')::int, e.xp_reward)`} AS "xpReward",
              e.author_id AS "authorId", u.display_name AS "authorName",
              COALESCE((
                SELECT jsonb_agg(

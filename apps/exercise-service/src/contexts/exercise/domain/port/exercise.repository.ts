@@ -35,6 +35,8 @@ export interface ExerciseListItem {
   difficulty: string;
   status: string;
   visibility: string;
+  /** XP của bản đang sửa ở studio/hàng chờ; của bản công khai ở kho bài. */
+  xpReward: number;
   authorId: string | null;
   authorName: string | null;
   topics: ExerciseTopic[];
