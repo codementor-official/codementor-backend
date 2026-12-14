@@ -34,7 +34,7 @@ Three things must hold:
 ## How to run it
 
 Needs Kong on `:8000`, learning-service on `:3002` and exercise-service on `:3003`.
-Accounts: `lecturer1@test.local` and `admin1@test.local`, password `Test1234!`.
+Accounts: `lecturer@codementor.cloud` and `admin@codementor.cloud`, password `Test1234!`.
 
 ```bash
 cd codementor-frontend && set -a && . ./apps/client/.env.local && set +a
@@ -44,7 +44,7 @@ tok() { curl -s -X POST "$K" -d grant_type=password \
   -d username="$1" -d password='Test1234!' -d scope=openid \
   | python3 -c "import sys,json;print(json.load(sys.stdin)['access_token'])"; }
 
-LEC=$(tok lecturer1@test.local); ADM=$(tok admin1@test.local)
+LEC=$(tok lecturer@codementor.cloud); ADM=$(tok admin@codementor.cloud)
 G=http://localhost:8000/api/v1
 
 # Replace `roadmaps` with `courses` or `exercises` to check the other two types.

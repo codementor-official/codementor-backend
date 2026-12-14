@@ -157,7 +157,7 @@ async function seedPersonalSubmissions(user) {
 
 async function main() {
   const [owner, member, roadmaps] = await Promise.all([
-    prisma.users.findUnique({ where: { email: 'workspace.owner.e2e@codementor.test' } }),
+    prisma.users.findUnique({ where: { email: 'learner@codementor.cloud' } }),
     prisma.users.findUnique({ where: { email: 'workspace.member.e2e@codementor.test' } }),
     prisma.roadmaps.findMany({
       where: { status: 'published' },

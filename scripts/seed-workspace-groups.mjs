@@ -307,7 +307,7 @@ async function putObject(key, body, contentType, { overwrite }) {
 
 async function main() {
   const logins = await prisma.users.findMany({
-    where: { email: { in: ['workspace.owner.e2e@codementor.test', 'workspace.member.e2e@codementor.test'] } },
+    where: { email: { in: ['learner@codementor.cloud', 'workspace.member.e2e@codementor.test'] } },
   });
   if (logins.length === 0) throw new Error('Cần account Workspace E2E trong bảng users trước khi seed');
   const summary = [];

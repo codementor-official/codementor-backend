@@ -14,7 +14,7 @@ async function get(cookie, route) {
 }
 (async () => {
   assert(process.env.WORKSPACE_DEMO_PASSWORD, 'Set WORKSPACE_DEMO_PASSWORD');
-  for (const email of ['workspace.owner.e2e@codementor.test', 'workspace.member.e2e@codementor.test']) {
+  for (const email of ['learner@codementor.cloud', 'workspace.member.e2e@codementor.test']) {
     const cookie = await login(email);
     const me = await get(cookie, '/me');
     const learning = await get(cookie, '/activity/me/dashboard');

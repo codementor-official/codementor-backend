@@ -35,7 +35,7 @@ commerce tests use a compatible baseline plus migration 0030 on a separate local
 
 Run `scripts/seed-commerce-demo.sql` against the local `commerce_test` database to create three
 courses at 99,000, 199,000 and 349,000 VND. The script is safe to re-run; if
-`lecturer1@test.local` exists, the courses are attached to that account so its learner list and
+`lecturer@codementor.cloud` exists, the courses are attached to that account so its learner list and
 revenue can be checked in the lecturer app; otherwise an internal demo lecturer is used.
 
 1. Admin opens `/commerce` → Policy. For an immediate demo, set the holding period to 0 days **before creating orders**. The test defaults are 7 days, an 80/20 split, a 100,000 VND minimum payout and manual approval.
