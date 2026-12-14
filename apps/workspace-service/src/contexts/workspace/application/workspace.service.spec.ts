@@ -108,12 +108,13 @@ describe('WorkspaceService plan limits', () => {
 });
 
 describe('WorkspaceService archive lifecycle', () => {
-  it('restores an archived group only while the plan has a free group slot', async () => {
-    const { service, workspaces } = setup({ ownedGroups: 1, storedBytes: 0, reservedBytes: 0 });
+  it('restores an archived group unless the owner is already over the group allowance', async () => {
+    // The archived group counts toward the allowance, so 1 of 1 is that group itself.
+    const atLimit = setup({ ownedGroups: 1, storedBytes: 0, reservedBytes: 0 });
+    await expect(atLimit.service.restore(ownerId, 'g')).resolves.toEqual({ restored: true });
+    const { service, workspaces } = setup({ ownedGroups: 2, storedBytes: 0, reservedBytes: 0 });
     await expect(service.restore(ownerId, 'g')).rejects.toMatchObject({ code: 'WORKSPACE_GROUP_LIMIT_REACHED' });
     expect(workspaces.restore).toHaveBeenCalledTimes(1);
-    const free = setup({ ownedGroups: 0, storedBytes: 0, reservedBytes: 0 });
-    await expect(free.service.restore(ownerId, 'g')).resolves.toEqual({ restored: true });
   });
 
   it('hides an archived group from anyone but its owner', async () => {
