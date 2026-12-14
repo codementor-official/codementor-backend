@@ -16,7 +16,7 @@ ON CONFLICT (id) DO NOTHING;
 -- demo phía trên, nên script không phụ thuộc Keycloak và vẫn chạy lặp lại an toàn.
 WITH seed_owner AS (
   SELECT COALESCE(
-    (SELECT id FROM users WHERE email='lecturer1@test.local' AND role IN ('lecturer','admin') LIMIT 1),
+    (SELECT id FROM users WHERE email='lecturer@codementor.cloud' AND role IN ('lecturer','admin') LIMIT 1),
     'c0a5e001-0000-4000-8000-000000000001'::uuid
   ) AS id
 ), fixtures(id,slug,title,description,level,duration_hours) AS (

@@ -2,10 +2,10 @@ import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
 const appUrl = (process.env.CLIENT_APP_URL || 'http://localhost:3000').replace(/\/$/, '');
-const username = 'workspace.owner.e2e@codementor.test';
+const username = 'learner@codementor.cloud';
 const memberUsername = 'workspace.member.e2e@codementor.test';
 const password = process.env.WORKSPACE_DEMO_PASSWORD;
-const adminUsername = process.env.ADMIN_DEMO_USERNAME || 'admin1@test.local';
+const adminUsername = process.env.ADMIN_DEMO_USERNAME || 'admin@codementor.cloud';
 const adminPassword = process.env.ADMIN_DEMO_PASSWORD;
 
 async function loginAs(loginUsername, loginPassword = password) {

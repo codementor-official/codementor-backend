@@ -286,7 +286,7 @@ const DOCUMENTS = [
 async function main() {
   await ensureWorkspaceChatSchema();
   const [owner, loginMember] = await Promise.all([
-    prisma.users.findUnique({ where: { email: 'workspace.owner.e2e@codementor.test' } }),
+    prisma.users.findUnique({ where: { email: 'learner@codementor.cloud' } }),
     prisma.users.findUnique({ where: { email: 'workspace.member.e2e@codementor.test' } }),
   ]);
   if (!owner || !loginMember)
