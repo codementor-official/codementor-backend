@@ -259,8 +259,9 @@ export class WorkspaceService {
   async restore(userId: string, slug: string) {
     const workspace = await this.requireOwnerAnyStatus(userId, slug);
     if (workspace.status === 'active') return { restored: true };
-    await this.workspaces.restore(workspace.id, workspace.ownerId, (snapshot) =>
-      assertWithinQuota(groupSlotProblem(snapshot.entitlements, snapshot.usage)),
+    // The archived group is already counted, so restoring adds no group: refuse only while over.
+    await this.workspaces.restore(workspace.id, workspace.ownerId, ({ entitlements, usage }) =>
+      assertWithinQuota(usage.ownedGroups > entitlements.maxOwnedGroups ? groupSlotProblem(entitlements, usage) : null),
     );
     return { restored: true };
   }

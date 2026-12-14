@@ -77,14 +77,14 @@ function toOffer(r: OfferRow): TransferOffer {
 }
 
 /**
- * Nhóm đã lưu trữ KHÔNG chiếm chỗ: chủ nhóm không thấy, không khôi phục, không xoá được nó,
- * nên giữ chỗ là mất vĩnh viễn một nhóm (rà soát 2026-11-30, E-09). Tài liệu trong nhóm đó
- * vẫn tính dung lượng, tài liệu trong thùng rác giữ dung lượng tới khi xoá hẳn. Admin khôi
- * phục nhóm làm chủ nhóm vượt hạn mức thì cơ chế vượt hạn mức sẵn có xử lý.
+ * Nhóm đã lưu trữ VẪN chiếm chỗ: chủ nhóm vẫn sở hữu nó, khôi phục hay xoá vĩnh viễn được
+ * (tab Đã lưu trữ, từ 2026-12-12), nên lưu trữ không được là cách lách số nhóm của gói. Muốn
+ * nhường chỗ thì xoá vĩnh viễn. Lý do cũ (rà soát 2026-11-30, E-09) là chủ nhóm không thấy
+ * nhóm đã lưu trữ — không còn đúng. Tài liệu trong mọi nhóm, kể cả thùng rác, tính dung lượng.
  */
 export async function readUsage(db: Db, ownerId: string): Promise<OwnerUsage> {
   const [row] = await db.$queryRaw<{ owned: bigint; stored: bigint; reserved: bigint }[]>`
-    SELECT (SELECT count(*) FROM study_groups WHERE owner_id = ${ownerId}::uuid AND status <> 'archived') AS owned,
+    SELECT (SELECT count(*) FROM study_groups WHERE owner_id = ${ownerId}::uuid) AS owned,
       (SELECT COALESCE(sum(d.size_bytes), 0) FROM group_documents d JOIN study_groups g ON g.id = d.group_id
         WHERE g.owner_id = ${ownerId}::uuid)::bigint AS stored,
       (SELECT COALESCE(sum(bytes), 0) FROM workspace_storage_reservations
