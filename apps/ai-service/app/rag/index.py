@@ -106,6 +106,21 @@ def storage_prefix(config: Settings, scope: str) -> str:
     return "/".join(filter(None, [root, folder, key])) + "/"
 
 
+def readable_prefixes(config: Settings, scope: str) -> tuple[str, ...]:
+    """Các nhánh S3 mà worker được ĐỌC cho `scope`: nhánh ghi hiện tại, cộng nhánh song sinh.
+
+    Tài liệu nhóm học từng được ghi dưới `private/workspace-documents/…` (audit E-07, 2026-12)
+    rồi env prod lại đặt về `public/…`. Hai lứa tệp cùng tồn tại; chỉ cho đọc nhánh đang ghi
+    thì mọi tệp lứa kia index hỏng với "Tài liệu không thuộc phạm vi này.". Nhánh song sinh
+    vẫn nằm dưới đúng `workspaces/{id}/` của nhóm, nên hàng rào giữa các nhóm không đổi.
+    """
+    prefix = storage_prefix(config, scope)
+    first, _, rest = prefix.partition("/")
+    if scope.startswith("workspace:") and first in ("public", "private"):
+        return (prefix, f"{'private' if first == 'public' else 'public'}/{rest}")
+    return (prefix,)
+
+
 class DocumentIndex:
     """Vòng đời một tài liệu: xếp hàng -> trích -> cắt đoạn -> embed -> tìm lại được."""
 
@@ -300,8 +315,8 @@ class DocumentIndex:
         lock = {"_id": job["_id"], "leaseId": lease}
         stages = [time.perf_counter()]
         try:
-            prefix = storage_prefix(self.config, job["scope"])
-            data = await asyncio.to_thread(self.storage.read, prefix, job["source"])
+            prefixes = readable_prefixes(self.config, job["scope"])
+            data = await asyncio.to_thread(self.storage.read, prefixes, job["source"])
             stages.append(time.perf_counter())
             chunks = await extract_isolated(job["source"]["docType"], data)
             stages.append(time.perf_counter())

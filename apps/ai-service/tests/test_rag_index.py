@@ -14,6 +14,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.config import Settings
+from app.rag.documents import DocumentStorage
 from app.rag.index import (
     EMBED_BATCH,
     EMBED_PARALLEL,
@@ -22,6 +23,7 @@ from app.rag.index import (
     MIN_SIMILARITY,
     DocumentIndex,
     prepare_chunks,
+    readable_prefixes,
     same_content,
     storage_prefix,
 )
@@ -79,6 +81,27 @@ def test_prefix_per_scope_kind():
 def test_lecturer_files_are_not_under_the_public_branch():
     """Tài liệu riêng của giảng viên không được nằm dưới nhánh đọc công khai."""
     assert not storage_prefix(config(), LECTURER).startswith("public/")
+
+
+def test_workspace_reads_both_public_and_private_branches():
+    """Tệp lứa `private/` (audit E-07) và lứa `public/` cùng đọc được — chỉ của ĐÚNG nhóm đó."""
+    group = "workspaces/11111111-1111-4111-8111-111111111111/"
+    assert readable_prefixes(config(), WORKSPACE) == (
+        f"public/workspace-documents/{group}",
+        f"private/workspace-documents/{group}",
+    )
+    storage = DocumentStorage(config())
+    other = "private/workspace-documents/workspaces/99999999-9999-4999-8999-999999999999/a.txt"
+    with pytest.raises(HTTPException) as error:
+        storage.read(readable_prefixes(config(), WORKSPACE), {"storageKey": other, "docType": "txt"})
+    assert error.value.status_code == 403
+    sneaky = f"private/workspace-documents/{group}../x/a.txt"
+    with pytest.raises(HTTPException):
+        storage.read(readable_prefixes(config(), WORKSPACE), {"storageKey": sneaky, "docType": "txt"})
+
+
+def test_lecturer_reads_only_its_own_branch():
+    assert readable_prefixes(config(), LECTURER) == (storage_prefix(config(), LECTURER),)
 
 
 @pytest.mark.parametrize("scope", ["", "lecturer", "lecturer:", "nobody:abc", "abc"])

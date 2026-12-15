@@ -62,7 +62,7 @@ class DocumentStorage:
             **credentials,
         )
 
-    def read(self, allowed_prefix: str, source: dict) -> bytes:
+    def read(self, allowed_prefix: str | tuple[str, ...], source: dict) -> bytes:
         """Đọc tệp gốc, chỉ khi khoá của nó nằm dưới `allowed_prefix`.
 
         Prefix do NƠI GỌI đưa vào chứ không tự dựng ở đây: mỗi chủ thể có một nhánh riêng
@@ -77,7 +77,8 @@ class DocumentStorage:
             if source["docType"] in ("txt", "md") and source.get("previewText"):
                 return source["previewText"].encode("utf-8")
             raise HTTPException(422, "Tài liệu chưa có tệp gốc trên storage. Hãy tải lại tệp.")
-        expected = allowed_prefix if allowed_prefix.endswith("/") else allowed_prefix + "/"
+        prefixes = (allowed_prefix,) if isinstance(allowed_prefix, str) else allowed_prefix
+        expected = tuple(p if p.endswith("/") else p + "/" for p in prefixes)
         if not key.startswith(expected) or ".." in key:
             raise HTTPException(403, "Tài liệu không thuộc phạm vi này.")
         client = self.client()
