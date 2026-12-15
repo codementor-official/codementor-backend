@@ -73,8 +73,11 @@ async def detail(document_id: str, request: Request, claims: dict = Depends(requ
 
 
 @router.get("/{document_id}/download")
-async def download(document_id: str, request: Request, claims: dict = Depends(require_user)):
-    return {"data": await library(request).download_url(claims["sub"], document_id)}
+async def download(
+    document_id: str, request: Request, preview: bool = False, claims: dict = Depends(require_user)
+):
+    """`?preview=1`: URL mở inline cho khung xem trước, cùng quy ước với tài liệu nhóm học."""
+    return {"data": await library(request).download_url(claims["sub"], document_id, preview)}
 
 
 @router.post("/{document_id}/reindex")

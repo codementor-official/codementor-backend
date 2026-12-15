@@ -171,10 +171,10 @@ class DocumentLibrary:
         states = await self.index.states(self.scope_of(user_id), [self.source_of(row)])
         return public_document(row, states[0])
 
-    async def download_url(self, user_id: str, document_id: str) -> dict:
+    async def download_url(self, user_id: str, document_id: str, inline: bool = False) -> dict:
         row = await self.find(user_id, document_id)
         return {
-            "url": self.storage.presign_get(row["storageKey"], row["title"], row["docType"]),
+            "url": self.storage.presign_get(row["storageKey"], row["title"], row["docType"], inline),
             "expiresInSeconds": 900,
         }
 

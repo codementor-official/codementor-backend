@@ -122,6 +122,24 @@ def test_storage_rejects_foreign_key_without_network():
     assert error.value.status_code == 403
 
 
+def test_presigned_get_is_attachment_unless_preview():
+    """Ký offline, không gọi mạng: chỉ kiểm chuỗi disposition nằm trong chữ ký."""
+    storage = DocumentStorage(
+        Settings(
+            _env_file=None,
+            aws_s3_bucket="bucket",
+            aws_access_key_id="key",
+            aws_secret_access_key="secret",
+            aws_region="ap-southeast-1",
+        )
+    )
+    key = "private/ai-uploads/lecturer/u/a.pdf"
+    assert "response-content-disposition=attachment" in storage.presign_get(key, "Đề.pdf", "pdf")
+    inline = storage.presign_get(key, "Đề.pdf", "pdf", inline=True)
+    assert "response-content-disposition=inline" in inline
+    assert "response-content-type=application%2Fpdf" in inline
+
+
 def test_no_url_fetch_or_pdf_preview_fallback():
     storage = DocumentStorage(Settings(_env_file=None))
     with pytest.raises(HTTPException):

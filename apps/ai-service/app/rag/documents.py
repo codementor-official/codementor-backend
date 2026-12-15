@@ -144,8 +144,13 @@ class DocumentStorage:
             "expiresInSeconds": PRESIGN_SECONDS,
         }
 
-    def presign_get(self, key: str, filename: str, doc_type: str) -> str:
-        """URL đọc lại tệp gốc. Nhánh của tài liệu cá nhân KHÔNG công khai nên đây là đường duy nhất."""
+    def presign_get(self, key: str, filename: str, doc_type: str, inline: bool = False) -> str:
+        """URL đọc lại tệp gốc. Nhánh của tài liệu cá nhân KHÔNG công khai nên đây là đường duy nhất.
+
+        `inline` để trình duyệt mở ngay trong khung xem trước (PDF, văn bản) thay vì tải về.
+        Content-Type vẫn ký cố định theo đuôi tệp, nên không có đường nào biến tệp tải lên
+        thành HTML chạy được trên trang.
+        """
         client = self.client()
         try:
             return client.generate_presigned_url(
@@ -155,7 +160,9 @@ class DocumentStorage:
                     "Key": key,
                     "ResponseContentType": self.CONTENT_TYPES[doc_type],
                     "ResponseContentDisposition": (
-                        "attachment; filename*=UTF-8''" + quote(filename, safe="")
+                        ("inline" if inline else "attachment")
+                        + "; filename*=UTF-8''"
+                        + quote(filename, safe="")
                     ),
                 },
                 ExpiresIn=PRESIGN_SECONDS,
