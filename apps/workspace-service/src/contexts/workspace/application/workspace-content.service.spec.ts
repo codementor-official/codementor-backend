@@ -130,6 +130,29 @@ describe('WorkspaceContentService permission boundaries', () => {
     expect(content.updateExercise).toHaveBeenCalledTimes(1);
   });
 
+  it('XP là trường nội dung: cần quyền sửa bài, và được ghi xuống', async () => {
+    const assigner = createService(['assign_exercise']);
+    await expect(
+      assigner.service.updateExercise(userId, 'workspace', contentId, { xpReward: 500 }),
+    ).rejects.toBeInstanceOf(NotAuthorized);
+    expect(assigner.content.updateExercise).not.toHaveBeenCalled();
+
+    const editor = createService(['edit_exercise']);
+    editor.content.exerciseDetail.mockResolvedValue({
+      id: contentId,
+      authorId: userId,
+      visibility: 'group',
+      publicationStatus: 'published',
+      assignmentMemberIds: [],
+    });
+    await editor.service.updateExercise(userId, 'workspace', contentId, { xpReward: 50 });
+    expect(editor.content.updateExercise).toHaveBeenCalledWith(
+      expect.anything(),
+      contentId,
+      expect.objectContaining({ xpReward: 50 }),
+    );
+  });
+
   it('không cho sửa nội dung bài kho chung, kể cả chủ nhóm', async () => {
     const { service, content } = createService(['edit_exercise']);
     content.exerciseDetail.mockResolvedValue({

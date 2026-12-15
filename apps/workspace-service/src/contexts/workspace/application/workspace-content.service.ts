@@ -566,6 +566,7 @@ export class WorkspaceContentService {
       dto.title !== undefined ||
       dto.summary !== undefined ||
       dto.difficulty !== undefined ||
+      dto.xpReward !== undefined ||
       dto.estimatedMinutes !== undefined ||
       dto.timeLimitMs !== undefined ||
       dto.memoryLimitKb !== undefined ||
@@ -607,6 +608,7 @@ export class WorkspaceContentService {
       title: dto.title?.trim(),
       summary: dto.summary === undefined ? undefined : (clean(dto.summary) ?? null),
       difficulty: dto.difficulty,
+      xpReward: dto.xpReward,
       estimatedMinutes: dto.estimatedMinutes,
       timeLimitMs: dto.timeLimitMs,
       memoryLimitKb: dto.memoryLimitKb,

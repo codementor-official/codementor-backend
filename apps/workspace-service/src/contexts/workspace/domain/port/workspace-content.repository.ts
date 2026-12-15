@@ -241,6 +241,7 @@ export interface WorkspaceContentRepository {
       title?: string;
       summary?: string | null;
       difficulty?: 'easy' | 'medium' | 'hard';
+      xpReward?: number;
       estimatedMinutes?: number | null;
       timeLimitMs?: number;
       memoryLimitKb?: number;

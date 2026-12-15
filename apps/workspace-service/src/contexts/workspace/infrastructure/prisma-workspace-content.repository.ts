@@ -684,6 +684,7 @@ export class PrismaWorkspaceContentRepository implements WorkspaceContentReposit
       title?: string;
       summary?: string | null;
       difficulty?: 'easy' | 'medium' | 'hard';
+      xpReward?: number;
       estimatedMinutes?: number | null;
       timeLimitMs?: number;
       memoryLimitKb?: number;
@@ -711,6 +712,7 @@ export class PrismaWorkspaceContentRepository implements WorkspaceContentReposit
         input.title !== undefined ||
         input.summary !== undefined ||
         input.difficulty !== undefined ||
+        input.xpReward !== undefined ||
         input.estimatedMinutes !== undefined ||
         input.timeLimitMs !== undefined ||
         input.memoryLimitKb !== undefined
@@ -721,6 +723,7 @@ export class PrismaWorkspaceContentRepository implements WorkspaceContentReposit
             title: input.title,
             summary: input.summary,
             difficulty: input.difficulty as exercise_difficulty | undefined,
+            xp_reward: input.xpReward,
             estimated_minutes: input.estimatedMinutes,
             time_limit_ms: input.timeLimitMs,
             memory_limit_kb: input.memoryLimitKb,

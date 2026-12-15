@@ -369,6 +369,7 @@ export class UpdateWorkspaceExerciseDto {
   @IsOptional() @IsString() @IsNotEmpty() @MaxLength(200) title?: string;
   @IsOptional() @IsString() @MaxLength(500) summary?: string | null;
   @IsOptional() @IsIn(['easy', 'medium', 'hard']) difficulty?: 'easy' | 'medium' | 'hard';
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(10000) xpReward?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100000) estimatedMinutes?: number | null;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(60000) timeLimitMs?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1024) @Max(4194304) memoryLimitKb?: number;
