@@ -80,7 +80,7 @@ describe('canViewExercise', () => {
 describe('isLockedForReview', () => {
   it('chỉ khoá đúng lúc đang chờ duyệt', () => {
     expect(isLockedForReview('pending_review')).toBe(true);
-    for (const status of ['draft', 'changes_requested', 'rejected', 'published', 'archived']) {
+    for (const status of ['draft', 'rejected', 'published', 'archived']) {
       expect(isLockedForReview(status)).toBe(false);
     }
   });

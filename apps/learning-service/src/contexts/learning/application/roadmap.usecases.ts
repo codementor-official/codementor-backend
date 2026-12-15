@@ -433,7 +433,7 @@ export class RoadmapUseCases {
   async moderate(
     user: AuthenticatedUser,
     id: string,
-    decision: 'approve' | 'request_changes' | 'reject' | 'archive' | 'restore' | 'revert',
+    decision: 'approve' | 'reject' | 'archive' | 'restore' | 'revert',
     reason: string | null,
     expectedUpdatedAt?: string,
   ) {
@@ -497,7 +497,7 @@ export class RoadmapUseCases {
   private async announceModerated(
     roadmap: Roadmap,
     decision:
-      'approve' | 'request_changes' | 'reject' | 'archive' | 'restore' | 'revert' | 'deny_removal',
+      'approve' | 'reject' | 'archive' | 'restore' | 'revert' | 'deny_removal',
     reason: string | null,
     moderator: { displayName: string; externalId: string },
   ): Promise<void> {

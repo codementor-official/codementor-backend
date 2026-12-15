@@ -186,7 +186,7 @@ describe('dựng nội dung từ sự kiện', () => {
       contentId: 'c1',
       slug: 'khoa-hoc',
       title: 'Khoá học',
-      decision: 'request_changes',
+      decision: 'reject',
       reason: 'Thiếu bài học',
       authorExternalId: 'sub-123',
       moderatorName: 'Admin Test',

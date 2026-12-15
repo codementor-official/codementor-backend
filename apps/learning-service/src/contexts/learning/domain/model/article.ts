@@ -13,7 +13,7 @@ interface ArticleProps {
   status: ContentStatus;
   /** `_id` của tài liệu trong MongoDB `article_contents`. */
   contentRef: string | null;
-  /** Lý do admin từ chối hoặc yêu cầu sửa. Xoá về null mỗi lần bài được duyệt. */
+  /** Lý do admin từ chối. Xoá về null mỗi lần bài được duyệt. */
   rejectionReason: string | null;
   /** Đang chờ duyệt lại một bài viết đã công khai: học viên vẫn thấy nó. Chỉ `true` khi `pending_review`. */
   liveDuringReview: boolean;
@@ -177,14 +177,14 @@ export class Article extends AggregateRoot<string> {
   /**
    * Gửi bài đi duyệt. Đây là thao tác của người viết.
    *
-   * Cùng máy trạng thái mà khoá học và lộ trình dùng: `draft`/`changes_requested`/
-   * `rejected` → `pending_review`. Người viết không tự đưa bài ra công khai được, kể cả
+   * Cùng máy trạng thái mà khoá học và lộ trình dùng: `draft`/`rejected` →
+   * `pending_review`. Người viết không tự đưa bài ra công khai được, kể cả
    * bài của chính họ — quyết định đó thuộc về admin.
    */
   submit(): Result<true, BusinessRuleViolation> {
     // `published` nằm trong danh sách này để một bài đã đăng vẫn sửa được: tác giả lưu bản
     // chỉnh rồi gửi duyệt lại. Bài vẫn công khai trong lúc chờ — xem `Course.submit`.
-    const allowed: ContentStatus[] = ['draft', 'changes_requested', 'rejected', 'published'];
+    const allowed: ContentStatus[] = ['draft', 'rejected', 'published'];
     if (!allowed.includes(this.props.status)) {
       return Result.fail(
         new BusinessRuleViolation(`Không gửi duyệt được từ trạng thái “${contentStatusLabel(this.props.status)}”`),
@@ -222,16 +222,16 @@ export class Article extends AggregateRoot<string> {
    * người đọc sẽ nhận "bài viết mới" về đúng thứ họ đọc tuần trước.
    */
   moderate(
-    decision: 'approve' | 'request_changes' | 'reject' | 'archive' | 'restore' | 'revert',
+    decision: 'approve' | 'reject' | 'archive' | 'restore' | 'revert',
     reason: string | null,
   ): Result<{ firstPublish: boolean }, BusinessRuleViolation | InvalidInput> {
     /** Hoàn tác một quyết định vừa lỡ tay — xem chú thích đầy đủ ở `Course.moderate`. */
     if (decision === 'revert') {
-      const revertible: ContentStatus[] = ['rejected', 'changes_requested', 'published'];
+      const revertible: ContentStatus[] = ['rejected', 'published'];
       if (!revertible.includes(this.props.status)) {
         return Result.fail(
           new BusinessRuleViolation(
-            `Không hoàn tác được từ trạng thái “${contentStatusLabel(this.props.status)}” — chỉ hoàn tác được quyết định duyệt, từ chối hoặc yêu cầu sửa`,
+            `Không hoàn tác được từ trạng thái “${contentStatusLabel(this.props.status)}” — chỉ hoàn tác được quyết định duyệt hoặc từ chối`,
           ),
         );
       }
@@ -251,7 +251,7 @@ export class Article extends AggregateRoot<string> {
       if (!this.isPublic) {
         return Result.fail(new BusinessRuleViolation('Chỉ gỡ được nội dung đang công khai'));
       }
-      // Bắt buộc nêu lý do, cùng luật với reject/request_changes bên dưới: đây luôn là
+      // Bắt buộc nêu lý do, cùng luật với reject bên dưới: đây luôn là
       // admin chủ động thu hồi — kể cả khi duyệt một yêu cầu xin gỡ của tác giả, ô này chỉ
       // trống nếu gọi sai chỗ (`requestRemoval` mới là đường tác giả tự xin gỡ).
       if (!reason?.trim()) {
@@ -307,7 +307,7 @@ export class Article extends AggregateRoot<string> {
     }
 
     if (!reason?.trim()) {
-      return Result.fail(new InvalidInput('Phải nêu lý do khi từ chối hoặc yêu cầu sửa'));
+      return Result.fail(new InvalidInput('Phải nêu lý do khi từ chối'));
     }
     // Bản sửa của nội dung ĐANG CÔNG KHAI bị trả về: bản đã duyệt vẫn là thứ học viên dùng,
     // bản sửa nằm lại trong `pending_revision` cho tác giả sửa tiếp và gửi lại. Lý do tới tác
@@ -322,7 +322,7 @@ export class Article extends AggregateRoot<string> {
       this.props.updatedAt = new Date();
       return Result.ok({ firstPublish: false });
     }
-    this.props.status = decision === 'reject' ? 'rejected' : 'changes_requested';
+    this.props.status = 'rejected';
     this.props.liveDuringReview = false;
     this.props.editedSinceReview = false;
     this.props.rejectionReason = reason.trim();

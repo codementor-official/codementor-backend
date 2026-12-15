@@ -31,7 +31,6 @@ export const MODES = ['linear', 'graph', 'free'] as const;
 export const CONTENT_STATUSES = [
   'draft',
   'pending_review',
-  'changes_requested',
   'rejected',
   'published',
   'archived',

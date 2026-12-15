@@ -158,7 +158,7 @@ describe('đổi slug', () => {
 
   /**
    * `archived` không có đường ra cho tới khi `restore` được thêm: `submit` chỉ nhận
-   * draft/changes_requested/rejected, nên mọi lần gỡ đều là vĩnh viễn và cách duy nhất
+   * draft/rejected, nên mọi lần gỡ đều là vĩnh viễn và cách duy nhất
    * đưa nội dung trở lại là UPDATE thẳng vào CSDL.
    */
   describe('gỡ và khôi phục', () => {
@@ -261,7 +261,7 @@ describe('đổi slug', () => {
       const roadmap = published();
       roadmap.edit({ title: 'Tên mới' });
       roadmap.submit([course('published'), course('published')]);
-      expect(roadmap.moderate('request_changes', 'Sai').isOk).toBe(true);
+      expect(roadmap.moderate('reject', 'Sai').isOk).toBe(true);
       expect(roadmap.status).toBe('published');
       expect(roadmap.isPublic).toBe(true);
       expect(roadmap.stagesRevision).toBe(true);

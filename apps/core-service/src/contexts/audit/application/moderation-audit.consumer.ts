@@ -31,7 +31,6 @@ const KIND_LABEL: Record<ReviewableKind, string> = {
 /** Câu quản trị viên đọc trong nhật ký. Quá khứ, vì nhật ký kể việc đã xảy ra. */
 const VERB: Record<ContentModeratedV1['decision'], string> = {
   approve: 'đã duyệt',
-  request_changes: 'yêu cầu sửa',
   reject: 'đã từ chối',
   archive: 'đã gỡ khỏi danh mục',
   restore: 'đã khôi phục về bản nháp',

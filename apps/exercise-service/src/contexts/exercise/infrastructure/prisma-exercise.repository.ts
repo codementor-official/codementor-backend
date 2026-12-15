@@ -139,8 +139,8 @@ export class PrismaExerciseRepository implements ExerciseRepository {
     }
     // Bản sửa của nội dung đang công khai bị trả về vẫn để `status` = published (bản đã duyệt còn
     // công khai); khay "Đã từ chối" của admin phải thấy nó, nếu không quyết định đó biến mất.
-    if (filter.status === 'changes_requested') {
-      where.push(Prisma.sql`(${WORKFLOW_STATUS} = 'changes_requested' OR (e.review_requested_at IS NULL AND e.revision_feedback IS NOT NULL))`);
+    if (filter.status === 'rejected') {
+      where.push(Prisma.sql`(${WORKFLOW_STATUS} = 'rejected' OR (e.review_requested_at IS NULL AND e.revision_feedback IS NOT NULL))`);
     } else if (filter.status) where.push(Prisma.sql`${WORKFLOW_STATUS} = ${filter.status}`);
     if (filter.updatedFrom)
       where.push(Prisma.sql`e.updated_at >= ${filter.updatedFrom}::timestamptz`);

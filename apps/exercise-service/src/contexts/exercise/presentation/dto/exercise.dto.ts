@@ -26,7 +26,6 @@ export const DIFFICULTIES = ['easy', 'medium', 'hard'] as const;
 export const STATUSES = [
   'draft',
   'pending_review',
-  'changes_requested',
   'rejected',
   'published',
   'closed',
@@ -382,7 +381,6 @@ export class SaveContentDto {
  */
 export const DECISIONS = [
   'approve',
-  'request_changes',
   'reject',
   'archive',
   'restore',
@@ -394,7 +392,7 @@ export class ModerateDto {
   @IsIn(DECISIONS)
   decision!: (typeof DECISIONS)[number];
 
-  @ApiPropertyOptional({ nullable: true, description: 'Bắt buộc khi từ chối hoặc yêu cầu sửa' })
+  @ApiPropertyOptional({ nullable: true, description: 'Bắt buộc khi từ chối' })
   @IsOptional()
   @ValidateIf((_, value) => value !== null)
   @IsString()

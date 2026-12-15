@@ -141,10 +141,10 @@ else
     "$(code -X POST "${AL[@]}" "${J[@]}" -d '{"decision":"approve"}' "$API/exercises/$MOD_ID/moderate")"
   check "từ chối mà không nêu lý do bị chặn" 400 \
     "$(code -X POST "${AA[@]}" "${J[@]}" -d '{"decision":"reject"}' "$API/exercises/$MOD_ID/moderate")"
-  check "yêu cầu sửa ghi lại lý do" changes_requested \
-    "$(curl -s -X POST "${AA[@]}" "${J[@]}" -d '{"decision":"request_changes","reason":"Thiếu ví dụ"}' "$API/exercises/$MOD_ID/moderate" | field "['status']")"
-  check "quyết định lại khi không còn chờ duyệt bị chặn" 422 \
-    "$(code -X POST "${AA[@]}" "${J[@]}" -d '{"decision":"approve"}' "$API/exercises/$MOD_ID/moderate")"
+  check "từ chối ghi lại lý do" rejected \
+    "$(curl -s -X POST "${AA[@]}" "${J[@]}" -d '{"decision":"reject","reason":"Thiếu ví dụ"}' "$API/exercises/$MOD_ID/moderate" | field "['status']")"
+  check "từ chối lại khi không còn chờ duyệt bị chặn" 422 \
+    "$(code -X POST "${AA[@]}" "${J[@]}" -d '{"decision":"reject","reason":"Lần hai"}' "$API/exercises/$MOD_ID/moderate")"
   check "gửi lại thì lý do cũ bị xoá" None \
     "$(curl -s -X POST "${AL[@]}" "$API/exercises/$MOD_ID/submit" | field "['rejectionReason']")"
   check "admin duyệt" published \

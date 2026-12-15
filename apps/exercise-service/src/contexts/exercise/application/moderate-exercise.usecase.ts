@@ -16,7 +16,6 @@ import { persistExercise, workingContent } from './persist-exercise';
 
 export type ModerationDecision =
   | 'approve'
-  | 'request_changes'
   | 'reject'
   | 'archive'
   | 'restore'

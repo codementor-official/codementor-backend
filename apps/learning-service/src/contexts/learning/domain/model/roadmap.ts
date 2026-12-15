@@ -4,7 +4,6 @@ import { AggregateRoot, BusinessRuleViolation, contentStatusLabel, InvalidInput,
 export type ContentStatus =
   | 'draft'
   | 'pending_review'
-  | 'changes_requested'
   | 'rejected'
   | 'published'
   | 'archived';
@@ -358,7 +357,7 @@ export class Roadmap extends AggregateRoot<string> {
   submit(courses: { status: ContentStatus }[]): Result<true, BusinessRuleViolation> {
     // `published` nằm trong danh sách này để một lộ trình đã đăng vẫn sửa được: tác giả
     // lưu bản chỉnh rồi gửi duyệt lại. Lộ trình vẫn công khai trong lúc chờ — xem `Course.submit`.
-    const allowed: ContentStatus[] = ['draft', 'changes_requested', 'rejected', 'published'];
+    const allowed: ContentStatus[] = ['draft', 'rejected', 'published'];
     if (!allowed.includes(this.props.status)) {
       return Result.fail(
         new BusinessRuleViolation(`Không gửi duyệt được từ trạng thái “${contentStatusLabel(this.props.status)}”`),
@@ -400,16 +399,16 @@ export class Roadmap extends AggregateRoot<string> {
    * `content_status` không có `hidden`, nên tác giả tự gỡ cũng đi qua `archived`.
    */
   moderate(
-    decision: 'approve' | 'request_changes' | 'reject' | 'archive' | 'restore' | 'revert',
+    decision: 'approve' | 'reject' | 'archive' | 'restore' | 'revert',
     reason: string | null,
   ): Result<true, BusinessRuleViolation | InvalidInput> {
     /** Hoàn tác một quyết định vừa lỡ tay — xem chú thích đầy đủ ở `Course.moderate`. */
     if (decision === 'revert') {
-      const revertible: ContentStatus[] = ['rejected', 'changes_requested', 'published'];
+      const revertible: ContentStatus[] = ['rejected', 'published'];
       if (!revertible.includes(this.props.status)) {
         return Result.fail(
           new BusinessRuleViolation(
-            `Không hoàn tác được từ trạng thái “${contentStatusLabel(this.props.status)}” — chỉ hoàn tác được quyết định duyệt, từ chối hoặc yêu cầu sửa`,
+            `Không hoàn tác được từ trạng thái “${contentStatusLabel(this.props.status)}” — chỉ hoàn tác được quyết định duyệt hoặc từ chối`,
           ),
         );
       }
@@ -429,7 +428,7 @@ export class Roadmap extends AggregateRoot<string> {
       if (!this.isPublic) {
         return Result.fail(new BusinessRuleViolation('Chỉ gỡ được nội dung đang công khai'));
       }
-      // Bắt buộc nêu lý do, cùng luật với reject/request_changes bên dưới: đây luôn là
+      // Bắt buộc nêu lý do, cùng luật với reject bên dưới: đây luôn là
       // admin chủ động thu hồi — kể cả khi duyệt một yêu cầu xin gỡ của tác giả, ô này chỉ
       // trống nếu gọi sai chỗ (`requestRemoval` mới là đường tác giả tự xin gỡ).
       if (!reason?.trim()) {
@@ -467,19 +466,19 @@ export class Roadmap extends AggregateRoot<string> {
     }
 
     /**
-     * `approve` đi được từ `rejected` và `changes_requested`, không riêng `pending_review`.
+     * `approve` đi được từ `rejected`, không riêng `pending_review`.
      *
      * Admin từ chối rồi nghĩ lại là chuyện có thật, và lộ trình lúc đó vẫn đúng nguyên bản
      * họ vừa đọc — không có gì phải xem lại. Thiếu đường này thì cách duy nhất để sửa một
      * quyết định của admin là nhờ tác giả gửi lại, tức là bắt người ngoài chịu hậu quả của
      * cái nhấn nhầm.
      *
-     * `reject` và `request_changes` thì vẫn chỉ từ `pending_review`: từ chối thứ chưa ai
+     * `reject` thì vẫn chỉ từ `pending_review`: từ chối thứ chưa ai
      * gửi là trả lời một câu hỏi chưa được hỏi.
      */
     const allowed: ContentStatus[] =
       decision === 'approve'
-        ? ['pending_review', 'rejected', 'changes_requested']
+        ? ['pending_review', 'rejected']
         : ['pending_review'];
     if (!allowed.includes(this.props.status)) {
       return Result.fail(
@@ -504,7 +503,7 @@ export class Roadmap extends AggregateRoot<string> {
     }
 
     if (!reason?.trim()) {
-      return Result.fail(new InvalidInput('Phải nêu lý do khi từ chối hoặc yêu cầu sửa'));
+      return Result.fail(new InvalidInput('Phải nêu lý do khi từ chối'));
     }
     // Bản sửa của nội dung ĐANG CÔNG KHAI bị trả về: bản đã duyệt vẫn là thứ học viên dùng,
     // bản sửa nằm lại trong `pending_revision` cho tác giả sửa tiếp và gửi lại. Lý do tới tác
@@ -519,7 +518,7 @@ export class Roadmap extends AggregateRoot<string> {
       this.props.updatedAt = new Date();
       return Result.ok(true);
     }
-    this.props.status = decision === 'reject' ? 'rejected' : 'changes_requested';
+    this.props.status = 'rejected';
     this.props.liveDuringReview = false;
     this.props.editedSinceReview = false;
     this.props.rejectionReason = reason.trim();

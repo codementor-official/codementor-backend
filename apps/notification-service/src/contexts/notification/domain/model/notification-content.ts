@@ -25,7 +25,6 @@ export type NotificationType =
   | 'CONTENT_REMOVAL_REQUESTED'
   /** Kết cục của một lần duyệt, hoặc admin thu hồi/từ chối yêu cầu xin gỡ — chỉ tác giả nhận. */
   | 'CONTENT_APPROVED'
-  | 'CONTENT_CHANGES_REQUESTED'
   | 'CONTENT_REJECTED'
   | 'CONTENT_ARCHIVED'
   | 'REMOVAL_REQUEST_DENIED'

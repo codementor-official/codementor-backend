@@ -86,8 +86,8 @@ export class PrismaArticleRepository implements ArticleRepository {
     if (filter.pendingOnly) where.push(Prisma.sql`${WORKFLOW_STATUS} = 'pending_review'`);
     // Bản sửa của nội dung đang công khai bị trả về vẫn để `status` = published (bản đã duyệt còn
     // công khai); khay "Đã từ chối" của admin phải thấy nó, nếu không quyết định đó biến mất.
-    if (filter.status === 'changes_requested') {
-      where.push(Prisma.sql`(${WORKFLOW_STATUS} = 'changes_requested' OR (a.review_requested_at IS NULL AND a.revision_feedback IS NOT NULL))`);
+    if (filter.status === 'rejected') {
+      where.push(Prisma.sql`(${WORKFLOW_STATUS} = 'rejected' OR (a.review_requested_at IS NULL AND a.revision_feedback IS NOT NULL))`);
     } else if (filter.status) where.push(Prisma.sql`${WORKFLOW_STATUS} = ${filter.status}`);
     if (filter.authorId) where.push(Prisma.sql`a.author_id = ${filter.authorId}::uuid`);
     if (filter.tag) where.push(Prisma.sql`t.name = ${filter.tag}`);

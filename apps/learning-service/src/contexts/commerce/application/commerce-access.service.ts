@@ -261,7 +261,7 @@ export class CommerceAccessService {
     if (!course) throw new NotFoundException('Không tìm thấy khóa học');
     if (course.created_by !== requireHumanId(user) && user.role !== 'admin')
       throw new ForbiddenException();
-    if (!['draft', 'changes_requested', 'rejected', 'published'].includes(course.status))
+    if (!['draft', 'rejected', 'published'].includes(course.status))
       throw new ConflictException(
         'Khóa học đang chờ duyệt nên chưa thể sửa giá. Hủy gửi duyệt trước khi chỉnh sửa.',
       );

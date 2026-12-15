@@ -89,7 +89,7 @@ describe('Exercise — vòng đời', () => {
   it('bị trả về thì sửa xong gửi lại được — đó là luồng bình thường', () => {
     const exercise = make();
     exercise.attachContent('mongo-id');
-    for (const status of ['changes_requested', 'rejected'] as const) {
+    for (const status of ['rejected'] as const) {
       const rehydrated = Exercise.rehydrate('id', {
         ...(exercise as unknown as { props: Parameters<typeof Exercise.rehydrate>[1] }).props,
         status,
@@ -144,7 +144,7 @@ describe('Exercise — bài đang công khai gửi duyệt lại', () => {
 
   it('trả bản sửa thì giữ lý do cho tác giả; gửi lại thì xoá', () => {
     const exercise = live();
-    expect(exercise.moderate('request_changes', '  Thiếu test biên  ').isOk).toBe(true);
+    expect(exercise.moderate('reject', '  Thiếu test biên  ').isOk).toBe(true);
     expect(exercise.status).toBe('published');
     expect(exercise.revisionFeedback).toBe('Thiếu test biên');
     expect(exercise.rejectionReason).toBeNull();
@@ -159,7 +159,7 @@ describe('Exercise — bài đang công khai gửi duyệt lại', () => {
 
   it('hoàn tác lần trả bản sửa: bản sửa về hàng chờ, bài vẫn công khai', () => {
     const exercise = live();
-    exercise.moderate('request_changes', 'Thiếu test');
+    exercise.moderate('reject', 'Thiếu test');
     expect(exercise.moderate('revert', null).isOk).toBe(true);
     expect(exercise.status).toBe('pending_review');
     expect(exercise.isPublic).toBe(true);
@@ -168,7 +168,7 @@ describe('Exercise — bài đang công khai gửi duyệt lại', () => {
 
   it('bỏ bản sửa xoá cờ bản sửa và lý do', () => {
     const exercise = live();
-    exercise.moderate('request_changes', 'Thiếu test');
+    exercise.moderate('reject', 'Thiếu test');
     exercise.discardRevision();
     expect(exercise.stagesRevision).toBe(false);
     expect(exercise.revisionFeedback).toBeNull();
@@ -196,7 +196,6 @@ describe('Exercise — bài đang công khai gửi duyệt lại', () => {
   it.each([
     ['approve', null, 'published', true],
     // Bản sửa bị trả về: bản đã duyệt vẫn công khai, học viên không mất bài.
-    ['request_changes', 'Thiếu test biên', 'published', true],
     ['reject', 'Đề sai', 'published', true],
     ['archive', 'Vi phạm', 'archived', false],
   ] as const)('%s xoá cờ đang sống', (decision, reason, status, isPublic) => {
@@ -417,7 +416,7 @@ describe('validateForSubmission', () => {
 
   /**
    * `archived` không có đường ra cho tới khi `restore` được thêm: `submit` chỉ nhận
-   * draft/changes_requested/rejected. `publishedAt ??=` ở nhánh approve đã lường trước
+   * draft/rejected. `publishedAt ??=` ở nhánh approve đã lường trước
    * chuyện gỡ rồi duyệt lại — đây là đoạn đường còn thiếu.
    */
   describe('gỡ và khôi phục', () => {
@@ -488,7 +487,7 @@ describe('validateForSubmission', () => {
       const exercise = make();
       exercise.attachContent('mongo-id');
       exercise.submit();
-      exercise.moderate('request_changes', 'Thiếu ví dụ');
+      exercise.moderate('reject', 'Thiếu ví dụ');
       expect(exercise.moderate('approve', null).isOk).toBe(true);
       expect(exercise.status).toBe('published');
     });
@@ -518,7 +517,7 @@ describe('Exercise — ghi chú gửi duyệt (C-13)', () => {
     exercise.attachContent('ref');
     expect(exercise.requiresSubmitNote).toBe(false);
     exercise.submit();
-    exercise.moderate('request_changes', 'thiếu test biên');
+    exercise.moderate('reject', 'thiếu test biên');
     expect(exercise.requiresSubmitNote).toBe(true);
     exercise.submit('đã thêm test biên');
     expect(exercise.status).toBe('pending_review');

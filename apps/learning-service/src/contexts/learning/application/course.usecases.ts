@@ -766,7 +766,7 @@ export class CourseUseCases {
   async moderate(
     user: AuthenticatedUser,
     id: string,
-    decision: 'approve' | 'request_changes' | 'reject' | 'archive' | 'restore' | 'revert',
+    decision: 'approve' | 'reject' | 'archive' | 'restore' | 'revert',
     reason: string | null,
     authorization: string,
     seenUpdatedAt?: string,
@@ -790,7 +790,7 @@ export class CourseUseCases {
     // không lên sóng kèm một bài học viên mở ra không thấy.
     if (decision === 'approve') await this.approveExercises(entity, authorization);
 
-    await this.persist(entity, ['approve', 'request_changes', 'reject'].includes(decision)
+    await this.persist(entity, ['approve', 'reject'].includes(decision)
       ? { approve: decision === 'approve', actorId: requireHumanId(user), reason: reason ?? 'Đã duyệt cấu hình', expectedUpdatedAt }
       : undefined);
 
@@ -891,7 +891,7 @@ export class CourseUseCases {
   private async announceModerated(
     course: Course,
     decision:
-      'approve' | 'request_changes' | 'reject' | 'archive' | 'restore' | 'revert' | 'deny_removal',
+      'approve' | 'reject' | 'archive' | 'restore' | 'revert' | 'deny_removal',
     reason: string | null,
     moderator: { displayName: string; externalId: string },
   ): Promise<void> {

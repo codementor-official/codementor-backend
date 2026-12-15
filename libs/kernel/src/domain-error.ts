@@ -110,12 +110,11 @@ export class QuotaExceeded extends DomainError {
 
 /**
  * Tên trạng thái nội dung để đặt vào câu lỗi cho người đọc. Trước đây câu lỗi in thẳng
- * `pending_review`, `changes_requested`… ra màn hình (rà soát 2026-11-30, C-12).
+ * `pending_review`, `rejected`… ra màn hình (rà soát 2026-11-30, C-12).
  */
 const CONTENT_STATUS_LABELS: Record<string, string> = {
   draft: 'bản nháp',
   pending_review: 'chờ duyệt',
-  changes_requested: 'cần chỉnh sửa',
   rejected: 'bị từ chối',
   published: 'đã công khai',
   archived: 'đã gỡ',

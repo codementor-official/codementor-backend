@@ -726,7 +726,7 @@ integration('Commerce transactions (real PostgreSQL)', () => {
   }
   it('published courses returned for edits keep active pricing unchanged', async () => {
     const c = await course();
-    await db.$executeRaw`UPDATE courses SET status='changes_requested' WHERE id=${c}::uuid`;
+    await db.$executeRaw`UPDATE courses SET status='rejected' WHERE id=${c}::uuid`;
     await access.setPrice(actor(instructor), c, 300000);
     const [row] = await db.$queryRaw<{ price_vnd: number; pending_price_vnd: number }[]>`SELECT * FROM course_prices WHERE course_id=${c}::uuid`;
     expect(row).toMatchObject({ price_vnd: 200000, pending_price_vnd: 300000 });

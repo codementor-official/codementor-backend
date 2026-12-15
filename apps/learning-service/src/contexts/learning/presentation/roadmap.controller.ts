@@ -184,7 +184,7 @@ export class RoadmapController {
 
   @Post(':id/moderate')
   @Roles('admin')
-  @ApiOperation({ summary: 'Duyệt, yêu cầu sửa, từ chối hoặc gỡ lộ trình' })
+  @ApiOperation({ summary: 'Duyệt, từ chối hoặc gỡ lộ trình' })
   @ApiResponse({ status: 400, description: 'Từ chối mà không nêu lý do' })
   decide(
     @CurrentUser() user: AuthenticatedUser,

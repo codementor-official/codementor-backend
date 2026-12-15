@@ -6,7 +6,6 @@ import type { ExerciseContent } from './exercise-content';
 export type ExerciseStatus =
   | 'draft'
   | 'pending_review'
-  | 'changes_requested'
   | 'rejected'
   | 'published'
   | 'closed'
@@ -330,7 +329,7 @@ export class Exercise extends AggregateRoot<string> {
     // bản chỉnh rồi gửi duyệt lại. Bài VẪN công khai trong lúc chờ (`liveDuringReview`) với bản
     // ĐÃ DUYỆT; bản chỉnh nằm riêng (`pending_revision`) tới khi admin duyệt — cùng luật với
     // `Course.submit`.
-    const allowed: ExerciseStatus[] = ['draft', 'changes_requested', 'rejected', 'published'];
+    const allowed: ExerciseStatus[] = ['draft', 'rejected', 'published'];
     if (!allowed.includes(this.props.status)) {
       return Result.fail(
         new BusinessRuleViolation(`Không gửi duyệt được từ trạng thái “${contentStatusLabel(this.props.status)}”`),
@@ -380,27 +379,26 @@ export class Exercise extends AggregateRoot<string> {
   }
 
   /**
-   * Quyết định của admin. Bốn kết quả, không phải "duyệt / không duyệt":
+   * Quyết định của admin. Ba kết quả, không phải "duyệt / không duyệt":
    *
    *   approve           → published, ghi mốc công khai lần đầu
-   *   request_changes   → changes_requested, tác giả sửa rồi gửi lại
-   *   reject            → rejected, dứt khoát hơn nhưng vẫn gửi lại được
+   *   reject            → rejected, tác giả sửa rồi gửi lại được
    *   archive           → archived, gỡ khỏi catalog
    *
    * `archive` đi từ `published`, `restore` từ `archived`, `approve` từ `pending_review`
-   * hoặc từ một lần từ chối trước đó, còn `reject`/`request_changes` chỉ từ `pending_review`.
+   * hoặc từ một lần từ chối trước đó, còn `reject` chỉ từ `pending_review`.
    */
   moderate(
-    decision: 'approve' | 'request_changes' | 'reject' | 'archive' | 'restore' | 'revert',
+    decision: 'approve' | 'reject' | 'archive' | 'restore' | 'revert',
     reason: string | null,
   ): Result<true, BusinessRuleViolation | InvalidInput> {
     /** Hoàn tác một quyết định vừa lỡ tay — xem chú thích đầy đủ ở `Course.moderate`. */
     if (decision === 'revert') {
-      const revertible: ExerciseStatus[] = ['rejected', 'changes_requested', 'published'];
+      const revertible: ExerciseStatus[] = ['rejected', 'published'];
       if (!revertible.includes(this.props.status)) {
         return Result.fail(
           new BusinessRuleViolation(
-            `Không hoàn tác được từ trạng thái “${contentStatusLabel(this.props.status)}” — chỉ hoàn tác được quyết định duyệt, từ chối hoặc yêu cầu sửa`,
+            `Không hoàn tác được từ trạng thái “${contentStatusLabel(this.props.status)}” — chỉ hoàn tác được quyết định duyệt hoặc từ chối`,
           ),
         );
       }
@@ -419,7 +417,7 @@ export class Exercise extends AggregateRoot<string> {
       if (!this.isPublic) {
         return Result.fail(new BusinessRuleViolation('Chỉ gỡ được bài đang công khai'));
       }
-      // Bắt buộc nêu lý do, cùng luật với reject/request_changes bên dưới: đây luôn là
+      // Bắt buộc nêu lý do, cùng luật với reject bên dưới: đây luôn là
       // admin chủ động thu hồi — kể cả khi duyệt một yêu cầu xin gỡ của tác giả, ô này chỉ
       // trống nếu gọi sai chỗ (`requestRemoval` mới là đường tác giả tự xin gỡ).
       if (!reason?.trim()) {
@@ -435,7 +433,7 @@ export class Exercise extends AggregateRoot<string> {
 
     /**
      * Đường ra khỏi `archived`. Trước đây không có: `submit` chỉ nhận
-     * `draft|changes_requested|rejected`, nên bài đã gỡ là gỡ vĩnh viễn và cách duy nhất
+     * `draft|rejected`, nên bài đã gỡ là gỡ vĩnh viễn và cách duy nhất
      * đưa lại là UPDATE thẳng vào CSDL — đi vòng qua đúng tầng sinh ra để chặn.
      *
      * Về `draft` chứ không thẳng `published`: bài bị gỡ có thể đã sai hoặc vi phạm, nên nó
@@ -455,19 +453,19 @@ export class Exercise extends AggregateRoot<string> {
     }
 
     /**
-     * `approve` đi được từ `rejected` và `changes_requested`, không riêng `pending_review`.
+     * `approve` đi được từ `rejected`, không riêng `pending_review`.
      *
      * Admin từ chối rồi nghĩ lại là chuyện có thật, và bài lúc đó vẫn đúng nguyên bản
      * họ vừa đọc — không có gì phải xem lại. Thiếu đường này thì cách duy nhất để sửa một
      * quyết định của admin là nhờ tác giả gửi lại, tức là bắt người ngoài chịu hậu quả của
      * cái nhấn nhầm.
      *
-     * `reject` và `request_changes` thì vẫn chỉ từ `pending_review`: từ chối thứ chưa ai
+     * `reject` thì vẫn chỉ từ `pending_review`: từ chối thứ chưa ai
      * gửi là trả lời một câu hỏi chưa được hỏi.
      */
     const allowed: ExerciseStatus[] =
       decision === 'approve'
-        ? ['pending_review', 'rejected', 'changes_requested']
+        ? ['pending_review', 'rejected']
         : ['pending_review'];
     if (!allowed.includes(this.props.status)) {
       return Result.fail(
@@ -498,7 +496,7 @@ export class Exercise extends AggregateRoot<string> {
 
     // Từ chối mà không nói lý do thì tác giả không biết sửa gì.
     if (!reason?.trim()) {
-      return Result.fail(new InvalidInput('Phải nêu lý do khi từ chối hoặc yêu cầu sửa'));
+      return Result.fail(new InvalidInput('Phải nêu lý do khi từ chối'));
     }
     // Bản sửa của nội dung ĐANG CÔNG KHAI bị trả về: bản đã duyệt vẫn là thứ học viên dùng,
     // bản sửa nằm lại trong `pending_revision` cho tác giả sửa tiếp và gửi lại. Lý do tới tác
@@ -512,7 +510,7 @@ export class Exercise extends AggregateRoot<string> {
       this.props.updatedAt = new Date();
       return Result.ok(true);
     }
-    this.props.status = decision === 'reject' ? 'rejected' : 'changes_requested';
+    this.props.status = 'rejected';
     this.props.liveDuringReview = false;
     this.props.rejectionReason = reason.trim();
     this.props.updatedAt = new Date();

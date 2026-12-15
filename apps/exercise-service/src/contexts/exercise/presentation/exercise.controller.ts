@@ -222,7 +222,7 @@ export class ExerciseController {
 
   @Post(':id/moderate')
   @Roles('admin')
-  @ApiOperation({ summary: 'Duyệt, yêu cầu sửa, từ chối hoặc gỡ' })
+  @ApiOperation({ summary: 'Duyệt, từ chối hoặc gỡ' })
   @ApiResponse({ status: 400, description: 'Từ chối mà không nêu lý do' })
   @ApiResponse({ status: 422, description: 'Bài không ở trạng thái cho phép quyết định đó' })
   decide(

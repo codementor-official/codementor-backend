@@ -30,7 +30,6 @@ import { DECISIONS } from './moderate.dto';
 export const ARTICLE_STATUSES = [
   'draft',
   'pending_review',
-  'changes_requested',
   'rejected',
   'published',
   'archived',
@@ -154,7 +153,7 @@ export class ModerateArticleDto {
   @IsIn([...DECISIONS])
   decision!: (typeof DECISIONS)[number];
 
-  @ApiPropertyOptional({ description: 'Bắt buộc khi từ chối hoặc yêu cầu sửa' })
+  @ApiPropertyOptional({ description: 'Bắt buộc khi từ chối' })
   @IsOptional()
   @IsString()
   @MaxLength(1000)

@@ -345,7 +345,6 @@ export interface ContentModeratedV1 {
    */
   decision:
     | 'approve'
-    | 'request_changes'
     | 'reject'
     | 'archive'
     | 'deny_removal'
@@ -358,7 +357,7 @@ export interface ContentModeratedV1 {
      */
     | 'restore'
     | 'revert';
-  /** Bắt buộc có khi từ chối hoặc yêu cầu sửa — đó là câu tác giả sẽ đọc. */
+  /** Bắt buộc có khi từ chối — đó là câu tác giả sẽ đọc. */
   reason: string | null;
   authorExternalId: string;
   /** Tên người vừa ra quyết định — lấy thẳng từ token của họ, không cần tra bảng. */

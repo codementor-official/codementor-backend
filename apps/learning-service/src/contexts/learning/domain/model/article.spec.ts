@@ -65,15 +65,15 @@ describe('Article', () => {
     expect(article.moderate('approve', null).isFail).toBe(true);
   });
 
-  it('từ chối và yêu cầu sửa phải nêu lý do, và lý do được giữ lại', () => {
+  it('từ chối phải nêu lý do, và lý do được giữ lại', () => {
     const article = ready();
     article.submit();
 
     expect(article.moderate('reject', null).isFail).toBe(true);
-    expect(article.moderate('request_changes', '   ').isFail).toBe(true);
+    expect(article.moderate('reject', '   ').isFail).toBe(true);
 
-    expect(article.moderate('request_changes', 'Thiếu ví dụ code').isOk).toBe(true);
-    expect(article.status).toBe('changes_requested');
+    expect(article.moderate('reject', 'Thiếu ví dụ code').isOk).toBe(true);
+    expect(article.status).toBe('rejected');
     expect(article.rejectionReason).toBe('Thiếu ví dụ code');
 
     // Gửi lại thì lý do cũ phải biến mất, nếu không người viết thấy mãi một lời chê đã xử lý.

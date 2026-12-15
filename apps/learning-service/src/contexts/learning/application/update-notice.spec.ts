@@ -66,9 +66,9 @@ describe('CourseUseCases.moderate — báo người đang học khi duyệt bả
     expect(updates(publish)).toHaveLength(0);
   });
 
-  it('yêu cầu sửa bản sửa không báo người học', async () => {
+  it('từ chối bản sửa không báo người học', async () => {
     const { useCases, publish } = build(entity({ publishedAt: new Date('2026-09-01'), liveDuringReview: true }), ['kc-1']);
-    await useCases.moderate(admin, 'c1', 'request_changes', 'Sửa tiêu đề', 'Bearer x');
+    await useCases.moderate(admin, 'c1', 'reject', 'Sửa tiêu đề', 'Bearer x');
     expect(updates(publish)).toHaveLength(0);
   });
 });

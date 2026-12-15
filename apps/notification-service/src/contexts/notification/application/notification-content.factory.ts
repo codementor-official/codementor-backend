@@ -377,11 +377,6 @@ export function fromContentModerated(payload: ContentModeratedV1): Draft | null 
       title: '✅ Nội dung của bạn đã được duyệt',
       message: `${moderator} đã duyệt ${label} ${name} của bạn. Nội dung đã công khai.`,
     },
-    request_changes: {
-      type: 'CONTENT_CHANGES_REQUESTED' as const,
-      title: '✏️ Quản trị viên yêu cầu bạn sửa lại',
-      message: `${moderator} gửi lại ${label} ${name} của bạn. Lý do: ${reason ?? 'không nêu'}`,
-    },
     reject: {
       type: 'CONTENT_REJECTED' as const,
       title: '❌ Nội dung của bạn bị từ chối',

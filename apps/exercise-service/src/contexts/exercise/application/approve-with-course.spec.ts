@@ -46,15 +46,6 @@ describe('ModerateExerciseUseCase.approveWithCourse', () => {
     expect(save).toHaveBeenCalledTimes(1);
   });
 
-  it('bài được yêu cầu sửa vẫn được công khai cùng khoá', async () => {
-    const exercise = draft();
-    exercise.submit();
-    exercise.moderate('request_changes', 'thiếu');
-    const { useCase } = build(exercise);
-    await useCase.approveWithCourse(admin, 'e1');
-    expect(exercise.status).toBe('published');
-  });
-
   it('bài admin đã TỪ CHỐI thì không tự công khai theo khoá (B-07)', async () => {
     const exercise = draft();
     exercise.submit();
@@ -122,6 +113,6 @@ describe('ModerateExerciseUseCase — thông báo "có bài mới"', () => {
   it('không phát khi duyệt bản cập nhật hay duyệt lại sau khi bị trả về', async () => {
     const approvedOnce = (e: Exercise) => { e.submit(); e.moderate('approve', null); };
     expect(await run((e) => { approvedOnce(e); e.submit('sửa'); })).toHaveLength(0);
-    expect(await run((e) => { approvedOnce(e); e.submit('sửa'); e.moderate('request_changes', 'thiếu'); e.submit('đã sửa'); })).toHaveLength(0);
+    expect(await run((e) => { approvedOnce(e); e.submit('sửa'); e.moderate('reject', 'thiếu'); e.submit('đã sửa'); })).toHaveLength(0);
   });
 });

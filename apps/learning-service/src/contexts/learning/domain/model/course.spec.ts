@@ -208,7 +208,7 @@ describe('validateCurriculum', () => {
       course.edit({ description: 'Mô tả mới' });
       expect(course.stagesRevision).toBe(true);
       course.submit(submittable, 'Sửa mô tả');
-      expect(course.moderate('request_changes', 'Mô tả còn lỗi').isOk).toBe(true);
+      expect(course.moderate('reject', 'Mô tả còn lỗi').isOk).toBe(true);
       expect(course.status).toBe('published');
       expect(course.revisionFeedback).toBe('Mô tả còn lỗi');
       expect(course.rejectionReason).toBeNull();
@@ -224,7 +224,7 @@ describe('validateCurriculum', () => {
       const course = published();
       course.edit({ description: 'Mô tả mới' });
       course.submit(submittable, 'Sửa mô tả');
-      course.moderate('request_changes', 'Mô tả còn lỗi');
+      course.moderate('reject', 'Mô tả còn lỗi');
       expect(course.moderate('revert', null).isOk).toBe(true);
       expect(course.status).toBe('pending_review');
       expect(course.isPublic).toBe(true);
@@ -363,7 +363,7 @@ describe('validateCurriculum', () => {
     it('bản sửa bị trả về thì khoá vẫn công khai; gửi lại rồi hủy thì về published', () => {
       const course = published();
       course.submit(submittable, 'Sửa chương 2');
-      course.moderate('request_changes', 'Thiếu ví dụ');
+      course.moderate('reject', 'Thiếu ví dụ');
       expect(course.isPublic).toBe(true);
       expect(course.status).toBe('published');
       expect(course.editedSinceReview).toBe(true);
@@ -455,7 +455,7 @@ describe('validateCurriculum', () => {
   /** Lối lùi cho quyết định của admin — xem chú thích ở `Course.moderate`. */
   describe('admin đổi ý', () => {
     const submittable = { chapters: [{ lessonCount: 2 }], lessonsMissingContent: 0, exercisesNotUsable: 0 };
-    const decided = (decision: 'reject' | 'request_changes') => {
+    const decided = (decision: 'reject') => {
       const course = make();
       course.edit({ description: 'Mô tả khóa học' });
       course.submit(submittable);
@@ -469,10 +469,6 @@ describe('validateCurriculum', () => {
       expect(course.moderate('approve', null).isOk).toBe(true);
       expect(course.status).toBe('published');
       expect(course.rejectionReason).toBeNull();
-    });
-
-    it('duyệt được khóa học đang chờ tác giả sửa', () => {
-      expect(decided('request_changes').moderate('approve', null).isOk).toBe(true);
     });
 
     it('không từ chối được khóa học chưa gửi duyệt', () => {
