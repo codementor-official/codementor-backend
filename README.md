@@ -78,14 +78,14 @@ answer is needed immediately and over Kafka for everything else.
 | Area | What the backend provides |
 | --- | --- |
 | **Learning** | Learning paths, courses, chapters and lessons (video, theory, exercise); enrollment; progress that unlocks lessons in sequential, graph or free mode; course reviews; articles |
-| **Practice** | Exercise catalog and sets, topics, stdin/stdout and function-style exercises, hidden and public test cases, hints, solving progress and history |
+| **Practice** | Exercise catalog and sets, topics, function-signature exercises (learners write the function body; legacy stdin/stdout exercises still grade), hidden and public test cases, hints, solving progress and history |
 | **Code judging** | Submissions graded in isolated Docker sandboxes for **8 languages** (Python, C, C++, Java, JavaScript, TypeScript, Go, PHP), with time and memory limits |
 | **Study groups** | Groups with invite codes, owner/deputy/member roles and per-member permissions, shared documents, assignments with review, activity feed, chat |
 | **AI assistants** | **Codey** (coding help in the solve screen), **Lecter** (authoring assistant for lecturers), **Tutor** (answers grounded in group documents, with citations), AI test-case suggestions |
 | **Workspace plans** | Free, Plus, Pro and Team plans for study groups: immutable plan versions, protected purchases, checkout, renewals, upgrades with pro-rata credit, coupons, and atomic group, member and storage quotas |
 | **Commerce** | Paid courses, VNPAY/MoMo payments (sandbox), a double-entry ledger, lecturer revenue, holds, payouts, refunds and reconciliation |
 | **Notifications** | In-app notifications over WebSocket, email via SMTP or Amazon SES, study and deadline reminders |
-| **Moderation** | Content reports with a submit cooldown, a moderation history with rollback, timed account suspension, an audit log, announcements |
+| **Moderation** | Review queue where admins approve or reject submitted content (a rejected item can be edited and resubmitted), content reports with a submit cooldown, a moderation history with rollback, timed account suspension, an audit log, announcements |
 | **Recommendations** | Personalised course and learning-path suggestions from learning preferences and activity |
 
 ## Architecture
