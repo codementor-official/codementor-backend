@@ -25,7 +25,7 @@ export interface TestCase {
 export type TypeIR = Record<string, unknown>;
 
 export interface FunctionSignature {
-  /** snake_case; bộ sinh code đổi sang camelCase cho JS/Java. */
+  /** snake_case hoặc camelCase; bộ sinh code đổi sang camelCase cho JS/Java/Go/PHP, Python/C/C++ giữ nguyên. */
   functionName: string;
   parameters: { name: string; type: TypeIR; description?: string }[];
   returnType: TypeIR;
@@ -69,15 +69,16 @@ const MIN_TEST_CASES = 3;
  */
 export const JUDGE_LANGUAGES = ['python', 'c', 'cpp', 'java', 'php', 'javascript', 'typescript', 'go'] as const;
 
-const FUNCTION_NAME_PATTERN = /^[a-z][a-z0-9_]*$/;
+// snake_case hoặc camelCase. Chữ đầu thường: Go coi tên viết hoa là export, Python có True/None.
+const FUNCTION_NAME_PATTERN = /^[a-z][a-zA-Z0-9_]*$/;
 
 /**
  * Từ khoá của Python, JavaScript và Java gộp lại.
  *
  * Tên hàm được sinh ra ở cả ba ngôn ngữ, nên trùng từ khoá của BẤT KỲ ngôn ngữ nào là hỏng —
  * và hỏng ở dạng tệ nhất: lỗi cú pháp trong code hệ thống sinh, không phải trong code học
- * viên. ponytail: chỉ liệt kê từ khoá viết thường (tên hàm buộc snake_case nên chỉ chúng mới
- * đụng được); bổ sung khi có ngôn ngữ thứ tư.
+ * viên. ponytail: chỉ liệt kê từ khoá viết thường (tên hàm buộc chữ đầu thường, và không từ
+ * khoá nào của ba ngôn ngữ vừa có chữ hoa vừa mở đầu bằng chữ thường); bổ sung khi có ngôn ngữ thứ tư.
  */
 const RESERVED_WORDS = new Set([
   'abstract', 'and', 'as', 'assert', 'async', 'await', 'boolean', 'break', 'byte', 'case',
@@ -107,7 +108,7 @@ function validateFunctionMode(content: ExerciseContent, missing: string[]): void
 
   const name = signature.functionName.trim();
   if (!FUNCTION_NAME_PATTERN.test(name)) {
-    missing.push(`tên hàm "${name}" phải là snake_case (chữ thường, số, gạch dưới)`);
+    missing.push(`tên hàm "${name}" phải là snake_case hoặc camelCase (bắt đầu bằng chữ thường; chỉ chữ, số, gạch dưới)`);
   } else if (RESERVED_WORDS.has(name)) {
     missing.push(`tên hàm "${name}" trùng từ khoá của Python/JavaScript/Java`);
   }

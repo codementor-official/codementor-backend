@@ -248,7 +248,7 @@ class ParameterDto {
 }
 
 class SignatureDto {
-  @ApiProperty({ example: 'solve_quadratic', description: 'snake_case' })
+  @ApiProperty({ example: 'solve_quadratic', description: 'snake_case hoặc camelCase' })
   @IsString()
   functionName!: string;
 

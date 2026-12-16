@@ -73,6 +73,6 @@ def fill(template: str, **values: str) -> str:
 
 
 def camel(snake: str) -> str:
-    """`solve_quadratic` → `solveQuadratic`. Tên lưu ở dạng snake_case, đây là bản dịch."""
+    """`solve_quadratic` → `solveQuadratic`; tên đã là camelCase (`countEven`) thì giữ nguyên."""
     head, *rest = snake.split("_")
     return head + "".join(word[:1].upper() + word[1:] for word in rest)

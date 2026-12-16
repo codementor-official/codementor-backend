@@ -376,13 +376,12 @@ describe('validateForSubmission', () => {
       expect(result.error.message).toContain('từ khoá');
     });
 
-    it('tên hàm không phải snake_case thì chặn', () => {
-      expect(
-        validateForSubmission('code', {
-          ...fn,
-          signature: { ...fn.signature, functionName: 'solveQuadratic' },
-        }).isFail,
-      ).toBe(true);
+    it('tên hàm camelCase được nhận, viết hoa đầu hay có gạch ngang thì chặn', () => {
+      const withName = (functionName: string) =>
+        validateForSubmission('code', { ...fn, signature: { ...fn.signature, functionName } });
+      expect(withName('solveQuadratic').isFail).toBe(false);
+      expect(withName('SolveQuadratic').isFail).toBe(true);
+      expect(withName('solve-quadratic').isFail).toBe(true);
     });
 
     it('args lệch số tham số thì chặn, và nói rõ case nào', () => {
