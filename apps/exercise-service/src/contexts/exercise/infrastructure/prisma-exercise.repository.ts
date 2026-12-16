@@ -390,7 +390,11 @@ export class PrismaExerciseRepository implements ExerciseRepository {
           EXISTS (SELECT 1 FROM lessons l WHERE l.course_id = c.id AND l.exercise_id = ${exerciseId}::uuid)
           OR EXISTS (
             SELECT 1
-            FROM jsonb_array_elements(COALESCE(c.pending_revision->'curriculum', '[]'::jsonb)) ch,
+            -- curriculum: null (bản sửa chỉ đổi meta) là jsonb 'null', không phải SQL NULL:
+            -- COALESCE không bắt được, jsonb_array_elements nổ "cannot extract elements from a scalar".
+            FROM jsonb_array_elements(CASE jsonb_typeof(c.pending_revision->'curriculum')
+                                        WHEN 'array' THEN c.pending_revision->'curriculum'
+                                        ELSE '[]'::jsonb END) ch,
                  jsonb_array_elements(ch->'lessons') l
             WHERE l->>'exerciseId' = ${exerciseId}::text)
         ) LIMIT 1`;
