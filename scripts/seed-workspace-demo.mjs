@@ -7,10 +7,11 @@ const NOW = new Date();
 const DAY = 86_400_000;
 const GROUP_ID = '11111111-1111-4111-8111-111111111111';
 const S3_BUCKET = process.env.AWS_S3_BUCKET;
-const S3_PREFIX = (process.env.AWS_S3_DOCUMENT_PREFIX || 'public/workspace-documents').replace(
-  /^\/+|\/+$/g,
-  '',
-);
+// Tài liệu (và ảnh bìa) nhóm LUÔN nằm dưới `private/`, giống ObjectStorageService của
+// workspace-service: bucket mở đọc công khai cho `public/*`. Env prod ghi `public/…` cho mọi service.
+const S3_PREFIX = `private/${(process.env.AWS_S3_DOCUMENT_PREFIX || 'workspace-documents')
+  .replace(/^\/+|\/+$/g, '')
+  .replace(/^(public|private)\//, '')}`;
 const s3 =
   S3_BUCKET && process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY
     ? new S3Client({

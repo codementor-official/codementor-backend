@@ -119,6 +119,16 @@ export class WorkspaceController {
     return this.chat.attachmentUpload(requireHumanId(user), slug, dto);
   }
 
+  @Get(':slug/messages/attachments/view')
+  @ApiOperation({ summary: 'Link ký sẵn để xem tệp/hình đính kèm trong chat Workspace' })
+  messageAttachmentView(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('slug') slug: string,
+    @Query('url') url: string,
+  ) {
+    return this.chat.attachmentView(requireHumanId(user), slug, String(url ?? '').slice(0, 2000));
+  }
+
   @Get(':slug/messages/resources')
   @ApiOperation({ summary: 'File và liên kết đã chia sẻ trong chat Workspace' })
   messageResources(@CurrentUser() user: AuthenticatedUser, @Param('slug') slug: string) {

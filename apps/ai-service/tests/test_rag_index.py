@@ -23,7 +23,6 @@ from app.rag.index import (
     MIN_SIMILARITY,
     DocumentIndex,
     prepare_chunks,
-    readable_prefixes,
     same_content,
     storage_prefix,
 )
@@ -71,7 +70,7 @@ def test_index_id_is_v2():
 def test_prefix_per_scope_kind():
     settings = config()
     assert storage_prefix(settings, WORKSPACE) == (
-        "public/workspace-documents/workspaces/11111111-1111-4111-8111-111111111111/"
+        "private/workspace-documents/workspaces/11111111-1111-4111-8111-111111111111/"
     )
     assert storage_prefix(settings, LECTURER) == (
         "private/ai-uploads/lecturer/22222222-2222-4222-8222-222222222222/"
@@ -83,25 +82,30 @@ def test_lecturer_files_are_not_under_the_public_branch():
     assert not storage_prefix(config(), LECTURER).startswith("public/")
 
 
-def test_workspace_reads_both_public_and_private_branches():
-    """Tệp lứa `private/` (audit E-07) và lứa `public/` cùng đọc được — chỉ của ĐÚNG nhóm đó."""
-    group = "workspaces/11111111-1111-4111-8111-111111111111/"
-    assert readable_prefixes(config(), WORKSPACE) == (
-        f"public/workspace-documents/{group}",
-        f"private/workspace-documents/{group}",
+@pytest.mark.parametrize(
+    "env", ["public/workspace-documents", "private/workspace-documents", "workspace-documents", "/workspace-documents/"]
+)
+def test_workspace_documents_always_live_under_private(env):
+    """Cùng quy tắc với workspace-service: env ghi gì thì tài liệu nhóm vẫn ở `private/`."""
+    settings = config()
+    settings.aws_s3_document_prefix = env
+    assert storage_prefix(settings, WORKSPACE) == (
+        "private/workspace-documents/workspaces/11111111-1111-4111-8111-111111111111/"
     )
+
+
+def test_workspace_refuses_public_branch_and_other_groups():
     storage = DocumentStorage(config())
-    other = "private/workspace-documents/workspaces/99999999-9999-4999-8999-999999999999/a.txt"
-    with pytest.raises(HTTPException) as error:
-        storage.read(readable_prefixes(config(), WORKSPACE), {"storageKey": other, "docType": "txt"})
-    assert error.value.status_code == 403
-    sneaky = f"private/workspace-documents/{group}../x/a.txt"
-    with pytest.raises(HTTPException):
-        storage.read(readable_prefixes(config(), WORKSPACE), {"storageKey": sneaky, "docType": "txt"})
-
-
-def test_lecturer_reads_only_its_own_branch():
-    assert readable_prefixes(config(), LECTURER) == (storage_prefix(config(), LECTURER),)
+    prefix = storage_prefix(config(), WORKSPACE)
+    group = "workspaces/11111111-1111-4111-8111-111111111111/"
+    for key in (
+        f"public/workspace-documents/{group}a.txt",
+        "private/workspace-documents/workspaces/99999999-9999-4999-8999-999999999999/a.txt",
+        f"private/workspace-documents/{group}../x/a.txt",
+    ):
+        with pytest.raises(HTTPException) as error:
+            storage.read(prefix, {"storageKey": key, "docType": "txt"})
+        assert error.value.status_code == 403
 
 
 @pytest.mark.parametrize("scope", ["", "lecturer", "lecturer:", "nobody:abc", "abc"])

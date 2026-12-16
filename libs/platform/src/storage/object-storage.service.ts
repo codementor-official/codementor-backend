@@ -328,6 +328,22 @@ export class ObjectStorageService {
     return this.expiresInSeconds;
   }
 
+  /**
+   * Khoá tài liệu đọc ngược từ URL mà `presignDocumentUpload` trả về trong `publicUrl` — tin nhắn
+   * chat lưu nguyên URL đó. Nhánh tài liệu là `private/`, nên URL thô không đọc được; phải đổi
+   * sang khoá rồi ký. `null` khi URL không trỏ vào nhánh tài liệu.
+   */
+  documentKeyFromUrl(url: string): string | null {
+    let path: string;
+    try {
+      path = decodeURIComponent(new URL(url).pathname);
+    } catch {
+      return null;
+    }
+    const at = path.indexOf('/' + this.documentPrefix + '/');
+    return at < 0 ? null : path.slice(at + 1);
+  }
+
   isDocumentKeyFor(objectKey: string, prefix: string): boolean {
     const expected =
       [this.documentPrefix, prefix.replace(/^\/+|\/+$/g, '')].filter(Boolean).join('/') + '/';

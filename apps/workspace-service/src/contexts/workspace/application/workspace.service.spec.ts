@@ -53,7 +53,12 @@ function setup(usage: OwnerUsage, activeMembers = 10) {
     }),
     isDocumentKeyInUse: jest.fn(async (key: string) => key.endsWith('shared.pdf')),
   };
-  const storage = { deleteObject: jest.fn() };
+  const storage = {
+    deleteObject: jest.fn(),
+    // Cùng quy tắc với ObjectStorageService: nhánh `private/workspace-documents/<prefix>/`.
+    isDocumentKeyFor: (key: string, prefix: string) =>
+      key.startsWith(`private/workspace-documents/${prefix}/`) && !key.includes('..'),
+  };
   const service = new WorkspaceService(workspaces as never, quota as never, { publish: jest.fn() } as never, storage as never);
   return { service, workspaces, quota, storage };
 }
@@ -128,5 +133,32 @@ describe('WorkspaceService archive lifecycle', () => {
     const { service, storage } = setup({ ownedGroups: 0, storedBytes: 0, reservedBytes: 0 });
     await expect(service.remove(ownerId, 'g')).resolves.toEqual({ deleted: true });
     expect(storage.deleteObject.mock.calls).toEqual([['workspaces/g/a.pdf']]);
+  });
+});
+
+describe('WorkspaceService group images', () => {
+  const branding = `private/workspace-documents/workspaces/${group.id}/branding/cover/a.png`;
+
+  it.each([
+    ['tài liệu riêng của nhóm khác', 'private/workspace-documents/workspaces/99999999-9999-4999-8999-999999999999/doc.pdf'],
+    ['tệp cá nhân của giảng viên', 'private/ai-uploads/lecturer/u/notes.pdf'],
+    ['tài liệu của chính nhóm, không phải ảnh', `private/workspace-documents/workspaces/${group.id}/doc.pdf`],
+    ['đường vòng ..', `private/workspace-documents/workspaces/${group.id}/branding/../doc.pdf`],
+  ])('không nhận coverKey trỏ tới %s', async (_label, key) => {
+    const { service, workspaces } = setup({ ownedGroups: 0, storedBytes: 0, reservedBytes: 0 });
+    (workspaces as Record<string, unknown>).update = jest.fn();
+    await expect(service.update(ownerId, 'g', { coverKey: key })).rejects.toThrow('Ảnh nhóm không hợp lệ');
+    await expect(service.update(ownerId, 'g', { avatarKey: key })).rejects.toThrow('Ảnh nhóm không hợp lệ');
+    expect((workspaces as Record<string, jest.Mock>).update).not.toHaveBeenCalled();
+  });
+
+  it('nhận khoá ảnh do presignAsset sinh cho chính nhóm, và cho phép gỡ ảnh', async () => {
+    const { service, workspaces } = setup({ ownedGroups: 0, storedBytes: 0, reservedBytes: 0 });
+    const update = jest.fn();
+    (workspaces as Record<string, unknown>).update = update;
+    // `detail` sau khi lưu cần cả kho dữ liệu; ở đây chỉ kiểm là lệnh ghi đã đi qua.
+    await service.update(ownerId, 'g', { coverKey: branding }).catch(() => undefined);
+    await service.update(ownerId, 'g', { coverKey: null }).catch(() => undefined);
+    expect(update).toHaveBeenCalledTimes(2);
   });
 });

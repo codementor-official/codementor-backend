@@ -15,6 +15,7 @@ import itertools
 import logging
 import math
 import operator
+import re
 import time
 from array import array
 from collections import OrderedDict
@@ -96,7 +97,11 @@ def storage_prefix(config: Settings, scope: str) -> str:
     if not key:
         raise HTTPException(500, "Phạm vi tài liệu không hợp lệ.")
     if kind == "workspace":
-        root = config.aws_s3_document_prefix.strip("/")
+        # Tài liệu nhóm LUÔN nằm dưới `private/` (audit E-07): workspace-service ghi như vậy bất
+        # kể env, vì bucket mở đọc công khai cho `public/*`. Env prod vẫn ghi
+        # `public/workspace-documents` cho mọi service; đọc thẳng nó thì worker chỉ thấy nhánh
+        # công khai và mọi tệp người dùng tải lên đều hỏng "không thuộc phạm vi này".
+        root = "private/" + re.sub(r"^(public|private)/", "", config.aws_s3_document_prefix.strip("/"))
         folder = "workspaces"
     elif kind == "lecturer":
         root = config.aws_s3_ai_upload_prefix.strip("/")
@@ -104,21 +109,6 @@ def storage_prefix(config: Settings, scope: str) -> str:
     else:
         raise HTTPException(500, "Phạm vi tài liệu không hợp lệ.")
     return "/".join(filter(None, [root, folder, key])) + "/"
-
-
-def readable_prefixes(config: Settings, scope: str) -> tuple[str, ...]:
-    """Các nhánh S3 mà worker được ĐỌC cho `scope`: nhánh ghi hiện tại, cộng nhánh song sinh.
-
-    Tài liệu nhóm học từng được ghi dưới `private/workspace-documents/…` (audit E-07, 2026-12)
-    rồi env prod lại đặt về `public/…`. Hai lứa tệp cùng tồn tại; chỉ cho đọc nhánh đang ghi
-    thì mọi tệp lứa kia index hỏng với "Tài liệu không thuộc phạm vi này.". Nhánh song sinh
-    vẫn nằm dưới đúng `workspaces/{id}/` của nhóm, nên hàng rào giữa các nhóm không đổi.
-    """
-    prefix = storage_prefix(config, scope)
-    first, _, rest = prefix.partition("/")
-    if scope.startswith("workspace:") and first in ("public", "private"):
-        return (prefix, f"{'private' if first == 'public' else 'public'}/{rest}")
-    return (prefix,)
 
 
 class DocumentIndex:
@@ -315,8 +305,8 @@ class DocumentIndex:
         lock = {"_id": job["_id"], "leaseId": lease}
         stages = [time.perf_counter()]
         try:
-            prefixes = readable_prefixes(self.config, job["scope"])
-            data = await asyncio.to_thread(self.storage.read, prefixes, job["source"])
+            prefix = storage_prefix(self.config, job["scope"])
+            data = await asyncio.to_thread(self.storage.read, prefix, job["source"])
             stages.append(time.perf_counter())
             chunks = await extract_isolated(job["source"]["docType"], data)
             stages.append(time.perf_counter())

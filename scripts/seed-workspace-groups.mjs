@@ -10,10 +10,11 @@ const prisma = new PrismaClient();
 const NOW = new Date();
 const DAY = 86_400_000;
 const S3_BUCKET = process.env.AWS_S3_BUCKET;
-const S3_PREFIX = (process.env.AWS_S3_DOCUMENT_PREFIX || 'public/workspace-documents').replace(
-  /^\/+|\/+$/g,
-  '',
-);
+// Tài liệu (và ảnh bìa) nhóm LUÔN nằm dưới `private/`, giống ObjectStorageService của
+// workspace-service: bucket mở đọc công khai cho `public/*`. Env prod ghi `public/…` cho mọi service.
+const S3_PREFIX = `private/${(process.env.AWS_S3_DOCUMENT_PREFIX || 'workspace-documents')
+  .replace(/^\/+|\/+$/g, '')
+  .replace(/^(public|private)\//, '')}`;
 const COVER_DIR =
   process.env.COVER_DIR ||
   fileURLToPath(

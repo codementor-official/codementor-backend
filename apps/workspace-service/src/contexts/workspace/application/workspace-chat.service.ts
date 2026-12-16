@@ -45,6 +45,20 @@ export class WorkspaceChatService {
     return { ...result.value, maxBytes: this.storage.maxDocumentUploadBytes };
   }
 
+  /**
+   * Link xem một tệp đính kèm chat. Tệp nằm dưới `private/` nên link thô trong tin nhắn không mở
+   * được: ký lại cho thành viên, và chỉ cho đúng thư mục chat của nhóm này.
+   */
+  async attachmentView(userId: string, slug: string, url: string) {
+    const workspace = await this.workspaces.detail(userId, slug);
+    const key = this.storage.documentKeyFromUrl(url);
+    if (!key || !this.storage.isDocumentKeyFor(key, `workspaces/${workspace.id}/chat`))
+      throw new NotFound('Tệp đính kèm', url);
+    const signed = await this.storage.presignDownload(key, undefined, 'inline');
+    if (signed.isFail) throw signed.error;
+    return signed.value;
+  }
+
   async history(userId: string, slug: string, query: ListWorkspaceMessagesQueryDto) {
     const workspace = await this.workspaces.detail(userId, slug);
     const limit = clamp(query.limit, DEFAULT_LIMIT, 50);

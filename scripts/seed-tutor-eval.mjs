@@ -17,10 +17,11 @@ import { DeleteObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client
 const SLUG = 'a-python-579cc';
 const BUILD = join(import.meta.dirname, '..', 'apps', 'ai-service', 'eval', 'tutor', 'build');
 const BUCKET = process.env.AWS_S3_BUCKET;
-const PREFIX = (process.env.AWS_S3_DOCUMENT_PREFIX || 'public/workspace-documents').replace(
-  /^\/+|\/+$/g,
-  '',
-);
+// Tài liệu (và ảnh bìa) nhóm LUÔN nằm dưới `private/`, giống ObjectStorageService của
+// workspace-service: bucket mở đọc công khai cho `public/*`. Env prod ghi `public/…` cho mọi service.
+const PREFIX = `private/${(process.env.AWS_S3_DOCUMENT_PREFIX || 'workspace-documents')
+  .replace(/^\/+|\/+$/g, '')
+  .replace(/^(public|private)\//, '')}`;
 const CONTENT_TYPES = {
   MD: 'text/markdown; charset=utf-8',
   TXT: 'text/plain; charset=utf-8',

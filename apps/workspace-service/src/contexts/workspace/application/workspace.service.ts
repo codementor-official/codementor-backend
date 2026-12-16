@@ -62,6 +62,17 @@ export class WorkspaceService {
     private readonly storage: ObjectStorageService,
   ) {}
 
+  /**
+   * Ảnh bìa tải lên nằm dưới `private/` cùng tài liệu nhóm (bucket chỉ mở đọc `public/*`), nên
+   * trả về link KÝ SẴN thay vì `cover_url` thô — link thô sẽ 403 ở mọi màn hiển thị ảnh: bảng
+   * nhóm, dashboard, trang khám phá. Ảnh không có khoá (URL ngoài do chủ nhóm dán) giữ nguyên.
+   */
+  private async coverOf(row: { coverKey: string | null; coverUrl: string | null }) {
+    if (!row.coverKey) return row.coverUrl;
+    const signed = await this.storage.presignDownload(row.coverKey, 'workspace-cover', 'inline');
+    return signed.isFail ? null : signed.value.url;
+  }
+
   async list(userId: string, query: ListWorkspacesQueryDto) {
     const limit = clamp(query.limit, DEFAULT_LIMIT, 50);
     const page = Math.max(query.page ?? 1, 1);
@@ -73,8 +84,9 @@ export class WorkspaceService {
       page,
       limit,
     });
+    const covers = await Promise.all(result.items.map((row) => this.coverOf(row)));
     return {
-      items: result.items.map((row) => ({
+      items: result.items.map((row, index) => ({
         id: row.id,
         slug: row.slug,
         name: row.name,
@@ -82,7 +94,7 @@ export class WorkspaceService {
         topic: row.topic,
         memberCount: row.memberCount,
         avatarUrl: row.avatarUrl,
-        coverUrl: row.coverUrl,
+        coverUrl: covers[index],
         coverPosition: row.coverPosition,
         coverFit: row.coverFit,
         coverHeight: row.coverHeight,
@@ -135,7 +147,7 @@ export class WorkspaceService {
       status: data.status,
       memberCount: data.memberCount,
       avatarUrl: data.avatarUrl,
-      coverUrl: data.coverUrl,
+      coverUrl: await this.coverOf(data),
       coverKey: data.coverKey,
       coverPosition: data.coverPosition,
       coverFit: data.coverFit,
@@ -179,7 +191,7 @@ export class WorkspaceService {
       description: data.description,
       topic: data.topic,
       memberCount: data.memberCount,
-      coverUrl: data.coverUrl,
+      coverUrl: await this.coverOf(data),
       coverPosition: data.coverPosition,
       coverFit: data.coverFit,
       coverHeight: data.coverHeight,
@@ -235,6 +247,13 @@ export class WorkspaceService {
       throw new BusinessRuleViolation(
         'Nhóm công khai phải cho phép tham gia ngay hoặc gửi yêu cầu xét duyệt',
       );
+    // Khoá ảnh do client gửi lên: `coverPreview` sẽ KÝ đúng khoá này và `remove` sẽ XOÁ nó. Không
+    // chặn thì chủ nhóm đặt khoá tài liệu riêng của nhóm khác (hay tệp cá nhân của giảng viên)
+    // rồi lấy link đọc, hoặc xoá nhóm mình để xoá tệp đó. Chỉ nhận khoá do `presignAsset` sinh.
+    for (const key of [dto.coverKey, dto.avatarKey]) {
+      if (key && !this.storage.isDocumentKeyFor(key, `workspaces/${workspace.id}/branding`))
+        throw new BusinessRuleViolation('Ảnh nhóm không hợp lệ. Hãy tải ảnh lên lại.');
+    }
     await this.workspaces.update(workspace.id, {
       name,
       description: dto.description === undefined ? undefined : trimOptional(dto.description),

@@ -74,7 +74,9 @@ class Settings(BaseSettings):
     aws_session_token: SecretStr = SecretStr("")
     aws_s3_endpoint: str = ""
     aws_s3_force_path_style: bool = False
-    aws_s3_document_prefix: str = "public/workspace-documents"
+    # Tài liệu nhóm học. Luôn đọc dưới `private/` dù env ghi `public/…` hay không có tiền tố —
+    # cùng quy tắc với `ObjectStorageService` của workspace-service (xem `storage_prefix`).
+    aws_s3_document_prefix: str = "workspace-documents"
     # Tài liệu riêng của người soạn nội dung. KHÔNG dùng chung `aws_s3_document_prefix`: nhánh
     # đó tên là `public/…` và được đặt quyền đọc công khai cho tài liệu nhóm học, còn đây là
     # tệp cá nhân — chỉ đọc lại qua URL đã ký.
