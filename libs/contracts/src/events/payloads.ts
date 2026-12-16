@@ -116,7 +116,7 @@ export interface TypeIRV1 {
 }
 
 export interface JudgeSpecV1 {
-  /** snake_case; judge tự đổi sang camelCase cho JS/Java/Go/PHP. */
+  /** snake_case hoặc camelCase; judge tự đổi sang camelCase cho JS/Java/Go/PHP. */
   functionName: string;
   /**
    * Bắt buộc với ngôn ngữ kiểu tĩnh (Java, Go, C, C++): driver khai báo biến và gọi hàm theo

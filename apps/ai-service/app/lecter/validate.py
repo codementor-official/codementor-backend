@@ -34,7 +34,7 @@ STDIO_RETIRED = (
     "ngừng hỗ trợ"
 )
 CHECKERS = ("exact", "trimmed", "float", "custom", "unordered")
-FUNCTION_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
+FUNCTION_NAME = re.compile(r"^[a-z][a-zA-Z0-9_]*$")  # snake_case hoặc camelCase
 
 # Từ khoá của Python + JavaScript + Java gộp lại — tên hàm sinh code ở cả ba nên trùng bất kỳ
 # ngôn ngữ nào là hỏng. Giữ đồng bộ với RESERVED_WORDS ở exercise-content.ts.
@@ -339,7 +339,7 @@ def check_submission(content: dict) -> list[str]:
         if not name:
             missing.append("chữ ký hàm")
         elif not FUNCTION_NAME.match(name):
-            missing.append(f'tên hàm "{name}" phải là snake_case')
+            missing.append(f'tên hàm "{name}" phải là snake_case hoặc camelCase')
         elif name in RESERVED:
             missing.append(f'tên hàm "{name}" trùng từ khoá của Python/JavaScript/Java')
         if not parameters:
