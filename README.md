@@ -364,7 +364,12 @@ never hard-code a topic string. Each message uses one envelope (`eventId`, `even
 
 - **At-least-once delivery:** consumers deduplicate on `eventId` through `processed_events`.
 - **Ordering:** each topic has a partition key (`submissionId`, `userId`, …) so related events stay in order.
-- **No lost messages:** critical flows write to a transactional outbox in the same transaction as the business data.
+- **No lost messages:** critical flows (submissions, commerce, certificates) write to the
+  `outbox` table in the same transaction as the business data; a poller publishes it to Kafka.
+- **Poison messages:** a handler that fails 10 times moves the message to `dead_letters` and the
+  consumer moves on instead of blocking the partition. After fixing the cause, list and replay them
+  with `node --env-file=.env scripts/replay-dead-letters.mjs [<id>… | --all]` (it goes back through
+  the outbox, and consumers that already handled it skip it).
 
 > Kafka is a startup dependency: a NestJS service that imports `MessagingModule` exits if it cannot
 > reach the broker. `recommendation-service` does not use Kafka.
