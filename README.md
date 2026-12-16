@@ -383,6 +383,8 @@ flowchart LR
         C["Caddy<br/>TLS"] --> K["Kong<br/>gateway"]
         K --> S["8 NestJS services<br/>judge-service · ai-service"]
         S <--> KF[("Kafka")]
+        K -.-> R[("Redis")]
+        S -.-> R
     end
     subgraph DataHost["Data host · EC2"]
         direction TB
@@ -393,7 +395,14 @@ flowchart LR
     App -->|SQL · Mongo · JWKS| DataHost
 ```
 
-The application host runs `docker-compose.yml` with the `docker-compose.ec2.yml` override:
+**Pushing to `main` deploys automatically.** Once `CI` passes, `.github/workflows/deploy.yml` connects
+to the application host, fast-forwards `/opt/codementor-backend` and runs `scripts/deploy-ec2.sh`. It
+rebuilds only the services whose files changed; a change to anything shared (`libs/`, `prisma/`,
+`package*.json`, compose files, Kong) rebuilds them all. Changes limited to `docs/`, `.github/` or
+Markdown skip the deploy.
+
+The application host runs `docker-compose.yml` with the `docker-compose.ec2.yml` override. For a new
+host or a branch deploy, use the scripts directly:
 
 ```bash
 SSH_KEY=<key.pem> ./scripts/bootstrap-ec2.sh     ec2-user@<host>        # first time: Docker + clone
