@@ -137,6 +137,10 @@ Browser (`useAgent("tutor")`) → Next `/api/copilotkit/t/<slug>` → `POST /api
   and arbitrary clickable links are not rendered in chat.
 - Per-user daily budget (`rag` key, shared with indexing) is charged once per run; bounded
   model output and timeouts prevent unlimited requests. Conversations are capped at 50 turns.
+  The limit is `AI_DAILY_REQUEST_LIMIT` (default 50; 100 on production) and resets at 00:00 UTC,
+  07:00 Vietnam time. Changing it is an env change plus an ai-service restart, no code.
+- `GET /api/v1/ai/tutor/usage` returns `{ used, limit, resetsAt }` for the caller, read from the
+  same daily counter. The client's usage ring next to "Gửi" reads it again after every question and on window focus.
 - While streaming, quotes are shown dimmed as "đang đối chiếu"; only `grounding` decides what is
   labelled "Từ tài liệu của bạn".
 
