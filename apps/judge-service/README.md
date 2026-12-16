@@ -29,30 +29,32 @@ uv run pytest -m docker        # real grading; needs the daemon and the 6 images
 uv run pytest -m "not docker"  # grading policy only; runs in CI without a daemon
 ```
 
-## Two entry points, one engine
+## One engine, called over HTTP
 
 ```
-POST /api/v1/judge/run                 cmd.judge.run.v1  (Kafka)
-        │                                        │
-        │                                evt.judge.started.v1
-        │                                        │
-        └──────────► app.grading.grade() ◄───────┘
-                              │
-                    ┌─────────┴──────────┐
-            return JSON now      write to Mongo → evt.judge.completed.v1
+Run button (browser, through Kong) ──┐
+                                     ├──► POST /api/v1/judge/run ──► app.grading.grade() ──► JSON result
+submission-service (a submission) ───┘
 ```
 
-`POST /run` is the "try it" path: it returns the result synchronously, writes nothing to Mongo
-and publishes no event.
+Both the "try it" Run button and real submissions call `POST /run` and get the result back
+synchronously. `submission-service` stores the verdict and publishes the follow-up events
+(`evt.submission.evaluated.v1`, `evt.exercise.solved.v1`) through its own outbox, so a Kafka outage
+cannot lose them.
 
-Kafka is the path for real submissions: consume `cmd.judge.run.v1`, publish `started`, grade,
-write `submission_run_details` to Mongo, then publish `completed` with a `runDetailRef`.
+Two older paths are still in the code but unused today:
+
+- The Kafka consumer for `cmd.judge.run.v1` (grade, write `submission_run_details` to Mongo, publish
+  `evt.judge.completed.v1`). No service publishes that command any more.
+- `POST /run` publishes `evt.exercise.solved.v1` when the request carries a lesson `context`.
+  `submission-service` no longer sends one, because it publishes that event itself.
 
 ## Two grading modes
 
 The branch is chosen by whether the payload carries a `spec` — **not** by an `io_mode` column.
 Exercises written before function mode existed carry no `spec`, so they keep the old path without
-any migration.
+any migration. New exercises can only be set by function signature: the studio, Lecter and
+validation all reject stdin/stdout, so the left column below applies to legacy exercises only.
 
 | | `stdin_stdout` (no `spec`) | `function` (with `spec`) |
 |---|---|---|
