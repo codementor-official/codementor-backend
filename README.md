@@ -101,6 +101,7 @@ flowchart TB
     JUDGE["<b>judge-service</b><br/>Python"]
     AI["<b>ai-service</b><br/>Python"]
     KAFKA[("<b>Kafka</b><br/>evt.* / cmd.*")]
+    REDIS[("<b>Redis</b><br/>rate limits · cache")]
     SANDBOX["Docker sandboxes"]
     PG[("PostgreSQL")]
     MONGO[("MongoDB")]
@@ -111,15 +112,17 @@ flowchart TB
     CADDY -->|/api/v1| KONG
     CADDY -->|/socket.io| RT
     KONG --> SVC
-    KONG --> JUDGE
+    KONG -->|Run| JUDGE
     KONG --> AI
-    SVC <-->|events| KAFKA
-    KAFKA <--> JUDGE
+    KONG -.->|rate-limit counters| REDIS
+    SVC -->|grade a submission| JUDGE
+    SVC <-->|events, through the outbox| KAFKA
     KAFKA --> RT
     JUDGE --> SANDBOX
     SVC --> PG
     SVC --> MONGO
     SVC --> S3
+    SVC -.->|catalogue cache| REDIS
     JUDGE --> MONGO
     AI --> MONGO
     SVC -.->|JWKS| KC
@@ -143,33 +146,40 @@ in [`docs/02-service-architecture.md`](docs/02-service-architecture.md).
 sequenceDiagram
     autonumber
     actor Learner
+    participant KONG as Kong
     participant SUB as submission-service
-    participant K as Kafka
     participant J as judge-service
     participant SB as Docker sandbox
+    participant K as Kafka
     participant EX as exercise-service
     participant CORE as core-service
-    participant RT as realtime-service
+    participant LRN as learning-service
 
-    Learner->>SUB: POST /submissions
+    Learner->>KONG: POST /submissions
+    KONG->>KONG: rate limit per user (Redis)
+    KONG->>SUB: forward
     SUB->>SUB: store submission (verdict = pending)
-    SUB-->>Learner: 201 Created
-    SUB->>K: cmd.judge.run.v1
-    K->>J: consume
-    J->>K: evt.judge.started.v1
-    K->>RT: push "judging" to the learner
+    SUB->>J: POST /judge/run (HTTP, synchronous)
     J->>SB: run every test case
     SB-->>J: outputs, time, memory
-    J->>K: evt.judge.completed.v1
-    K->>SUB: consume
-    SUB->>SUB: write the verdict (sole owner)
-    SUB->>K: evt.submission.evaluated.v1
+    J-->>SUB: verdict and per-test results
+    SUB->>SUB: write the verdict and its events to the outbox, in one transaction
+    SUB-->>Learner: the verdict
+    SUB->>K: outbox poller publishes evt.submission.evaluated.v1<br/>(and evt.exercise.solved.v1 inside a lesson)
     par fan-out
         K->>EX: update solving progress
         K->>CORE: award XP and streak
-        K->>RT: push the result to the learner
+        K->>LRN: mark the lesson completed
     end
 ```
+
+- **Judge unreachable:** the submission is stored as `system_error`, the learner gets a 503, and the
+  attempt does not count. A sweeper turns submissions left `pending` for 10 minutes into
+  `system_error`.
+- **Kafka unreachable:** the events wait in the `outbox` table and are published once Kafka is back,
+  so progress, XP and lesson completion are never lost.
+- **Retried request:** a repeated `idempotencyKey` returns the existing submission instead of
+  grading and counting it again.
 
 ## Services
 
@@ -180,7 +190,7 @@ sequenceDiagram
 | `exercise-service` | 3003 | NestJS | Exercises, exercise sets, topics, test cases, solving progress |
 | `workspace-service` | 3004 | NestJS | Study groups, members and permissions, documents, assignments, activity, chat |
 | `submission-service` | 3006 | NestJS | Submissions, verdicts, submission history |
-| `judge-service` | 3007 | Python | Runs code in Docker sandboxes; synchronous "Run" endpoint and Kafka-driven grading |
+| `judge-service` | 3007 | Python | Runs code in Docker sandboxes behind one synchronous HTTP endpoint, used by the Run button and by `submission-service` to grade submissions |
 | `ai-service` | 3008 | Python | Codey, Lecter and Tutor assistants, document RAG, AI telemetry |
 | `realtime-service` | 3009 | NestJS | Bridges Kafka events to WebSocket rooms (`user:<id>`, `group:<id>`) |
 | `notification-service` | 3012 | NestJS | In-app notifications, email (SMTP/SES), study and deadline reminders |
