@@ -48,4 +48,19 @@ integration('Bài code công khai: chỉnh sửa chờ duyệt (real PostgreSQL)
       await prisma.$queryRaw`SELECT title, time_limit_ms, status::text, pending_revision FROM exercises WHERE id=${id}::uuid`;
     expect(approved).toEqual({ title: 'Bài chưa duyệt', time_limit_ms: 1234, status: 'published', pending_revision: null });
   });
+
+  it('a course under review whose revision only changes meta (curriculum: null) does not break the lock check', async () => {
+    const rollback = new Error('rollback');
+    await expect(
+      prisma.$transaction(async (tx: any) => {
+        await tx.$executeRaw`
+          UPDATE courses SET review_requested_at = now(),
+                 pending_revision = '{"meta": {}, "curriculum": null}'::jsonb
+          WHERE id = (SELECT id FROM courses ORDER BY id LIMIT 1)`;
+        const repo = new PrismaExerciseRepository(tx);
+        await expect(repo.findCourseUnderReview('00000000-0000-0000-0000-000000000000')).resolves.toBeNull();
+        throw rollback;
+      }),
+    ).rejects.toBe(rollback);
+  });
 });
