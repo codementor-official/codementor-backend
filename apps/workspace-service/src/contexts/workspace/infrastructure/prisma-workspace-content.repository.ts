@@ -326,7 +326,12 @@ export class PrismaWorkspaceContentRepository implements WorkspaceContentReposit
       this.prisma.group_exercises.count({ where }),
       this.prisma.group_exercises.findMany({
         where,
-        orderBy: [{ due_at: 'asc' }, { created_at: 'desc' }],
+        // Danh sách: mới thêm lên đầu. Hai bộ lọc nhắc việc (quá hạn / sắp hạn) thì hạn gần nhất
+        // lên đầu, vì khung "Cần hoàn thành" chỉ lấy vài bài đầu.
+        orderBy:
+          input.status === 'overdue' || input.status === 'due_soon'
+            ? [{ due_at: 'asc' }, { created_at: 'desc' }]
+            : [{ created_at: 'desc' }, { id: 'desc' }],
         skip: (input.page - 1) * input.limit,
         take: input.limit,
         include: {
@@ -370,6 +375,7 @@ export class PrismaWorkspaceContentRepository implements WorkspaceContentReposit
           memoryLimitKb: row.exercises.memory_limit_kb,
           publishedAt: row.exercises.published_at,
           updatedAt: row.exercises.updated_at,
+          createdAt: row.created_at,
           dueAt: row.due_at,
           attemptLimit: row.attempt_limit,
           allowRetry: row.allow_retry,
@@ -646,6 +652,7 @@ export class PrismaWorkspaceContentRepository implements WorkspaceContentReposit
       memoryLimitKb: row.exercises.memory_limit_kb,
       publishedAt: row.exercises.published_at,
       updatedAt: row.exercises.updated_at,
+      createdAt: row.created_at,
       dueAt: row.due_at,
       attemptLimit: row.attempt_limit,
       allowRetry: row.allow_retry,
@@ -1041,6 +1048,7 @@ export class PrismaWorkspaceContentRepository implements WorkspaceContentReposit
       memoryLimitKb: row.exercises.memory_limit_kb,
       publishedAt: row.exercises.published_at,
       updatedAt: row.exercises.updated_at,
+      createdAt: row.created_at,
       dueAt: row.due_at,
       attemptLimit: row.attempt_limit,
       allowRetry: row.allow_retry,
