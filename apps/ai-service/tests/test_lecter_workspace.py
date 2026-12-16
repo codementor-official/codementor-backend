@@ -105,13 +105,18 @@ async def test_validate_names_the_write_tool_of_this_surface():
     gọi được, nó tuyên bố đã xong bằng văn xuôi trong lúc biểu mẫu vẫn trống. Đã xảy ra thật."""
     content = {
         "statement": "Đề bài",
-        "ioMode": "stdin_stdout",
+        "ioMode": "function",
+        "signature": {
+            "functionName": "identity",
+            "parameters": [{"name": "n", "type": {"kind": "int"}}],
+            "returnType": {"kind": "int"},
+        },
         "testCases": [
-            {"order": 1, "input": "1", "expected": "1", "visibility": "public"},
-            {"order": 2, "input": "2", "expected": "2", "visibility": "hidden"},
-            {"order": 3, "input": "3", "expected": "3", "visibility": "hidden"},
+            {"order": 1, "args": [1], "expected": 1, "visibility": "public"},
+            {"order": 2, "args": [2], "expected": 2, "visibility": "hidden"},
+            {"order": 3, "args": [3], "expected": 3, "visibility": "hidden"},
         ],
-        "languages": [{"id": "python", "label": "Python", "referenceSolution": "print(1)"}],
+        "languages": [{"id": "python", "label": "Python", "referenceSolution": "def identity(n):\n    return n"}],
     }
     out = await tools.validate_exercise_content.ainvoke(
         {"content": content},

@@ -45,15 +45,6 @@ MAX_TREE_CHARS = 24_000
 MAX_FAILING_CASES = 3
 
 
-def _stdin_field_ok(value: Any) -> bool:
-    """`None` nghĩa là chưa điền — hợp lệ. Ngoài ra phải là chuỗi.
-
-    Không viết `value or ""`: `0` và `False` cũng falsy, nên chúng sẽ lọt qua đúng cái hàng rào
-    này rồi làm bộ chấm ném `AttributeError` lúc gọi `.strip()`.
-    """
-    return value is None or isinstance(value, str)
-
-
 def _drop_empty_expected(test_cases: list[dict]) -> list[dict]:
     """Bỏ hẳn khoá `expected` khi nó là `None`.
 
@@ -72,36 +63,18 @@ def _drop_empty_expected(test_cases: list[dict]) -> list[dict]:
 
 
 def _check_run_mode(test_cases: list[dict], signature: dict | None) -> str | None:
-    """Chặn hai cách gọi làm bộ chấm nổ thay vì trả verdict.
+    """Chỉ còn chế độ hàm: thiếu `signature` thì từ chối ngay, kèm cách sửa.
 
-    Bỏ `signature` là rơi vào chế độ stdin/stdout, và ở đó bộ chấm SO SÁNH CHUỖI: nó gọi
-    `expected.strip()`, nên một `expected` dạng số làm nó ném AttributeError và trả 500 không kèm
-    lý do (`apps/judge-service/app/services/judgement.py:65`). Model đã mất ba lượt vì đúng chỗ này.
+    Đề stdin/stdout đã ngừng hỗ trợ. Không chặn ở đây thì model chạy được một lời giải stdin, lấy
+    `actual` làm `expected` rồi đề xuất một bài không gửi duyệt được.
     """
     if signature:
         return None
-
-    with_args = [case.get("order") for case in test_cases if case.get("args") is not None]
-    if with_args:
-        return (
-            f"THIẾU `signature`: test case {', '.join(map(str, with_args))} dùng `args`, tức "
-            "chế độ hàm, nhưng lời gọi không có `signature`. Gửi kèm signature (functionName, "
-            "parameters, "
-            "returnType) — đúng cái sẽ lưu vào `content.signature`."
-        )
-
-    bad = [
-        case.get("order")
-        for case in test_cases
-        if not _stdin_field_ok(case.get("input")) or not _stdin_field_ok(case.get("expected"))
-    ]
-    if bad:
-        return (
-            f"SAI KIỂU Ở CHẾ ĐỘ STDIN: test case {', '.join(map(str, bad))} có `input` hoặc "
-            "`expected` không phải chuỗi. Chế độ stdin so sánh văn bản, nên dùng \"55\" chứ không "
-            "phải 55. Muốn dùng giá trị có kiểu thì gửi `signature` để chạy chế độ hàm."
-        )
-    return None
+    return (
+        "THIẾU `signature`: bài code chỉ ra đề theo chữ ký hàm. Gửi kèm signature (functionName, "
+        "parameters, returnType) — đúng cái sẽ lưu vào `content.signature` — và viết test case "
+        'dạng {"order": 1, "args": [...], "expected": ...}. Đề stdin/stdout đã ngừng hỗ trợ.'
+    )
 
 
 def _unsupported_language_error(unknown: list[str]) -> str:
@@ -233,11 +206,9 @@ async def run_solution(
     python, javascript, typescript, java, go, php, c, cpp. Gửi "Python" hay "Python 3.11" sẽ bị
     bộ chấm từ chối.
 
-    Hai chế độ, quyết định bởi việc có `signature` hay không:
-    - Chế độ hàm (có `signature`): mỗi test case là {"order": 1, "args": [[1,2,3], 5],
-      "expected": [0,1]}. `args` phải đúng thứ tự và đúng số lượng tham số của signature.
-    - Chế độ stdin/stdout (không `signature`): mỗi test case là {"order": 1, "input": "3\\n1 2 3",
-      "expected": "6"}. `order` bắt đầu từ 1.
+    Chỉ có chế độ hàm, nên `signature` BẮT BUỘC: mỗi test case là {"order": 1,
+    "args": [[1,2,3], 5], "expected": [0,1]}. `args` phải đúng thứ tự và đúng số lượng tham số
+    của signature. `order` bắt đầu từ 1. Lời giải mẫu chỉ viết hàm, không đọc stdin.
 
     Chưa biết `expected` thì cứ để null: kết quả trả về có `actual` của từng case, dùng chính nó
     làm `expected` — đó là cách sinh đáp án đúng theo định nghĩa, vì nó chạy lời giải mẫu thật.

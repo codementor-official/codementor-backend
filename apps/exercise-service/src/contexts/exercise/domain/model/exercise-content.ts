@@ -189,8 +189,12 @@ export function validateForSubmission(
       missing.push('ít nhất một test case công khai');
     }
 
+    // Đề stdin/stdout đã ngừng hỗ trợ. Bài cũ vẫn chấm được (judge rẽ nhánh theo `ioMode`),
+    // nhưng muốn gửi duyệt lại thì phải chuyển sang chữ ký hàm.
     if (content.ioMode === 'function') {
       validateFunctionMode(content, missing);
+    } else {
+      missing.push('đề theo chữ ký hàm (đề stdin/stdout đã ngừng hỗ trợ)');
     }
   }
 

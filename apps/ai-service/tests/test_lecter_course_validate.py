@@ -222,18 +222,11 @@ def test_unchanged_tree_is_detected():
 # --- Chế độ stdin: `expected` chưa biết ------------------------------------
 
 
-def test_none_expected_is_not_a_type_error():
-    """F2. `run_solution` dạy "chưa biết `expected` thì cứ để null", rồi chính hàng rào của mình
-    chặn lại vì `case.get("expected", "")` trả `None` khi khoá có mặt với giá trị null."""
+def test_run_without_signature_is_refused():
+    """Đề stdin/stdout đã ngừng: thiếu `signature` thì từ chối, kể cả khi case đúng kiểu."""
     cases = [{"order": 1, "input": "3", "expected": None}]
-    assert tools._check_run_mode(cases, None) is None
-
-
-def test_zero_expected_is_still_a_type_error():
-    """Không được sửa bằng `or ""`: `0` cũng falsy, mà `0` chính là thứ làm bộ chấm ném
-    AttributeError lúc gọi `.strip()`."""
-    cases = [{"order": 1, "input": "3", "expected": 0}]
-    assert "SAI KIỂU" in (tools._check_run_mode(cases, None) or "")
+    assert "THIẾU `signature`" in (tools._check_run_mode(cases, None) or "")
+    assert tools._check_run_mode([{"order": 1, "args": [3]}], {"functionName": "f"}) is None
 
 
 def test_null_expected_never_reaches_the_judge():

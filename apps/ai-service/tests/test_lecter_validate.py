@@ -98,21 +98,21 @@ def test_language_aliases_normalize():
     assert validate.normalize_language("Rust") == "rust"
 
 
-def test_stdin_mode_requires_string_expected():
-    """Bộ chấm ở chế độ stdin gọi `expected.strip()`; một số nguyên làm nó nổ và trả 500 lúc học
-    viên nộp bài, không phải lúc soạn."""
+def test_stdin_mode_is_retired():
+    """Đề stdin/stdout đã ngừng: ghi rõ thì chặn lưu, bỏ trống `ioMode` thì chặn gửi duyệt."""
     stdin_content = {
         "statement": "In ra số Fibonacci thứ n.",
         "languages": [{"id": "python", "label": "Python", "referenceSolution": "x"}],
         "testCases": [
-            {"order": 1, "input": "0", "expected": 0, "visibility": "public"},
+            {"order": 1, "input": "0", "expected": "0", "visibility": "public"},
             {"order": 2, "input": "1", "expected": "1", "visibility": "hidden"},
             {"order": 3, "input": "5", "expected": "5", "visibility": "hidden"},
         ],
     }
     assert validate.check_shape(stdin_content) == []
-    warnings = validate.check_submission(stdin_content)
-    assert any("dạng chuỗi" in w for w in warnings)
+    assert any("ioMode" in w for w in validate.check_submission(stdin_content))
+    explicit = {**stdin_content, "ioMode": "stdin_stdout"}
+    assert any("ioMode" in e for e in validate.check_shape(explicit))
 
 
 def test_missing_languages_blocks_saving():

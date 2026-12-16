@@ -27,7 +27,12 @@ MAX_STATEMENT = 200_000
 MAX_CHECKER_CODE = 100_000
 MAX_THEORY_SUMMARY = 2_000
 MIN_TEST_CASES = 3
-IO_MODES = ("stdin_stdout", "function")
+# Đề stdin/stdout đã ngừng: bài mới và mọi đề xuất của Lecter đều ra đề theo chữ ký hàm. Bài cũ
+# vẫn chấm được nhưng không gửi duyệt lại được tới khi chuyển sang chữ ký hàm.
+STDIO_RETIRED = (
+    'ioMode phải là "function" kèm `signature`, test case dùng `args` — đề stdin/stdout đã '
+    "ngừng hỗ trợ"
+)
 CHECKERS = ("exact", "trimmed", "float", "custom", "unordered")
 FUNCTION_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
 
@@ -201,8 +206,8 @@ def check_shape(content: Any) -> list[str]:
 
     if "statement" in content:
         _string("statement", content["statement"], errors, limit=MAX_STATEMENT)
-    if "ioMode" in content and content["ioMode"] not in IO_MODES:
-        errors.append(f"ioMode phải là một trong {IO_MODES}")
+    if "ioMode" in content and content["ioMode"] != "function":
+        errors.append(STDIO_RETIRED)
     if "signature" in content:
         _check_signature(content["signature"], errors)
 
@@ -325,22 +330,7 @@ def check_submission(content: dict) -> list[str]:
         missing.append("ít nhất một test case công khai")
 
     if content.get("ioMode") != "function":
-        # Chế độ stdin so sánh VĂN BẢN. Một `expected` dạng số lưu được nhưng lúc chấm sẽ làm bộ
-        # chấm nổ (`judgement.py` gọi `expected.strip()`), và học viên là người thấy lỗi đó.
-        wrong_type = [
-            case.get("order")
-            for case in cases
-            if isinstance(case, dict)
-            and (
-                not isinstance(case.get("input", ""), str)
-                or not isinstance(case.get("expected", ""), str)
-            )
-        ]
-        if wrong_type:
-            missing.append(
-                f"test case {', '.join(map(str, wrong_type))} ở chế độ stdin phải có `input` và "
-                "`expected` dạng chuỗi"
-            )
+        missing.append(STDIO_RETIRED)
 
     if content.get("ioMode") == "function":
         signature = content.get("signature") or {}

@@ -294,11 +294,17 @@ describe('Exercise — ràng buộc metadata khớp CHECK của CSDL', () => {
 describe('validateForSubmission', () => {
   const full = {
     statement: 'đề bài',
+    ioMode: 'function' as const,
+    signature: {
+      functionName: 'echo',
+      parameters: [{ name: 's', type: { kind: 'str' } }],
+      returnType: { kind: 'str' },
+    },
     languages: [{ id: 'python', label: 'Python', referenceSolution: 'x' }],
     testCases: [
-      { order: 1, input: 'a', expected: 'b', visibility: 'public' as const },
-      { order: 2, input: 'c', expected: 'd', visibility: 'hidden' as const },
-      { order: 3, input: 'e', expected: 'f', visibility: 'hidden' as const },
+      { order: 1, args: ['a'], expected: 'b', visibility: 'public' as const },
+      { order: 2, args: ['c'], expected: 'd', visibility: 'hidden' as const },
+      { order: 3, args: ['e'], expected: 'f', visibility: 'hidden' as const },
     ],
   };
 
@@ -408,9 +414,13 @@ describe('validateForSubmission', () => {
       expect(result.error.message).toContain('đáp án');
     });
 
-    // Bài stdin cũ không mang `ioMode`; các kiểm tra của chế độ hàm không được đụng tới nó.
-    it('không áp lên bài stdin cũ', () => {
-      expect(validateForSubmission('code', full).isOk).toBe(true);
+    // Đề stdin/stdout đã ngừng: bài cũ (ghi rõ hoặc không mang `ioMode`) không gửi duyệt lại được.
+    it('chặn bài stdin cũ', () => {
+      const legacy = { ...full, ioMode: undefined, signature: undefined };
+      const result = validateForSubmission('code', legacy);
+      expect(result.isFail).toBe(true);
+      expect(result.error.message).toContain('chữ ký hàm');
+      expect(validateForSubmission('code', { ...legacy, ioMode: 'stdin_stdout' }).isFail).toBe(true);
     });
   });
 

@@ -524,7 +524,7 @@ export class WorkspaceContentService {
       sourceDocuments: documents.map(({ id, title }) => ({ id, title })),
       content: {
         statement: `${dto.prompt.trim()}\n\nNgữ cảnh tham khảo:\n${context}`,
-        ioMode: 'stdin_stdout',
+        ioMode: 'function',
         constraints: ['Đọc kỹ dữ liệu đầu vào và xử lý đúng các trường hợp biên.'],
         examples: [
           {

@@ -4,8 +4,10 @@ jest.mock('@codementor/platform', () => ({ canEditExercise: () => true }));
 
 const full = {
   statement: 'đề',
-  languages: [{ id: 'python', label: 'Python', referenceSolution: 'print(input())' }],
-  testCases: [1, 2, 3].map((n) => ({ order: n, input: String(n), expected: String(n), visibility: n === 1 ? 'public' : 'hidden' })),
+  ioMode: 'function',
+  signature: { functionName: 'echo', parameters: [{ name: 's', type: { kind: 'str' } }], returnType: { kind: 'str' } },
+  languages: [{ id: 'python', label: 'Python', referenceSolution: 'def echo(s):\n    return s' }],
+  testCases: [1, 2, 3].map((n) => ({ order: n, args: [String(n)], expected: String(n), visibility: n === 1 ? 'public' : 'hidden' })),
 };
 
 function build() {

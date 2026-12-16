@@ -70,7 +70,7 @@ async def test_run_solution_reports_broken_judge_instead_of_raising(monkeypatch)
 
     monkeypatch.setattr(http, "judge", broken)
     result = await tools.run_solution.ainvoke(
-        {"language": "python", "source_code": "print(1)", "test_cases": [{"order": 1}]},
+        {"language": "python", "source_code": "def f(n): return n", "test_cases": [{"order": 1, "args": [1]}], "signature": {"functionName": "f", "parameters": [{"name": "n", "type": {"kind": "int"}}], "returnType": {"kind": "int"}}},
         config={"configurable": {"auth_token": "t"}},
     )
     assert result.startswith("CHƯA XÁC NHẬN ĐƯỢC")
@@ -91,7 +91,7 @@ async def test_run_solution_keeps_only_three_failing_cases(monkeypatch):
 
     monkeypatch.setattr(http, "judge", judged)
     result = await tools.run_solution.ainvoke(
-        {"language": "python", "source_code": "print(1)", "test_cases": [{"order": 1}]},
+        {"language": "python", "source_code": "def f(n): return n", "test_cases": [{"order": 1, "args": [1]}], "signature": {"functionName": "f", "parameters": [{"name": "n", "type": {"kind": "int"}}], "returnType": {"kind": "int"}}},
         config={"configurable": {"auth_token": "t"}},
     )
     assert result.count("- case #") == tools.MAX_FAILING_CASES
@@ -175,7 +175,7 @@ async def test_backend_error_text_survives_for_both_nest_and_fastapi(monkeypatch
         assert needle in str(caught.value)
 
 
-async def test_run_solution_blocks_the_two_payloads_that_crash_judge(monkeypatch):
+async def test_run_solution_requires_signature(monkeypatch):
     """Judge trả 500 trần (không lý do) cho cả hai; model mất ba lượt thử lại y hệt."""
 
     async def must_not_run(*_args, **_kwargs):  # pragma: no cover - chỉ để bắt gọi nhầm
@@ -191,12 +191,12 @@ async def test_run_solution_blocks_the_two_payloads_that_crash_judge(monkeypatch
     )
     assert missing_spec.startswith("THIẾU `signature`")
 
-    # Chế độ stdin nhưng `expected` là số: judge gọi `.strip()` trên int.
-    bad_type = await tools.run_solution.ainvoke(
-        {"language": "python", "source_code": "x", "test_cases": [{"order": 1, "input": "3", "expected": 55}]},
+    # Đề stdin/stdout đã ngừng: không `signature` thì không chạy, kể cả case dạng `input`.
+    stdin_case = await tools.run_solution.ainvoke(
+        {"language": "python", "source_code": "x", "test_cases": [{"order": 1, "input": "3", "expected": "3"}]},
         config=config,
     )
-    assert bad_type.startswith("SAI KIỂU Ở CHẾ ĐỘ STDIN")
+    assert stdin_case.startswith("THIẾU `signature`")
 
 
 def test_dropping_a_message_takes_its_answered_siblings_too():

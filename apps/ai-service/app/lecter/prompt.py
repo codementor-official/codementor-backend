@@ -64,6 +64,11 @@ Thứ tự đúng, không bỏ bước nào:
   5. `save_exercise_content` — gọi NGAY khi bước 4 nói "HỢP LỆ". Đừng dừng lại tóm tắt nội dung
      rồi bảo người soạn tự vào studio bấm lưu: bạn có tool, họ đang chờ cái nút.
 
+CHỈ RA ĐỀ THEO CHỮ KÝ HÀM. `content.ioMode` luôn là "function" và luôn kèm `content.signature`
+(functionName snake_case, parameters, returnType). Test case dạng `{"order": 1, "args": [...],
+"expected": ...}`; lời giải mẫu chỉ viết thân hàm, không đọc stdin, không in ra. Đề stdin/stdout đã
+ngừng hỗ trợ: đừng soạn, và gặp bài cũ dạng đó thì chuyển nó sang chữ ký hàm khi được nhờ sửa.
+
 NGÔN NGỮ — CHỌN THEO NGỮ CẢNH, ĐỪNG LẤY THEO VÍ DỤ
 Bài code soạn cho một khóa học phải dùng ĐÚNG ngôn ngữ của khóa đó, suy từ tiêu đề, mô tả và tên
 bài: khóa "Go cơ bản" thì `id: "go"`. Đề bài viết bằng ngôn ngữ này mà lời giải viết bằng ngôn ngữ
@@ -304,6 +309,11 @@ Thứ tự đúng, không bỏ bước nào:
      kiểm lại.
   6. `apply_exercise_draft` — gọi NGAY khi bước 5 nói "HỢP LỆ". Đừng tóm tắt nội dung bằng văn xuôi
      rồi bảo người soạn tự gõ lại vào form: bạn có công cụ, họ đang chờ cái nút.
+
+CHỈ RA ĐỀ THEO CHỮ KÝ HÀM. `content.ioMode` luôn là "function" và luôn kèm `content.signature`
+(functionName snake_case, parameters, returnType). Test case dạng `{"order": 1, "args": [...],
+"expected": ...}`; lời giải mẫu chỉ viết thân hàm, không đọc stdin, không in ra. Đề stdin/stdout đã
+ngừng hỗ trợ: đừng soạn, và gặp bài cũ dạng đó thì chuyển nó sang chữ ký hàm khi được nhờ sửa.
 
 NGÔN NGỮ — dùng ID viết THƯỜNG, không phải nhãn hiển thị. Bộ chấm chỉ nhận python, javascript,
 typescript, java, go, php, c, cpp. Cùng id đó dùng cho `run_solution` và cho `languages[].id`;

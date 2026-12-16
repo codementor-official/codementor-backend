@@ -12,11 +12,13 @@ describe('ModerateExerciseUseCase.approveWithCourse', () => {
   };
   const full = {
     statement: 'đề bài',
+    ioMode: 'function',
+    signature: { functionName: 'echo', parameters: [{ name: 's', type: { kind: 'str' } }], returnType: { kind: 'str' } },
     languages: [{ id: 'python', label: 'Python', referenceSolution: 'x' }],
     testCases: [
-      { order: 1, input: 'a', expected: 'b', visibility: 'public' },
-      { order: 2, input: 'c', expected: 'd', visibility: 'hidden' },
-      { order: 3, input: 'e', expected: 'f', visibility: 'hidden' },
+      { order: 1, args: ['a'], expected: 'b', visibility: 'public' },
+      { order: 2, args: ['c'], expected: 'd', visibility: 'hidden' },
+      { order: 3, args: ['e'], expected: 'f', visibility: 'hidden' },
     ],
   };
 
