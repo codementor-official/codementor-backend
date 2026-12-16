@@ -206,9 +206,9 @@ Every NestJS service exposes `GET /api/v1/health` and serves Swagger at
 | --- | --- |
 | Business services | NestJS 11 · Fastify · TypeScript (strict) · Prisma 6 (introspection only) · Mongoose |
 | Workers | Python ≥ 3.11 · FastAPI · LangGraph · uv |
-| Data | PostgreSQL 18 (relational, owned by `codementor-infra`) · MongoDB 7 (content, run details, AI data) · Amazon S3 (video, documents, images) |
+| Data | PostgreSQL 18 (relational, owned by `codementor-infra`) · MongoDB 7 (content, run details, AI data) · Amazon S3 (video, documents, images) · Redis 7 (rate-limit counters and the course catalogue cache; rebuildable data only) |
 | Messaging | Apache Kafka in KRaft mode · transactional outbox · idempotent consumers |
-| Edge | Caddy (automatic TLS) · Kong 3 in DB-less mode (routing, CORS, correlation IDs) |
+| Edge | Caddy (automatic TLS) · Kong 3 in DB-less mode (routing, CORS, correlation IDs, per-user rate limits on submit and Run) |
 | Identity | Keycloak 26 (OIDC, RS256 JWT verified via JWKS) |
 | AI | OpenAI chat and embedding models · Jev guardrail and reranking for the Tutor |
 | Quality | ESLint with architecture boundaries · Jest · pytest · ruff · smoke tests |
@@ -221,7 +221,7 @@ Every NestJS service exposes `GET /api/v1/health` and serves Swagger at
 | --- | --- | --- |
 | Node.js | ≥ 22 | NestJS services |
 | npm | bundled with Node | Package manager — the Docker image builds with `npm ci` |
-| Docker + Compose | recent | Kafka, Kong, the judge sandboxes |
+| Docker + Compose | recent | Kafka, Redis, Kong, the judge sandboxes |
 | uv | recent | The two Python services |
 
 PostgreSQL, MongoDB and Keycloak run on the data host managed by
@@ -273,6 +273,7 @@ variable with a safe development default. The main groups:
 | Data | `DATABASE_URL`, `MONGO_URI`, `MONGO_DB`, `AWS_*` (S3) |
 | Identity | `KEYCLOAK_ISSUER`, `KEYCLOAK_AUDIENCE`, `KEYCLOAK_URL`, `KEYCLOAK_REALM`, `KEYCLOAK_USER_SERVICE_CLIENT_*` |
 | Messaging | `KAFKA_BROKERS` |
+| Cache | `REDIS_URL` — optional; left blank, the catalogue cache is off and rate counters stay in memory |
 | Internal calls | `INTERNAL_SERVICE_TOKEN` — shared secret between services, at least 24 characters |
 | Code judging | `EXECUTION_ENGINE`, `DOCKER_EXECUTION_CONCURRENCY` |
 | Email | `EMAIL_PROVIDER`, `SMTP_*`, `SES_*`, `REMINDER_POLL_SECONDS` |
