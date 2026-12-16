@@ -46,6 +46,8 @@ export interface WorkspaceExerciseRecord {
   memoryLimitKb: number;
   publishedAt: Date | null;
   updatedAt: Date;
+  /** Lúc bài được thêm vào nhóm (`group_exercises.created_at`), không phải lúc soạn bài gốc. */
+  createdAt: Date;
   dueAt: Date | null;
   attemptLimit: number | null;
   allowRetry: boolean;
