@@ -70,6 +70,37 @@ def normalize_language(value: str) -> str:
     return LANGUAGE_ALIASES.get(key, key)
 
 
+# Ngôn ngữ mà bộ chấm gọi hàm theo camelCase, dù chữ ký khai snake_case. Chép từ các driver dùng
+# `camel()` trong `apps/judge-service/app/services/langs/`.
+CAMEL_LANGUAGES = ("go", "javascript", "typescript", "java", "php")
+# Kiểu trả về mà đáp án không bao giờ là chuỗi.
+NON_STRING_KINDS = ("int", "long", "float", "bool", "list", "map")
+
+
+def judged_name(language: str, function_name: str) -> str:
+    """Tên hàm bộ chấm sẽ gọi: `rotate_queue` ở Go là `rotateQueue`, ở C++ giữ nguyên."""
+    if language not in CAMEL_LANGUAGES:
+        return function_name
+    head, *rest = function_name.split("_")
+    return head + "".join(word[:1].upper() + word[1:] for word in rest)
+
+
+def check_solution(language: str, source: str, signature: Any) -> str | None:
+    """Lời giải chắc chắn không chạy: Go thiếu `package main`, hoặc không có hàm bộ chấm gọi."""
+    if language == "go" and not re.search(r"^\s*package main\b", source, re.M):
+        return "lời giải go thiếu dòng `package main` ở đầu, không biên dịch được"
+    name = signature.get("functionName") if isinstance(signature, dict) else None
+    if not isinstance(name, str) or not name:
+        return None
+    expected = judged_name(language, name)
+    if re.search(rf"\b{re.escape(expected)}\b", source):
+        return None
+    return (
+        f"lời giải {language} phải đặt tên hàm là `{expected}`: chữ ký khai `{name}` và bộ chấm gọi "
+        f"đúng tên `{expected}` ở {language}. Sửa tên trong lời giải, GIỮ NGUYÊN chữ ký"
+    )
+
+
 CONTENT_KEYS = {
     "statement", "ioMode", "signature", "constraints", "hints", "examples",
     "testCases", "languages", "evaluation", "theory",
@@ -317,6 +348,36 @@ def check_reference_solutions(content: dict) -> list[str]:
     if without:
         missing.append(f"thiếu `referenceSolution` cho {', '.join(map(str, without))}")
     return missing
+
+
+def check_judgeable(content: dict) -> list[str]:
+    """Lỗi đúng hình dạng nhưng chắc chắn chấm trượt: sai tên hàm, đáp án để dạng chuỗi."""
+    signature = content.get("signature")
+    if not isinstance(signature, dict):
+        return []
+    errors: list[str] = []
+    languages = content.get("languages")
+    for language in languages if isinstance(languages, list) else []:
+        source = language.get("referenceSolution") if isinstance(language, dict) else None
+        if isinstance(source, str) and source.strip():
+            problem = check_solution(str(language.get("id")), source, signature)
+            if problem:
+                errors.append(problem)
+
+    return_type = signature.get("returnType")
+    kind = return_type.get("kind") if isinstance(return_type, dict) else None
+    cases = content.get("testCases")
+    quoted = [
+        str(case.get("order"))
+        for case in (cases if isinstance(cases, list) else [])
+        if isinstance(case, dict) and isinstance(case.get("expected"), str)
+    ]
+    if kind in NON_STRING_KINDS and quoted:
+        errors.append(
+            f"`expected` của case {', '.join(quoted)} đang là CHUỖI trong khi hàm trả về {kind}. Gửi "
+            "giá trị JSON thật, ví dụ [1, 2] chứ không phải \"[1, 2]\""
+        )
+    return errors
 
 
 def check_requested_languages(content: dict, requested: list[str] | None) -> list[str]:

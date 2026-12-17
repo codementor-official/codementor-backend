@@ -119,7 +119,7 @@ async def test_run_solution_without_expected_is_not_reported_as_wrong(monkeypatc
         return await tools.run_solution.ainvoke(
             {
                 "language": "cpp",
-                "source_code": "x",
+                "source_code": "int f(int n)",
                 "signature": signature,
                 "test_cases": [
                     {"order": 1, "args": [1], "expected": None},
@@ -134,6 +134,32 @@ async def test_run_solution_without_expected_is_not_reported_as_wrong(monkeypatc
     # Case CÓ đáp án mà sai thì vẫn phải báo sai.
     wrong = await run([9])
     assert "case #2 wrong_answer" in wrong and "case #1" not in wrong
+
+
+async def test_run_solution_hands_back_values_and_checks_the_judged_name(monkeypatch):
+    """Hai lỗi thật trên prod: `"[3, 4]"` bị chép làm đáp án, và Go viết `rotate_queue`."""
+
+    async def judged(*_args, **_kwargs):
+        return {"verdict": "accepted", "cases": [{"order": 1, "verdict": "accepted", "actual": "[3, 4]"}]}
+
+    monkeypatch.setattr(http, "judge", judged)
+
+    async def run(source, kind="list", language="go"):
+        return await tools.run_solution.ainvoke(
+            {
+                "language": language,
+                "source_code": source,
+                "signature": {"functionName": "rotate_queue", "parameters": [], "returnType": {"kind": kind}},
+                "test_cases": [{"order": 1, "args": [], "expected": [3, 4]}],
+            },
+            config={"configurable": {"auth_token": "t"}},
+        )
+
+    assert "[[3, 4]]" in await run("package main\nfunc rotateQueue() []int")
+    assert '["[3, 4]"]' in await run("package main\nfunc rotateQueue() string", kind="string")
+    refused = await run("package main\nfunc rotate_queue() []int")
+    assert refused.startswith("CHƯA CHẠY") and "`rotateQueue`" in refused
+    assert "[[3, 4]]" in await run("vector<int> rotate_queue()", language="cpp")
 
 
 def test_auth_token_missing_is_an_explained_error():

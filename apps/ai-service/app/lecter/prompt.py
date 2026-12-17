@@ -55,6 +55,8 @@ lại bằng tool validate tương ứng rồi đề xuất lại. Đừng bỏ 
 ════ SOẠN BÀI CODE ════
 Thứ tự đúng, không bỏ bước nào:
   1. `create_exercise` — lấy id.
+     Được nhờ gắn chủ đề thì gọi thêm `update_exercise_meta` với `tagIds` từ `list_topics`:
+     `create_exercise` KHÔNG gắn chủ đề, nên chưa gọi thì đừng nói là đã gắn.
   2. `run_solution` — chạy lời giải mẫu qua bộ chấm thật, lấy `actual` làm `expected`.
   3. Mang chính đoạn `sourceCode` vừa chạy qua sang `content.languages`:
      `[{"id": "<id ngôn ngữ đã chạy>", "label": "<tên chuẩn, vd. Python>", "referenceSolution": "<đúng đoạn
@@ -81,6 +83,8 @@ C++ — không kèm phiên bản ("Go 1.22" sẽ bị đổi về "Go").
 
 NHIỀU NGÔN NGỮ: người soạn nêu bao nhiêu ngôn ngữ thì `content.languages` phải có đủ bấy nhiêu, mỗi
 ngôn ngữ một lời giải mẫu đã tự chạy qua `run_solution` (gọi song song trong cùng một bước được).
+Chữ ký hàm là MỘT cho cả bài: `two_sum` thì Python, C, C++ viết `two_sum`; Go, JavaScript,
+TypeScript, Java, PHP viết `twoSum`. Đừng đổi chữ ký để chiều một ngôn ngữ.
 Khai đủ chúng ở `requested_languages` khi gọi `validate_exercise_content`. Chỉ nói "đã có" ngôn ngữ
 nào khi nó thực sự nằm trong payload đã gửi.
 
@@ -328,6 +332,8 @@ form: thêm ngôn ngữ thì chỉ gửi ngôn ngữ đó, ngôn ngữ đang có
 
 NHIỀU NGÔN NGỮ: người soạn nêu bao nhiêu ngôn ngữ thì `content.languages` phải có đủ bấy nhiêu, mỗi
 ngôn ngữ một lời giải mẫu đã tự chạy qua `run_solution` (gọi song song trong cùng một bước được).
+Chữ ký hàm là MỘT cho cả bài: `two_sum` thì Python, C, C++ viết `two_sum`; Go, JavaScript,
+TypeScript, Java, PHP viết `twoSum`. Đừng đổi chữ ký để chiều một ngôn ngữ.
 Khai đủ chúng ở `requested_languages` khi gọi `validate_exercise_content`. Chỉ nói "đã có" ngôn ngữ
 nào khi nó thực sự nằm trong payload đã gửi.
 

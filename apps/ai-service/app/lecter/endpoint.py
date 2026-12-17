@@ -176,7 +176,11 @@ async def check_exercise_content(
     đó đã từng khác nhau, và một bài chạy 0/3 vẫn lưu xuống được.
     """
     content = payload.content
-    errors = validate.check_shape(content) + validate.check_reference_solutions(content)
+    errors = (
+        validate.check_shape(content)
+        + validate.check_reference_solutions(content)
+        + validate.check_judgeable(content)
+    )
     # `check_submission` gọi lại `check_reference_solutions` bên trong, nên thiếu `languages` sẽ
     # ra cùng một câu ở cả hai danh sách. Hiện hai lần cho người soạn đọc là nhiễu.
     warnings = [line for line in validate.check_submission(content) if line not in errors]
