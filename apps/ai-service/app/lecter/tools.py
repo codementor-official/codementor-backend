@@ -240,13 +240,29 @@ async def run_solution(
 
     result = result or {}
     cases = result.get("cases") or []
-    failing = [case for case in cases if case.get("verdict") != "accepted"][:MAX_FAILING_CASES]
-
-    lines = [
-        f"verdict={result.get('verdict')} "
-        f"pass={result.get('passedTests')}/{result.get('totalTests')} "
-        f"{result.get('runtimeMs')}ms"
+    # Case chưa có `expected` thì bộ chấm luôn báo wrong_answer. Đưa nguyên văn cho model là nó
+    # tưởng lời giải sai, đổi cả đề bài rồi hết bước trước khi chạy ngôn ngữ thứ hai.
+    unanswered = {case.get("order") for case in test_cases if case.get("expected") is None}
+    pending = [
+        case
+        for case in cases
+        if case.get("verdict") == "wrong_answer" and case.get("order") in unanswered
     ]
+    failing = [
+        case for case in cases if case.get("verdict") != "accepted" and case not in pending
+    ][:MAX_FAILING_CASES]
+
+    if pending and not failing:
+        lines = [
+            f"Chạy được {len(cases)} case, CHƯA CHẤM {len(pending)} case vì chưa có `expected` — "
+            "không phải lời giải sai."
+        ]
+    else:
+        lines = [
+            f"verdict={result.get('verdict')} "
+            f"pass={result.get('passedTests')}/{result.get('totalTests')} "
+            f"{result.get('runtimeMs')}ms"
+        ]
     if result.get("compileOutput"):
         lines.append(f"Lỗi biên dịch: {clip(result['compileOutput'], 1500)}")
     for case in failing:
@@ -256,7 +272,9 @@ async def run_solution(
             + (f" stderr={clip(case.get('stderr'))}" if case.get("stderr") else "")
         )
     if cases and not failing:
-        lines.append("Tất cả case đều đúng. Kết quả `actual` dùng làm `expected` được.")
+        if not pending:
+            lines.append("Tất cả case đều đúng.")
+        lines.append("Kết quả `actual` dùng làm `expected` được.")
         lines.append(
             "actual theo thứ tự case: "
             + clip([case.get("actual") for case in cases], 2000)

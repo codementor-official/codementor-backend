@@ -98,6 +98,44 @@ async def test_run_solution_keeps_only_three_failing_cases(monkeypatch):
     assert "a" * 900 not in result
 
 
+async def test_run_solution_without_expected_is_not_reported_as_wrong(monkeypatch):
+    """Chưa có `expected` thì judge luôn báo wrong_answer; model từng tưởng lời giải sai."""
+
+    async def judged(*_args, **_kwargs):
+        return {
+            "verdict": "wrong_answer",
+            "passedTests": 0,
+            "totalTests": 2,
+            "cases": [
+                {"order": 1, "verdict": "wrong_answer", "expected": "", "actual": [1]},
+                {"order": 2, "verdict": "wrong_answer", "expected": [9], "actual": [2]},
+            ],
+        }
+
+    monkeypatch.setattr(http, "judge", judged)
+    signature = {"functionName": "f", "parameters": [{"name": "n", "type": {"kind": "int"}}], "returnType": {"kind": "int"}}
+
+    async def run(second_expected):
+        return await tools.run_solution.ainvoke(
+            {
+                "language": "cpp",
+                "source_code": "x",
+                "signature": signature,
+                "test_cases": [
+                    {"order": 1, "args": [1], "expected": None},
+                    {"order": 2, "args": [2], "expected": second_expected},
+                ],
+            },
+            config={"configurable": {"auth_token": "t"}},
+        )
+
+    pending = await run(None)
+    assert "wrong_answer" not in pending and "[[1], [2]]" in pending and '"cpp"' in pending
+    # Case CÓ đáp án mà sai thì vẫn phải báo sai.
+    wrong = await run([9])
+    assert "case #2 wrong_answer" in wrong and "case #1" not in wrong
+
+
 def test_auth_token_missing_is_an_explained_error():
     with pytest.raises(http.ToolCallError):
         http.auth_token({"configurable": {}})
