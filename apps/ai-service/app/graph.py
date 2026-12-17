@@ -14,10 +14,13 @@ bộ mảng `messages` mỗi run, nên state bền vững là thừa. Đổi san
 dùng `interrupt()` thật, sống qua việc đóng tab.
 """
 
+import asyncio
 import json
 import logging
+from functools import lru_cache
 from typing import Annotated, Any, Literal
 
+import httpx
 from langchain_core.messages import AIMessage, BaseMessage, SystemMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_openai import ChatOpenAI
@@ -26,6 +29,7 @@ from langgraph.graph import StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
 from langgraph.types import Command
+from openai import DefaultAsyncHttpxClient
 from typing_extensions import TypedDict
 
 from app import telemetry
@@ -225,6 +229,38 @@ def repeated_calls(
     return nudges
 
 
+# OpenAI mở stream gần như ngay khi nhận yêu cầu, trước cả khi model bắt đầu suy luận.
+FIRST_BYTE_TIMEOUT = 25.0
+
+
+class FirstByteTransport(httpx.AsyncHTTPTransport):
+    """Bỏ sớm một yêu cầu stream mà OpenAI chưa trả lời gì, để SDK gửi lại.
+
+    Đã thấy trên prod 2026-12-17: Lecter đứng ở "Đang suy nghĩ" khoảng 100 giây rồi chạy tiếp, khớp
+    với một yêu cầu treo hết `ai_request_timeout_ms` (90 giây) rồi gửi lại. Không hạ thẳng timeout đó
+    được: nó cũng là khoảng lặng tối đa GIỮA hai mẩu stream, lúc model đang suy luận, và hết giờ ở đó
+    thì SDK không gửi lại mà cả lượt hỏng.
+    """
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        # Yêu cầu không stream chỉ có phản hồi khi model viết xong, nên không áp hạn này.
+        if b'"stream":true' not in request.content.replace(b" ", b""):
+            return await super().handle_async_request(request)
+        try:
+            return await asyncio.wait_for(
+                super().handle_async_request(request), FIRST_BYTE_TIMEOUT
+            )
+        except TimeoutError as exc:
+            logger.warning("OpenAI chưa trả lời sau %.0f giây, bỏ để gửi lại", FIRST_BYTE_TIMEOUT)
+            raise httpx.ReadTimeout("No response headers", request=request) from exc
+
+
+@lru_cache(maxsize=1)
+def _model_http_client() -> httpx.AsyncClient:
+    """Một client cho cả tiến trình: `chat_model` chạy ở mỗi bước, dựng mới là mất kết nối sẵn có."""
+    return DefaultAsyncHttpxClient(transport=FirstByteTransport())
+
+
 def chat_model(capability: Capability, **overrides: Any) -> ChatOpenAI:
     """Model của một capability, dựng giống nhau cho MỌI bề mặt.
 
@@ -239,6 +275,7 @@ def chat_model(capability: Capability, **overrides: Any) -> ChatOpenAI:
         # suất hạn mức ngày đã bị trừ trước lúc stream mở — người dùng mất lượt vì lỗi của nhà
         # cung cấp, và câu họ nhận được là "đã dùng hết lượt AI hôm nay".
         max_retries=2,
+        http_async_client=_model_http_client(),
         output_version="responses/v1",
         # Đo token/độ trễ/lỗi cho trang Vận hành AI; ai gọi thì đọc từ phạm vi đặt ở
         # `stream_run`, không truyền qua đây.
