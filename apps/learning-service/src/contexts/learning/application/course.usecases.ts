@@ -582,15 +582,16 @@ export class CourseUseCases {
     return signed.value;
   }
 
-  async submit(user: AuthenticatedUser, id: string, note?: string | null): Promise<CourseView> {
+  async submit(user: AuthenticatedUser, id: string, note: string | null, authorization: string): Promise<CourseView> {
     const course = await this.mustOwn(user, id);
     const curriculum = await this.curriculumOf(course);
 
     const lessons = curriculum.flatMap((chapter) => chapter.lessons);
     // Bài lý thuyết chưa có `content_ref` là ô rỗng với học viên.
     const lessonsMissingContent = lessons.filter(
-      (lesson) => !lesson.exerciseId && lesson.contentRef === null,
+      (lesson) => lesson.type !== 'exercise' && !lesson.exerciseId && lesson.contentRef === null,
     ).length;
+    const emptyExerciseSlots = lessons.filter((lesson) => lesson.type === 'exercise' && !lesson.exerciseId).length;
     // Bài code chưa công khai mà không phải của mình thì học viên mở ra không thấy gì.
     const exercisesNotUsable = lessons.filter(
       (lesson) =>
@@ -599,11 +600,24 @@ export class CourseUseCases {
         lesson.exerciseAuthorId !== course.createdBy,
     ).length;
 
+    // Bài của chính mình được duyệt kèm khoá: bài rỗng hay đã bị từ chối phải báo ngay lúc gửi.
+    const own = this.unpublishedOwnExercises(course, lessons);
+    const exerciseProblems = (
+      await Promise.all(
+        [...own].map(async ([exerciseId, title]) => {
+          const reason = await this.exerciseApproval.check(exerciseId, authorization);
+          return reason && `bài code ở bài học “${title}” chưa duyệt được: ${reason}`;
+        }),
+      )
+    ).filter((problem): problem is string => !!problem);
+
     const submitted = course.submit(
       {
         chapters: curriculum.map((chapter) => ({ lessonCount: chapter.lessons.length })),
         lessonsMissingContent,
+        emptyExerciseSlots,
         exercisesNotUsable,
+        exerciseProblems,
       },
       note,
     );
@@ -808,16 +822,22 @@ export class CourseUseCases {
     return toView(entity, await this.curriculumOf(entity));
   }
 
+  /** Bài code chưa công khai của chính tác giả khoá (id → tên bài học): được duyệt kèm khoá. */
+  private unpublishedOwnExercises(course: Course, lessons: StoredChapter['lessons']): Map<string, string> {
+    const own = new Map<string, string>();
+    for (const lesson of lessons) {
+      if (lesson.exerciseId && lesson.exerciseStatus !== 'published' && lesson.exerciseAuthorId === course.createdBy) {
+        own.set(lesson.exerciseId, lesson.title);
+      }
+    }
+    return own;
+  }
+
   /** Chỉ bài của chính tác giả khóa học — bài của người khác không đi qua lượt duyệt này. */
   private async approveExercises(course: Course, authorization: string): Promise<void> {
     // Bản sắp lên sóng — kể cả bài code chỉ có trong bản chờ duyệt.
     const lessons = (await this.curriculumOf(course)).flatMap((chapter) => chapter.lessons);
-    const pending = new Map<string, string>();
-    for (const lesson of lessons) {
-      if (lesson.exerciseId && lesson.exerciseStatus !== 'published' && lesson.exerciseAuthorId === course.createdBy) {
-        pending.set(lesson.exerciseId, lesson.title);
-      }
-    }
+    const pending = this.unpublishedOwnExercises(course, lessons);
     // ponytail: tuần tự, không hoàn tác — bài đã duyệt trước bài lỗi vẫn công khai, bấm duyệt
     // lại thì bỏ qua chúng.
     for (const [exerciseId, title] of pending) {

@@ -77,7 +77,7 @@ describe('Course', () => {
       course.edit({ description: 'Mô tả khóa học' });
       return course;
     };
-    const ok = { chapters: [{ lessonCount: 2 }], lessonsMissingContent: 0, exercisesNotUsable: 0 };
+    const ok = { chapters: [{ lessonCount: 2 }], lessonsMissingContent: 0, emptyExerciseSlots: 0, exercisesNotUsable: 0, exerciseProblems: [] };
 
     it('đủ điều kiện thì sang chờ duyệt', () => {
       const course = ready();
@@ -105,6 +105,13 @@ describe('Course', () => {
       const result = ready().submit({ ...ok, exercisesNotUsable: 1 });
       expect(result.isFail).toBe(true);
       expect(result.error.message).toContain('chưa công khai và không phải của bạn');
+    });
+
+    it('ô bài code chưa gắn bài và bài code admin không duyệt được đều bị chặn', () => {
+      const result = ready().submit({ ...ok, emptyExerciseSlots: 1, exerciseProblems: ['bài code ở bài học “A” chưa duyệt được: đã bị từ chối'] });
+      expect(result.isFail).toBe(true);
+      expect(result.error.message).toContain('1 bài kiểu bài code chưa gắn bài code nào');
+      expect(result.error.message).toContain('đã bị từ chối');
     });
 
     it('thiếu mô tả bị chặn', () => {
@@ -194,7 +201,7 @@ describe('validateCurriculum', () => {
    * nghĩa là mọi lần gỡ đều vĩnh viễn.
    */
   describe('gỡ và khôi phục', () => {
-    const submittable = { chapters: [{ lessonCount: 2 }], lessonsMissingContent: 0, exercisesNotUsable: 0 };
+    const submittable = { chapters: [{ lessonCount: 2 }], lessonsMissingContent: 0, emptyExerciseSlots: 0, exercisesNotUsable: 0, exerciseProblems: [] };
     const published = () => {
       const course = make();
       course.edit({ description: 'Mô tả khóa học' });
@@ -307,7 +314,7 @@ describe('validateCurriculum', () => {
   });
 
   describe('sửa và gửi duyệt lại khóa học đang công khai', () => {
-    const submittable = { chapters: [{ lessonCount: 2 }], lessonsMissingContent: 0, exercisesNotUsable: 0 };
+    const submittable = { chapters: [{ lessonCount: 2 }], lessonsMissingContent: 0, emptyExerciseSlots: 0, exercisesNotUsable: 0, exerciseProblems: [] };
     const published = () => {
       const course = make();
       course.edit({ description: 'Mô tả khóa học' });
@@ -404,7 +411,7 @@ describe('validateCurriculum', () => {
   });
 
   describe('xin gỡ khóa học đang công khai', () => {
-    const submittable = { chapters: [{ lessonCount: 2 }], lessonsMissingContent: 0, exercisesNotUsable: 0 };
+    const submittable = { chapters: [{ lessonCount: 2 }], lessonsMissingContent: 0, emptyExerciseSlots: 0, exercisesNotUsable: 0, exerciseProblems: [] };
     const published = () => {
       const course = make();
       course.edit({ description: 'Mô tả khóa học' });
@@ -454,7 +461,7 @@ describe('validateCurriculum', () => {
 
   /** Lối lùi cho quyết định của admin — xem chú thích ở `Course.moderate`. */
   describe('admin đổi ý', () => {
-    const submittable = { chapters: [{ lessonCount: 2 }], lessonsMissingContent: 0, exercisesNotUsable: 0 };
+    const submittable = { chapters: [{ lessonCount: 2 }], lessonsMissingContent: 0, emptyExerciseSlots: 0, exercisesNotUsable: 0, exerciseProblems: [] };
     const decided = (decision: 'reject') => {
       const course = make();
       course.edit({ description: 'Mô tả khóa học' });

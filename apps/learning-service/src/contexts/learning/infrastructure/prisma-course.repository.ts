@@ -453,10 +453,10 @@ export class PrismaCourseRepository implements CourseRepository {
           const [current] = await tx.$queryRaw<{ updated_at: Date }[]>`SELECT updated_at FROM courses WHERE id=${course.id}::uuid FOR UPDATE`;
           if (!current || current.updated_at.getTime() !== pricingReview.expectedUpdatedAt.getTime())
             throw new ConflictException('Khóa học đã thay đổi trong lúc duyệt. Vui lòng tải lại.');
-          // Giá nháp tới Admin qua chính lượt duyệt khoá này. Từ chối khóa là chuyện nội dung:
-          // giá mới không bị huỷ, nó ở lại làm nháp cho lần gửi duyệt sau.
+          // Giá nháp và khuyến mãi tới Admin qua chính lượt duyệt khoá này. Từ chối khóa là chuyện
+          // nội dung: chúng không bị huỷ, ở lại chờ lần gửi duyệt sau.
           if (pricingReview.approve)
-            await this.access.reviewPrice(tx, course.id, pricingReview.actorId, true, pricingReview.reason);
+            await this.access.approveWithCourse(tx, course.id, pricingReview.actorId, pricingReview.reason);
         }
         if (course.stagesRevision) {
           // Khoá có chỉnh sửa chưa duyệt: cột nội dung, chủ đề, cây chương/bài và Mongo là thứ

@@ -281,8 +281,9 @@ export class CourseController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: SubmitDto,
+    @Headers('authorization') authorization: string,
   ) {
-    return this.courses.submit(user, id, dto.note ?? null);
+    return this.courses.submit(user, id, dto.note ?? null, authorization);
   }
 
   @Post(':id/moderate')

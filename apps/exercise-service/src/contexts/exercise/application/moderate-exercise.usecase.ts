@@ -2,7 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { EVENT_BUS, type EventBus } from '@codementor/messaging';
 import { TOPICS } from '@codementor/contracts';
 import { BusinessRuleViolation, NotAuthorized, NotFound , assertSameVersion } from '@codementor/kernel';
-import { ContentAuthorLookup, type AuthenticatedUser } from '@codementor/platform';
+import { ContentAuthorLookup, canEditExercise, type AuthenticatedUser } from '@codementor/platform';
 import type { Exercise } from '../domain/model/exercise';
 import {
   EXERCISE_CONTENT_REPOSITORY,
@@ -68,25 +68,43 @@ export class ModerateExerciseUseCase {
     const exercise = await this.exercises.findById(id);
     if (exercise === null) throw new NotFound('Bài tập', id);
     if (exercise.status === 'published') return toExerciseView(exercise);
-    if (exercise.status === 'archived') {
-      throw new BusinessRuleViolation('Bài đã bị gỡ, phải khôi phục trước khi duyệt');
-    }
-    // Admin đã từ chối bài này: duyệt khoá không được lặng lẽ đảo quyết định đó (B-07).
-    // Giảng viên phải sửa và gửi duyệt lại bài, hoặc thay bài khác trong khoá.
-    if (exercise.status === 'rejected') {
-      throw new BusinessRuleViolation(
-        `Bài code “${exercise.title}” đã bị từ chối trước đó. Giảng viên cần sửa và gửi duyệt lại bài, hoặc thay bài khác trong khóa học.`,
-      );
-    }
-
+    const blocker = await this.courseBlocker(exercise);
+    if (blocker) throw blocker;
     if (exercise.status !== 'pending_review') {
-      const content = await workingContent(this.contents, exercise);
-      const valid = validateForSubmission(exercise.kind, content ?? {});
-      if (valid.isFail) throw valid.error;
       const submitted = exercise.submit();
       if (submitted.isFail) throw submitted.error;
     }
     return this.apply(user, exercise, 'approve', null);
+  }
+
+  /**
+   * Giảng viên gửi duyệt khóa học: bài này có duyệt kèm được không? Cùng luật với
+   * `approveWithCourse`, hỏi trước để lỗi hiện lúc gửi chứ không phải lúc admin bấm duyệt.
+   */
+  async checkWithCourse(user: AuthenticatedUser, id: string): Promise<{ reason: string | null }> {
+    const exercise = await this.exercises.findById(id);
+    if (exercise === null) throw new NotFound('Bài tập', id);
+    if (!canEditExercise(user, { author_id: exercise.authorId })) {
+      throw new NotAuthorized('thao tác trên bài tập này');
+    }
+    return { reason: (await this.courseBlocker(exercise))?.message ?? null };
+  }
+
+  /** Vì sao bài chưa duyệt kèm khóa học được; `null` = được. */
+  private async courseBlocker(exercise: Exercise): Promise<BusinessRuleViolation | null> {
+    if (exercise.status === 'published' || exercise.status === 'pending_review') return null;
+    if (exercise.status === 'archived') {
+      return new BusinessRuleViolation('Bài đã bị gỡ, phải khôi phục trước khi duyệt');
+    }
+    // Admin đã từ chối bài này: duyệt khoá không được lặng lẽ đảo quyết định đó (B-07).
+    // Giảng viên phải sửa và gửi duyệt lại bài, hoặc thay bài khác trong khoá.
+    if (exercise.status === 'rejected') {
+      return new BusinessRuleViolation(
+        `Bài code “${exercise.title}” đã bị từ chối trước đó. Giảng viên cần sửa và gửi duyệt lại bài, hoặc thay bài khác trong khóa học.`,
+      );
+    }
+    const valid = validateForSubmission(exercise.kind, (await workingContent(this.contents, exercise)) ?? {});
+    return valid.isFail ? valid.error : null;
   }
 
   private async apply(

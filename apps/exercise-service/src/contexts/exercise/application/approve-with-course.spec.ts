@@ -4,7 +4,10 @@ import { Slug } from '../domain/model/slug';
 import type { AuthenticatedUser } from '@codementor/platform';
 
 // Không nạp JWT adapter (jwks-rsa kéo theo jose chỉ có ESM).
-jest.mock('@codementor/platform', () => ({ ContentAuthorLookup: class {} }));
+jest.mock('@codementor/platform', () => ({
+  ...jest.requireActual('../../../../../../libs/platform/src/auth/ownership'),
+  ContentAuthorLookup: class {},
+}));
 
 describe('ModerateExerciseUseCase.approveWithCourse', () => {
   const admin: AuthenticatedUser = {
@@ -82,6 +85,19 @@ describe('ModerateExerciseUseCase.approveWithCourse', () => {
     const { useCase, save } = build(exercise);
     await expect(useCase.approveWithCourse(admin, 'e1')).rejects.toThrow('đã bị gỡ');
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it('giảng viên hỏi trước khi gửi khoá: nêu lý do bài chưa duyệt kèm được, không đổi gì', async () => {
+    const author: AuthenticatedUser = { ...admin, id: 'u1', role: 'lecturer' };
+    const ready = build(draft());
+    await expect(ready.useCase.checkWithCourse(author, 'e1')).resolves.toEqual({ reason: null });
+    expect(ready.save).not.toHaveBeenCalled();
+    await expect(build(draft(), {}).useCase.checkWithCourse(author, 'e1')).resolves.toEqual({ reason: expect.stringContaining('đề bài') });
+    const rejected = draft();
+    rejected.submit();
+    rejected.moderate('reject', 'sai đề');
+    await expect(build(rejected).useCase.checkWithCourse(author, 'e1')).resolves.toEqual({ reason: expect.stringContaining('đã bị từ chối') });
+    await expect(ready.useCase.checkWithCourse({ ...author, id: 'u2' }, 'e1')).rejects.toThrow();
   });
 
   it('chỉ admin', async () => {

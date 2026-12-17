@@ -46,6 +46,6 @@ describe('CourseUseCases — khoá trả phí nhận mọi URL video', () => {
 
   it('gửi duyệt không bị chặn vì video', async () => {
     const { useCases } = build();
-    await expect(useCases.submit(lecturer, 'c1')).rejects.toThrow('tới luật khoá học');
+    await expect(useCases.submit(lecturer, 'c1', null, 'Bearer t')).rejects.toThrow('tới luật khoá học');
   });
 });
