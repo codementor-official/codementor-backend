@@ -425,6 +425,30 @@ integration('Commerce transactions (real PostgreSQL)', () => {
       expect((await wallet.summary(instructor)).balances.pending).toBe(0);
     },
   );
+  it('a buyer can drop a pending order and buy again at the current price; a paid order cannot be dropped', async () => {
+    const buyer = await user();
+    const c = await course(200000);
+    const first = await orders.create(buyer, c, 'mock');
+    await access.setPromotion(actor(admin, 'admin'), c, campaign(140000));
+    // Đơn đang chờ giữ giá lúc đặt, kể cả khi bấm mua lại.
+    expect(await orders.create(buyer, c, 'mock')).toMatchObject({ id: first.id, amount: 200000 });
+    await expect(orders.cancel(await user(), first.id)).rejects.toThrow();
+    expect(await orders.cancel(buyer, first.id)).toMatchObject({ status: 'cancelled', payment: { status: 'cancelled' } });
+    expect((await orders.cancel(buyer, first.id)).status).toBe('cancelled');
+    const second = await orders.create(buyer, c, 'mock');
+    expect(second.amount).toBe(140000);
+    await orders.mock(buyer, second.id, 'success');
+    await expect(orders.cancel(buyer, second.id)).rejects.toThrow('thanh toán');
+    // Tiền tới sau khi huỷ: vào diện kiểm tra, không cấp thêm quyền.
+    expect((await orders.mock(buyer, first.id, 'success')).status).toBe('review');
+  });
+  it('refuses a promotion whose end date has passed', async () => {
+    const c = await course();
+    const past = { ...campaign(), startsAt: new Date(Date.now() - 2 * 86400000).toISOString(), endsAt: new Date(Date.now() - 86400000).toISOString() };
+    await expect(access.setPromotion(actor(instructor), c, past)).rejects.toThrow('đã qua');
+    await expect(access.setPromotion(actor(admin, 'admin'), c, past)).rejects.toThrow('đã qua');
+    await expect(access.requestPromotionsBatch(actor(instructor), { ...past, courseIds: [c], discountPercent: 10 })).rejects.toThrow('đã qua');
+  });
   it('late success enters review once and never grants access; can be fully refunded', async () => {
     const buyer = await user();
     const c = await course();

@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsString, MaxLength, MinLength, ValidateIf, IsISO8601 } from 'class-validator';
+import { IsBoolean, IsIn, IsOptional, IsString, MaxLength, MinLength, ValidateIf, IsISO8601 } from 'class-validator';
 
 /**
  * `revert` là đường LÙI cho một quyết định vừa lỡ tay: đưa nội dung trở lại hàng chờ để
@@ -28,6 +28,15 @@ export class ModerateDto {
   @IsOptional()
   @IsISO8601()
   expectedUpdatedAt?: string;
+}
+
+export class ModerateCourseDto extends ModerateDto {
+  @ApiPropertyOptional({
+    description: 'Với `archive`/`revert`: gỡ luôn bài code chỉ khóa này dùng (`references.exercises`)',
+  })
+  @IsOptional()
+  @IsBoolean()
+  withExercises?: boolean;
 }
 
 /** Tác giả tự gỡ nội dung đang công khai của mình — lý do bắt buộc, admin đọc được vì sao. */

@@ -579,7 +579,18 @@ export class PrismaCourseRepository implements CourseRepository {
     return row.n;
   }
 
-
+  async exclusiveExercises(courseId: string): Promise<{ id: string; title: string }[]> {
+    return this.prisma.$queryRaw<{ id: string; title: string }[]>`
+      SELECT e.id, e.title
+      FROM exercises e JOIN courses c ON c.id = ${courseId}::uuid AND e.author_id = c.created_by
+      WHERE e.status = 'published'
+        AND EXISTS (SELECT 1 FROM lessons l WHERE l.exercise_id = e.id AND l.course_id = c.id)
+        AND NOT EXISTS (SELECT 1 FROM lessons l WHERE l.exercise_id = e.id AND l.course_id <> c.id)
+        -- Nhóm học hay bộ đề đang giao bài này thì gỡ là mất bài của họ.
+        AND NOT EXISTS (SELECT 1 FROM group_exercises g WHERE g.exercise_id = e.id)
+        AND NOT EXISTS (SELECT 1 FROM exercise_set_items i WHERE i.exercise_id = e.id)
+      ORDER BY e.title`;
+  }
 
   async findBlockers(courseId: string): Promise<UsageBlocker[]> {
     // Học viên = ghi danh ∪ quyền truy cập: từ commerce (2026-10-01) mỗi lượt ghi danh, kể

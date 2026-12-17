@@ -15,7 +15,7 @@ describe('CourseUseCases.moderate — bài code đi kèm', () => {
     id: `l-${exerciseId}`, title: `Bài ${exerciseId}`, type: 'exercise', exerciseId, exerciseStatus, exerciseAuthorId,
   });
 
-  const build = (approve = jest.fn(), over: { submit?: jest.Mock; check?: jest.Mock } = {}) => {
+  const build = (approve = jest.fn(), over: { submit?: jest.Mock; check?: jest.Mock; takedown?: jest.Mock; learners?: number } = {}) => {
     const save = jest.fn();
     const course = { id: 'c1', createdBy: 'gv', updatedAt: new Date(), moderate: () => ({ isFail: false }), submit: over.submit, tagIds: [] };
     const useCases = new CourseUseCases(
@@ -27,13 +27,15 @@ describe('CourseUseCases.moderate — bài code đi kèm', () => {
         ]),
         save,
         authorNameOf: jest.fn(),
+        findBlockers: jest.fn().mockResolvedValue([{ kind: 'learner', label: 'học viên', count: over.learners ?? 0 }]),
+        exclusiveExercises: jest.fn().mockResolvedValue([{ id: 'roi', title: 'Bài roi' }]),
       } as never,
       {} as never,
       { publish: jest.fn() } as never,
       { find: jest.fn().mockResolvedValue(null) } as never,
       {} as never,
       {} as never,
-      { approve, check: over.check } as never,
+      { approve, check: over.check, takedown: over.takedown } as never,
     );
     return { useCases, approve, save };
   };
@@ -62,6 +64,24 @@ describe('CourseUseCases.moderate — bài code đi kèm', () => {
       emptyExerciseSlots: 1, lessonsMissingContent: 0, exercisesNotUsable: 1,
       exerciseProblems: ['bài code ở bài học “Bài nhap” chưa duyệt được: còn thiếu đề bài'],
     });
+  });
+
+  it.each(['archive', 'revert'] as const)('%s khoá: chỉ gỡ bài code đi kèm khi admin chọn và khoá chưa có học viên', async (decision) => {
+    const takedown = jest.fn();
+    const run = (over: { learners?: number }, withExercises: boolean) => {
+      const { useCases, save } = build(jest.fn(), { takedown, ...over });
+      return useCases.moderate(admin, 'c1', decision, 'duyệt nhầm', 'Bearer t', undefined, withExercises).then(() => save, (error: Error) => {
+        // Fake thiếu dữ liệu cho `toView`: chỉ lỗi nghiệp vụ mới đáng quan tâm.
+        if (error.message.includes('học viên')) throw error;
+        return save;
+      });
+    };
+    expect(await run({}, false)).toHaveBeenCalled();
+    expect(takedown).not.toHaveBeenCalled();
+    expect(await run({}, true)).toHaveBeenCalled();
+    expect(takedown.mock.calls).toEqual([['roi', decision, 'duyệt nhầm', 'Bearer t']]);
+    await expect(run({ learners: 2 }, true)).rejects.toThrow('2 học viên');
+    expect(takedown).toHaveBeenCalledTimes(1);
   });
 
   it('từ chối khoá thì không đụng bài code', async () => {

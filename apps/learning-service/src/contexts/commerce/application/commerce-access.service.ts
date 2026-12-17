@@ -9,7 +9,7 @@ import { Prisma } from '@prisma/client';
 import { AuthenticatedUser, requireHumanId } from '@codementor/platform';
 import { CommerceStore, lock, audit, type Tx } from '../infrastructure/commerce.store';
 import { notifyCommerce } from '../infrastructure/commerce-notification';
-import { discountedPrice, listPriceViolation, salePriceViolation, scaledSalePrice, type PromotionPriceMode } from '../domain/money';
+import { discountedPrice, listPriceViolation, promotionWindowViolation, salePriceViolation, scaledSalePrice, type PromotionPriceMode } from '../domain/money';
 
 const REVIEW_QUEUE_URL = '/moderation?kind=pricing';
 /**
@@ -260,6 +260,8 @@ export class CommerceAccessService {
     if (!course) throw new NotFoundException('Không tìm thấy khóa học');
     if (course.created_by !== requireHumanId(user) && user.role !== 'admin')
       throw new ForbiddenException();
+    if (course.status === 'archived')
+      throw new ConflictException('Khóa học đã bị gỡ. Khôi phục khóa học trước khi sửa giá.');
     if (!['draft', 'rejected', 'published'].includes(course.status))
       throw new ConflictException(
         'Khóa học đang chờ duyệt nên chưa thể sửa giá. Hủy gửi duyệt trước khi chỉnh sửa.',
@@ -515,8 +517,8 @@ export class CommerceAccessService {
   ) {
     const startsAt = new Date(input.startsAt);
     const endsAt = new Date(input.endsAt);
-    if (endsAt <= startsAt)
-      throw new BadRequestException('Thời gian kết thúc phải sau thời gian bắt đầu.');
+    const invalidWindow = promotionWindowViolation(startsAt, endsAt);
+    if (invalidWindow) throw new BadRequestException(invalidWindow);
     return this.store.transaction(async (tx) => {
       await lock(tx, `course:${courseId}`);
       const [course] = await tx.$queryRaw<
@@ -649,8 +651,8 @@ export class CommerceAccessService {
     const courseIds = [...new Set(input.courseIds)];
     const startsAt = new Date(input.startsAt);
     const endsAt = new Date(input.endsAt);
-    if (endsAt <= startsAt)
-      throw new BadRequestException('Thời gian kết thúc phải sau thời gian bắt đầu.');
+    const invalidWindow = promotionWindowViolation(startsAt, endsAt);
+    if (invalidWindow) throw new BadRequestException(invalidWindow);
     const actorId = requireHumanId(user);
     return this.store.transaction(async (tx) => {
       for (const id of [...courseIds].sort()) await lock(tx, `course:${id}`);
@@ -707,8 +709,8 @@ export class CommerceAccessService {
     const courseIds = [...new Set(input.courseIds)];
     const startsAt = new Date(input.startsAt);
     const endsAt = new Date(input.endsAt);
-    if (endsAt <= startsAt)
-      throw new BadRequestException('Thời gian kết thúc phải sau thời gian bắt đầu.');
+    const invalidWindow = promotionWindowViolation(startsAt, endsAt);
+    if (invalidWindow) throw new BadRequestException(invalidWindow);
     const actorId = requireHumanId(user);
     return this.store.transaction(async (tx) => {
       for (const id of [...courseIds].sort()) await lock(tx, `course:${id}`);

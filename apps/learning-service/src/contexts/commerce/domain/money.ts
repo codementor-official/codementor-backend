@@ -24,6 +24,13 @@ export function salePriceViolation(sale: number, base: number): string | null {
   return null;
 }
 
+/** Câu lỗi cho lịch khuyến mãi, hoặc `null` nếu hợp lệ. Lịch đã qua thì duyệt xong cũng không ai thấy ưu đãi. */
+export function promotionWindowViolation(startsAt: Date, endsAt: Date, now = new Date()): string | null {
+  if (endsAt <= startsAt) return 'Thời gian kết thúc phải sau thời gian bắt đầu.';
+  if (endsAt <= now) return 'Thời gian kết thúc khuyến mãi đã qua. Hãy chọn thời điểm trong tương lai.';
+  return null;
+}
+
 /** Giá ưu đãi khi giảm theo %, làm tròn xuống bội số 1.000 ₫ như form của giảng viên. */
 export function discountedPrice(base: number, discountPercent: number): number {
   return Math.floor((base * (100 - discountPercent)) / 100_000) * 1_000;

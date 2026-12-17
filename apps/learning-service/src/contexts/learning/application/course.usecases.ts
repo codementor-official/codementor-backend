@@ -298,17 +298,23 @@ export class CourseUseCases {
   async getReferences(
     user: AuthenticatedUser,
     id: string,
-  ): Promise<{ roadmaps: { id: string; title: string; slug: string }[]; blockers: UsageBlocker[] }> {
+  ): Promise<{
+    roadmaps: { id: string; title: string; slug: string }[];
+    blockers: UsageBlocker[];
+    /** Chỉ admin: bài code đang công khai mà chỉ khoá này dùng, để hỏi có gỡ theo khoá không. */
+    exercises: { id: string; title: string }[];
+  }> {
     const course = await this.mustFind(id);
     if (!course.isPublic && !canEditCourse(user, { created_by: course.createdBy })) {
       throw new NotFound('Khóa học', id);
     }
 
-    const [roadmaps, blockers] = await Promise.all([
+    const [roadmaps, blockers, exercises] = await Promise.all([
       this.courses.findReferencingRoadmaps(id, user.role === 'admin' ? null : (user.id ?? '00000000-0000-0000-0000-000000000000')),
       this.courses.findBlockers(id),
+      user.role === 'admin' ? this.courses.exclusiveExercises(id) : [],
     ]);
-    return { roadmaps, blockers: activeBlockers(blockers) };
+    return { roadmaps, blockers: activeBlockers(blockers), exercises };
   }
 
   async create(
@@ -784,6 +790,7 @@ export class CourseUseCases {
     reason: string | null,
     authorization: string,
     seenUpdatedAt?: string,
+    withExercises = false,
   ) {
     if (user.role !== 'admin') throw new NotAuthorized('kiểm duyệt nội dung');
 
@@ -803,6 +810,10 @@ export class CourseUseCases {
     // Trước khi ghi khóa học: một bài code không duyệt được thì khóa học vẫn chờ duyệt, chứ
     // không lên sóng kèm một bài học viên mở ra không thấy.
     if (decision === 'approve') await this.approveExercises(entity, authorization);
+    // Hoàn tác bản sửa của khoá đang công khai thì khoá vẫn sống: không đụng bài code.
+    if (withExercises && (decision === 'archive' || decision === 'revert') && !entity.isPublic) {
+      await this.takedownExercises(id, decision, reason, authorization);
+    }
 
     await this.persist(entity, ['approve', 'reject'].includes(decision)
       ? { approve: decision === 'approve', actorId: requireHumanId(user), reason: reason ?? 'Đã duyệt cấu hình', expectedUpdatedAt }
@@ -847,6 +858,31 @@ export class CourseUseCases {
         throw new BusinessRuleViolation(
           `Không duyệt được bài code ở bài học "${title}": ${(error as Error).message}`,
         );
+      }
+    }
+  }
+
+  /**
+   * Gỡ bài code đi kèm khoá vừa bị gỡ/hoàn tác. Khoá đã có học viên thì không: họ còn quyền học
+   * khoá, mà bài đã gỡ thì không mở được nữa. Tuần tự, không hoàn tác — như `approveExercises`.
+   */
+  private async takedownExercises(
+    courseId: string,
+    decision: 'archive' | 'revert',
+    reason: string | null,
+    authorization: string,
+  ): Promise<void> {
+    const learners = (await this.courses.findBlockers(courseId)).find((blocker) => blocker.kind === 'learner')?.count ?? 0;
+    if (learners > 0) {
+      throw new BusinessRuleViolation(
+        `Khóa học đã có ${learners} học viên nên phải giữ bài code để họ học tiếp. Hãy gỡ riêng khóa học.`,
+      );
+    }
+    for (const exercise of await this.courses.exclusiveExercises(courseId)) {
+      try {
+        await this.exerciseApproval.takedown(exercise.id, decision, reason, authorization);
+      } catch (error) {
+        throw new BusinessRuleViolation(`Không gỡ được bài code "${exercise.title}": ${(error as Error).message}`);
       }
     }
   }

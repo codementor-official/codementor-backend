@@ -106,6 +106,25 @@ export class OrdersService {
     }
     return this.detail(buyerId, order.id);
   }
+  /**
+   * Người mua bỏ đơn đang chờ, ví dụ để đặt lại theo giá mới. Hỏi cổng thanh toán trước: tiền đã
+   * vào thì đơn thành "đã thanh toán", không huỷ được. Cổng không trả lời kịp mà tiền tới sau khi
+   * huỷ thì `apply` đưa đơn vào diện kiểm tra/hoàn tiền, không mất dấu.
+   */
+  async cancel(buyerId: string, id: string) {
+    const { status, payment } = await this.detail(buyerId, id);
+    if (status === 'pending' && payment.provider !== 'mock') await this.reconcile(id).catch(() => undefined);
+    await this.store.transaction(async (tx) => {
+      const [order] = await tx.$queryRaw<OrderRow[]>`SELECT * FROM commerce_orders WHERE id=${id}::uuid AND buyer_id=${buyerId}::uuid FOR UPDATE`;
+      if (['paid', 'review', 'refunded'].includes(order.status))
+        throw new ConflictException('Đơn hàng đã ghi nhận thanh toán nên không huỷ được.');
+      if (order.status !== 'pending') return;
+      await tx.$executeRaw`UPDATE commerce_orders SET status='cancelled' WHERE id=${id}::uuid`;
+      await tx.$executeRaw`UPDATE commerce_payments SET status='cancelled' WHERE order_id=${id}::uuid AND status IN ('pending','unknown')`;
+      await audit(tx, 'order.cancelled', id, buyerId);
+    });
+    return this.detail(buyerId, id);
+  }
   async detail(userId: string, id: string, admin = false) {
     const [order] = await this.store.db.$queryRaw<
       OrderRow[]
