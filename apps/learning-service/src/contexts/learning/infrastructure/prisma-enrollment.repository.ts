@@ -186,8 +186,8 @@ export class PrismaEnrollmentRepository implements EnrollmentRepository {
 
   async findRoadmapProgress(userId: string, roadmapId: string): Promise<RoadmapCourseProgress[]> {
     const rows = await this.prisma.$queryRaw<RoadmapCourseProgressRow[]>`
-      -- Chỉ khóa người này còn học được (cùng luật listVisibleCourses và fn_refresh_roadmap_progress):
-      -- khóa đã gỡ chỉ còn với người đã ghi danh hoặc đã có quyền. position đánh lại 1..n để
+      -- Chỉ khóa đang công khai (cùng luật listVisibleCourses và fn_course_visible_to, 0065):
+      -- khóa đã gỡ ẩn khỏi lộ trình với mọi người học. position đánh lại 1..n để
       -- "nên học sau khóa N" khớp với danh sách người học thấy.
       SELECT rc.id AS "roadmapCourseId", rc.course_id AS "courseId",
              (row_number() OVER (ORDER BY rc.position))::int AS position,
@@ -203,9 +203,7 @@ export class PrismaEnrollmentRepository implements EnrollmentRepository {
       LEFT JOIN course_enrollments ce
         ON ce.course_id = c.id AND ce.user_id = ${userId}::uuid AND ce.status <> 'dropped'
       WHERE rc.roadmap_id = ${roadmapId}::uuid
-        AND (c.status = 'published' OR ce.id IS NOT NULL OR EXISTS (
-              SELECT 1 FROM course_access_grants g
-               WHERE g.course_id = c.id AND g.user_id = ${userId}::uuid AND g.revoked_at IS NULL))
+        AND c.status = 'published'
       ORDER BY rc.position`;
     return rows.map((row) => ({ ...row, progressPercent: Number(row.progressPercent) }));
   }
