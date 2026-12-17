@@ -119,7 +119,7 @@ async def test_run_solution_without_expected_is_not_reported_as_wrong(monkeypatc
         return await tools.run_solution.ainvoke(
             {
                 "language": "cpp",
-                "source_code": "x",
+                "source_code": "int f(int n)",
                 "signature": signature,
                 "test_cases": [
                     {"order": 1, "args": [1], "expected": None},

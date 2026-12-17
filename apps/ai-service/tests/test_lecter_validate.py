@@ -48,6 +48,20 @@ def test_integer_float_tolerance_is_rejected_before_mongo_sees_it():
     assert validate.check_shape({**VALID, "evaluation": {"floatTolerance": 1e-6}}) == []
 
 
+def test_content_that_can_only_fail_grading_is_rejected():
+    assert validate.check_judgeable(VALID) == []
+    quoted = {**VALID, "testCases": [{"order": 1, "args": [[2, 7], 9], "expected": "[0, 1]"}]}
+    assert "CHUỖI" in validate.check_judgeable(quoted)[0]
+    go = {**VALID, "languages": [{"id": "go", "label": "Go", "referenceSolution": "package main\nfunc two_sum() {}"}]}
+    assert "`twoSum`" in validate.check_judgeable(go)[0]
+    # Bản chạy thử có `package main`, bản gửi đi thì không. Đã xảy ra thật.
+    bare = {**VALID, "languages": [{"id": "go", "label": "Go", "referenceSolution": "func twoSum() {}"}]}
+    assert "package main" in validate.check_judgeable(bare)[0]
+    # Đổi chữ ký sang camelCase để chiều Go thì lời giải snake_case của C++ hỏng theo.
+    renamed = {**VALID, "signature": {**VALID["signature"], "functionName": "twoSum"}}
+    assert "`twoSum`" in validate.check_judgeable(renamed)[0]
+
+
 def test_unknown_field_is_rejected_before_mongo_sees_it():
     errors = validate.check_shape({**VALID, "difficulty": "medium"})
     assert errors == ["content: trường 'difficulty' không tồn tại trong ExerciseContent, phải bỏ đi"]

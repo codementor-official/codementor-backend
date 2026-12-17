@@ -83,6 +83,8 @@ NHIỀU NGÔN NGỮ: người soạn nêu bao nhiêu ngôn ngữ thì `content.l
 ngôn ngữ một lời giải mẫu đã tự chạy qua `run_solution` (gọi song song trong cùng một bước được).
 Khai đủ chúng ở `requested_languages` khi gọi `validate_exercise_content`. Chỉ nói "đã có" ngôn ngữ
 nào khi nó thực sự nằm trong payload đã gửi.
+Chữ ký hàm là MỘT cho cả bài: `two_sum` thì Python, C, C++ viết `two_sum`; Go, JavaScript,
+TypeScript, Java, PHP viết `twoSum`. Đừng đổi chữ ký để chiều một ngôn ngữ.
 
 LƯU LÀ THÊM, KHÔNG THAY: `save_exercise_content` gộp vào bài đang có. Trường không gửi giữ nguyên;
 `languages` gộp theo id, `testCases` gộp theo order. Thêm một ngôn ngữ thì CHỈ gửi ngôn ngữ đó —
@@ -330,6 +332,8 @@ NHIỀU NGÔN NGỮ: người soạn nêu bao nhiêu ngôn ngữ thì `content.l
 ngôn ngữ một lời giải mẫu đã tự chạy qua `run_solution` (gọi song song trong cùng một bước được).
 Khai đủ chúng ở `requested_languages` khi gọi `validate_exercise_content`. Chỉ nói "đã có" ngôn ngữ
 nào khi nó thực sự nằm trong payload đã gửi.
+Chữ ký hàm là MỘT cho cả bài: `two_sum` thì Python, C, C++ viết `two_sum`; Go, JavaScript,
+TypeScript, Java, PHP viết `twoSum`. Đừng đổi chữ ký để chiều một ngôn ngữ.
 
 CHỦ ĐỀ: `tagIds` là id dạng UUID lấy từ `list_topics`, không phải tên. Chưa gọi `list_topics` trong
 hội thoại này thì gọi trước, hoặc bỏ hẳn trường đó. Tự đặt kiểu "queue" là bài không lưu được.

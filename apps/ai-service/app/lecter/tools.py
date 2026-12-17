@@ -221,6 +221,8 @@ async def run_solution(
     if mode_error:
         return mode_error
 
+    Tên hàm: chữ ký `two_sum` thì Python, C, C++ viết `two_sum`, còn Go, JavaScript, TypeScript,
+    Java, PHP viết `twoSum`. Một chữ ký dùng chung cho mọi ngôn ngữ, đừng đổi nó theo từng ngôn ngữ.
     body: dict[str, Any] = {
         "language": language_id,
         "sourceCode": source_code,
@@ -232,6 +234,9 @@ async def run_solution(
         body["spec"] = signature
 
     try:
+    source_error = validate.check_solution(language_id, source_code, signature)
+    if source_error:
+        return f"CHƯA CHẠY: {source_error}."
         result = await http.judge("POST", "/api/v1/judge/run", config, json_body=body)
     except ToolCallError as exc:
         # Bộ chấm hỏng KHÔNG được làm chết cả lượt. Trả về câu mô tả để model biết mà nói lại với
@@ -333,6 +338,7 @@ async def validate_exercise_content(
         return (
             f"HỢP LỆ. Gọi `{write_tool}` NGAY BÂY GIỜ với đúng object này.\n"
             "Rồi nói thêm cho người soạn biết — những thứ sau chỉ là thiếu sót, không chặn:\n"
+        + validate.check_judgeable(content)
             + "\n".join(f"- {line}" for line in warnings)
         )
     return f"HỢP LỆ. Gọi `{write_tool}` NGAY BÂY GIỜ với đúng object này."
