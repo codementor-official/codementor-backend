@@ -253,10 +253,14 @@ def check_shape(content: Any) -> list[str]:
                 evaluation["stopOnFirstFailure"], bool
             ):
                 errors.append("evaluation.stopOnFirstFailure phải là true/false")
-            if "floatTolerance" in evaluation and not isinstance(
-                evaluation["floatTolerance"], (int, float)
-            ):
-                errors.append("evaluation.floatTolerance phải là số")
+            # Số nguyên (kể cả 0 model điền cho có) bị Mongo từ chối: schema khai `double`, còn driver
+            # ghi số nguyên thành int32 — người soạn nhận lỗi 500 lúc lưu.
+            tolerance = evaluation.get("floatTolerance", 0.5)
+            if not isinstance(tolerance, (int, float)) or not 0 < tolerance < 1:
+                errors.append(
+                    "evaluation.floatTolerance phải là số lớn hơn 0 và nhỏ hơn 1, ví dụ 0.000001; "
+                    "không chấm số thực thì bỏ hẳn trường này"
+                )
 
     if "theory" in content:
         theory = content["theory"]
@@ -315,10 +319,6 @@ def check_reference_solutions(content: dict) -> list[str]:
     return missing
 
 
-def check_submission(content: dict) -> list[str]:
-    """Thiếu sót chặn GỬI DUYỆT nhưng không chặn lưu. Trả về dạng cảnh báo."""
-    missing: list[str] = []
-    if not (content.get("statement") or "").strip():
 def check_requested_languages(content: dict, requested: list[str] | None) -> list[str]:
     """Ngôn ngữ người soạn yêu cầu mà payload không có.
 
@@ -347,6 +347,10 @@ def check_requested_languages(content: dict, requested: list[str] | None) -> lis
     ]
 
 
+def check_submission(content: dict) -> list[str]:
+    """Thiếu sót chặn GỬI DUYỆT nhưng không chặn lưu. Trả về dạng cảnh báo."""
+    missing: list[str] = []
+    if not (content.get("statement") or "").strip():
         missing.append("đề bài")
 
     missing.extend(check_reference_solutions(content))
