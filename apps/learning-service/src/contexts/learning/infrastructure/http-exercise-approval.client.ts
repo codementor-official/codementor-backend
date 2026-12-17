@@ -12,28 +12,37 @@ export class HttpExerciseApprovalClient implements ExerciseApprovalPort {
   }
 
   async approve(exerciseId: string, authorization: string): Promise<void> {
-    await this.call('POST', exerciseId, authorization);
+    await this.call('POST', exerciseId, 'approve-with-course', authorization);
+  }
+
+  async takedown(exerciseId: string, decision: 'archive' | 'revert', reason: string | null, authorization: string): Promise<void> {
+    await this.call('POST', exerciseId, 'moderate', authorization, { decision, ...(reason ? { reason } : {}) });
   }
 
   async check(exerciseId: string, authorization: string): Promise<string | null> {
-    const response = await this.call('GET', exerciseId, authorization);
+    const response = await this.call('GET', exerciseId, 'approve-with-course', authorization);
     return ((await response.json()) as { data: { reason: string | null } }).data.reason;
   }
 
-  private async call(method: 'GET' | 'POST', exerciseId: string, authorization: string): Promise<Response> {
+  private async call(method: 'GET' | 'POST', exerciseId: string, action: string, authorization: string, body?: object): Promise<Response> {
     let response: Response;
     try {
       response = await fetch(
-        `${this.baseUrl}/api/v1/exercises/${encodeURIComponent(exerciseId)}/approve-with-course`,
-        { method, headers: { Authorization: authorization }, signal: AbortSignal.timeout(5000) },
+        `${this.baseUrl}/api/v1/exercises/${encodeURIComponent(exerciseId)}/${action}`,
+        {
+          method,
+          headers: { Authorization: authorization, ...(body ? { 'content-type': 'application/json' } : {}) },
+          ...(body ? { body: JSON.stringify(body) } : {}),
+          signal: AbortSignal.timeout(5000),
+        },
       );
     } catch {
       throw new ServiceUnavailableException('Không kết nối được exercise-service');
     }
     if (response.ok) return response;
-    const body = (await response.json().catch(() => null)) as
+    const failure = (await response.json().catch(() => null)) as
       | { message?: string; error?: { message?: string } }
       | null;
-    throw new BusinessRuleViolation(body?.error?.message ?? body?.message ?? `HTTP ${response.status}`);
+    throw new BusinessRuleViolation(failure?.error?.message ?? failure?.message ?? `HTTP ${response.status}`);
   }
 }

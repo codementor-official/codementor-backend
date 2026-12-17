@@ -28,7 +28,7 @@ import {
   UpdateCourseDto,
   VideoUploadUrlDto,
 } from './dto/course.dto';
-import { ArchiveMineDto, ModerateDto, SubmitDto } from './dto/moderate.dto';
+import { ArchiveMineDto, ModerateCourseDto, SubmitDto } from './dto/moderate.dto';
 import { EnrollDto, RecordProgressDto } from './dto/enrollment.dto';
 import { InsightsQueryDto } from './dto/insights.dto';
 
@@ -293,10 +293,10 @@ export class CourseController {
   decide(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: ModerateDto,
+    @Body() dto: ModerateCourseDto,
     @Headers('authorization') authorization: string,
   ) {
-    return this.courses.moderate(user, id, dto.decision, dto.reason ?? null, authorization, dto.expectedUpdatedAt);
+    return this.courses.moderate(user, id, dto.decision, dto.reason ?? null, authorization, dto.expectedUpdatedAt, dto.withExercises);
   }
 
   @Post(':id/discard-revision')
