@@ -19,13 +19,18 @@ def _grade_with(monkeypatch, outcome):
         source_code="",
         time_limit_ms=1000,
         memory_limit_kb=262_144,
-        cases=[JudgeCase(order=1, args=["a"], expected="a"), JudgeCase(order=2, args=["b"], expected="b")],
+        cases=[
+            JudgeCase(order=1, args=["a"], expected="a"),
+            JudgeCase(order=2, args=["b"], expected="b"),
+        ],
         spec=JudgeSpec(function_name="f"),
     )
 
 
 async def test_driver_died_without_timeout_is_runtime_error(monkeypatch):
-    result = await _grade_with(monkeypatch, FunctionRunOutcome(records={1: {"status": "ok", "actual": "a"}}))
+    result = await _grade_with(
+        monkeypatch, FunctionRunOutcome(records={1: {"status": "ok", "actual": "a"}})
+    )
     assert [c.verdict for c in result.cases] == ["accepted", "runtime_error"]
     assert "UTF-8" in result.cases[1].stderr
 
