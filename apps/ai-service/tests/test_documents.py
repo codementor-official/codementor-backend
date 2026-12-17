@@ -168,4 +168,4 @@ def test_tutor_has_its_own_model_without_moving_other_surfaces():
 
     assert TUTOR.model == settings.ai_tutor_model
     assert TUTOR.reasoning_effort == "low"
-    assert CODEY.model == settings.openai_chat_model
+    assert CODEY.model == settings.ai_codey_model
