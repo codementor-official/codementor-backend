@@ -12,16 +12,25 @@ export class HttpExerciseApprovalClient implements ExerciseApprovalPort {
   }
 
   async approve(exerciseId: string, authorization: string): Promise<void> {
+    await this.call('POST', exerciseId, authorization);
+  }
+
+  async check(exerciseId: string, authorization: string): Promise<string | null> {
+    const response = await this.call('GET', exerciseId, authorization);
+    return ((await response.json()) as { data: { reason: string | null } }).data.reason;
+  }
+
+  private async call(method: 'GET' | 'POST', exerciseId: string, authorization: string): Promise<Response> {
     let response: Response;
     try {
       response = await fetch(
         `${this.baseUrl}/api/v1/exercises/${encodeURIComponent(exerciseId)}/approve-with-course`,
-        { method: 'POST', headers: { Authorization: authorization }, signal: AbortSignal.timeout(5000) },
+        { method, headers: { Authorization: authorization }, signal: AbortSignal.timeout(5000) },
       );
     } catch {
       throw new ServiceUnavailableException('Không kết nối được exercise-service');
     }
-    if (response.ok) return;
+    if (response.ok) return response;
     const body = (await response.json().catch(() => null)) as
       | { message?: string; error?: { message?: string } }
       | null;

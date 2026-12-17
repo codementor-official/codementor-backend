@@ -28,7 +28,7 @@ integration('Bản đang công khai chờ duyệt lại (real PostgreSQL)', () =
     expect(course.liveDuringReview).toBe(false);
     expect(
       course.submit(
-        { chapters: [{ lessonCount: 1 }], lessonsMissingContent: 0, exercisesNotUsable: 0 },
+        { chapters: [{ lessonCount: 1 }], lessonsMissingContent: 0, emptyExerciseSlots: 0, exercisesNotUsable: 0, exerciseProblems: [] },
         'Đổi giá',
       ).isOk,
     ).toBe(true);

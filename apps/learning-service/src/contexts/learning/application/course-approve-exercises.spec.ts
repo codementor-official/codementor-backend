@@ -15,9 +15,9 @@ describe('CourseUseCases.moderate — bài code đi kèm', () => {
     id: `l-${exerciseId}`, title: `Bài ${exerciseId}`, type: 'exercise', exerciseId, exerciseStatus, exerciseAuthorId,
   });
 
-  const build = (approve = jest.fn()) => {
+  const build = (approve = jest.fn(), over: { submit?: jest.Mock; check?: jest.Mock } = {}) => {
     const save = jest.fn();
-    const course = { id: 'c1', createdBy: 'gv', updatedAt: new Date(), moderate: () => ({ isFail: false }), tagIds: [] };
+    const course = { id: 'c1', createdBy: 'gv', updatedAt: new Date(), moderate: () => ({ isFail: false }), submit: over.submit, tagIds: [] };
     const useCases = new CourseUseCases(
       {
         findById: jest.fn().mockResolvedValue(course),
@@ -33,7 +33,7 @@ describe('CourseUseCases.moderate — bài code đi kèm', () => {
       { find: jest.fn().mockResolvedValue(null) } as never,
       {} as never,
       {} as never,
-      { approve } as never,
+      { approve, check: over.check } as never,
     );
     return { useCases, approve, save };
   };
@@ -49,6 +49,19 @@ describe('CourseUseCases.moderate — bài code đi kèm', () => {
     const { useCases, save } = build(jest.fn().mockRejectedValue(new Error('thiếu test case')));
     await expect(useCases.moderate(admin, 'c1', 'approve', null, 'Bearer t')).rejects.toThrow(/Bài nhap.*thiếu test case/);
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it('gửi duyệt khoá: hỏi từng bài chưa công khai của tác giả, đưa lý do và ô chưa gắn bài vào luật khoá', async () => {
+    const submit = jest.fn().mockReturnValue({ isFail: true, error: new Error('tới luật khoá học') });
+    const check = jest.fn(async (id: string) => (id === 'nhap' ? 'còn thiếu đề bài' : null));
+    const { useCases } = build(jest.fn(), { submit, check });
+    const author = { ...admin, id: 'gv', role: 'lecturer' as const };
+    await expect(useCases.submit(author, 'c1', null, 'Bearer t')).rejects.toThrow('tới luật khoá học');
+    expect(check.mock.calls).toEqual([['nhap', 'Bearer t'], ['cho', 'Bearer t']]);
+    expect(submit.mock.calls[0][0]).toMatchObject({
+      emptyExerciseSlots: 1, lessonsMissingContent: 0, exercisesNotUsable: 1,
+      exerciseProblems: ['bài code ở bài học “Bài nhap” chưa duyệt được: còn thiếu đề bài'],
+    });
   });
 
   it('từ chối khoá thì không đụng bài code', async () => {

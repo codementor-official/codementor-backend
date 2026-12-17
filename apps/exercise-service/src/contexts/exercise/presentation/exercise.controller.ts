@@ -244,6 +244,13 @@ export class ExerciseController {
     return this.moderate.approveWithCourse(user, id);
   }
 
+  @Get(':id/approve-with-course')
+  @Roles('lecturer')
+  @ApiOperation({ summary: 'Bài code này duyệt kèm khóa học được chưa; `reason` = null là được' })
+  checkWithCourse(@CurrentUser() user: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.moderate.checkWithCourse(user, id);
+  }
+
   @Post(':id/discard-revision')
   @Roles('lecturer')
   @ApiOperation({ summary: 'Bỏ bản sửa chưa duyệt, giữ đúng bản đang công khai' })

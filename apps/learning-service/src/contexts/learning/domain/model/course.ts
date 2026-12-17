@@ -369,7 +369,11 @@ export class Course extends AggregateRoot<string> {
     curriculum: {
       chapters: { lessonCount: number }[];
       lessonsMissingContent: number;
+      /** Ô kiểu bài code chưa gắn bài nào. */
+      emptyExerciseSlots: number;
       exercisesNotUsable: number;
+      /** Bài code của chính tác giả mà admin sẽ không duyệt kèm được, mỗi bài một câu lý do. */
+      exerciseProblems: string[];
     },
     /** Ghi chú gửi người duyệt — bắt buộc ở lần gửi LẠI, xem `requiresSubmitNote`. */
     note?: string | null,
@@ -396,6 +400,11 @@ export class Course extends AggregateRoot<string> {
     if (curriculum.lessonsMissingContent > 0) {
       missing.push(`${curriculum.lessonsMissingContent} bài lý thuyết chưa có nội dung`);
     }
+
+    if (curriculum.emptyExerciseSlots > 0) {
+      missing.push(`${curriculum.emptyExerciseSlots} bài kiểu bài code chưa gắn bài code nào`);
+    }
+    missing.push(...curriculum.exerciseProblems);
 
     // Bài code chưa công khai của NGƯỜI KHÁC thì học viên sẽ mở ra không thấy gì.
     if (curriculum.exercisesNotUsable > 0) {
