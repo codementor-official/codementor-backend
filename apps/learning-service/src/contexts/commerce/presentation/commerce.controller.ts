@@ -144,6 +144,12 @@ export class CommerceController {
     await this.orders.reconcile(id);
     return this.orders.detail(requireHumanId(u), id);
   }
+  @Post('orders/:id/cancel') cancelOrder(
+    @CurrentUser() u: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.orders.cancel(requireHumanId(u), id);
+  }
   @Post('orders/:id/mock') mock(
     @CurrentUser() u: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
