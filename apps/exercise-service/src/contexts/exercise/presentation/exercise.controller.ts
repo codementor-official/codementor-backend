@@ -32,6 +32,7 @@ import { ReviewTransitionUseCase } from '../application/review-transition.usecas
 import { SaveContentUseCase } from '../application/save-content.usecase';
 import { UpdateExerciseUseCase } from '../application/update-exercise.usecase';
 import {
+  ApproveWithCourseDto,
   ArchiveMineDto,
   CreateExerciseDto,
   ModerateDto,
@@ -74,6 +75,7 @@ export class ExerciseController {
   @Get(':id/grading-content')
   @ApiOperation({ summary: 'Internal: snapshot chấm bài, không dành cho browser' })
   gradingContent(
+    @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Headers('x-internal-service-token') token?: string,
   ) {
@@ -85,7 +87,7 @@ export class ExerciseController {
     if (!token || token !== (configured ?? fallback)) {
       throw new UnauthorizedException('Internal service token không hợp lệ');
     }
-    return this.getExerciseGrading.execute(id);
+    return this.getExerciseGrading.execute(user, id);
   }
 
   @Get()
@@ -240,8 +242,9 @@ export class ExerciseController {
   approveWithCourse(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto?: ApproveWithCourseDto,
   ) {
-    return this.moderate.approveWithCourse(user, id);
+    return this.moderate.approveWithCourse(user, id, dto?.courseOnly);
   }
 
   @Get(':id/approve-with-course')

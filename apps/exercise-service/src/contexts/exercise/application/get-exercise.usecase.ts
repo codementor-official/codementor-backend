@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { NotFound } from '@codementor/kernel';
-import { canViewExercise, type AuthenticatedUser } from '@codementor/platform';
+import type { AuthenticatedUser } from '@codementor/platform';
 import {
   EXERCISE_CONTENT_REPOSITORY,
   EXERCISE_REPOSITORY,
@@ -8,6 +8,7 @@ import {
   type ExerciseRepository,
 } from '../domain/port/exercise.repository';
 import { toExerciseView, toLearnerExerciseContent, type ExerciseView } from './exercise-view';
+import { canOpenExercise } from './exercise-access';
 import { workingContent } from './persist-exercise';
 
 @Injectable()
@@ -32,17 +33,7 @@ export class GetExerciseUseCase {
     }
 
     // 404 chứ không 403 khi không được xem: trả 403 là xác nhận bài đó tồn tại.
-    // Tham số thứ ba để `false` — "học viên đang học chương tham chiếu" cần đọc bảng
-    // `lessons` của learning-service, sẽ nối qua HTTP ở 4d.
-    if (
-      !canViewExercise(user, {
-        author_id: exercise.authorId,
-        visibility: exercise.visibility,
-        status: exercise.isPublic ? 'published' : exercise.status,
-      })
-    ) {
-      throw new NotFound('Bài tập', id);
-    }
+    if (!(await canOpenExercise(this.exercises, user, exercise))) throw new NotFound('Bài tập', id);
 
     const content = await workingContent(this.contents, exercise);
 

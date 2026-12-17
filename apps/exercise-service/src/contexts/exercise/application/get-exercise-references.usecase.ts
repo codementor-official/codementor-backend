@@ -1,10 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { activeBlockers, NotFound, type UsageBlocker } from '@codementor/kernel';
-import { canViewExercise, type AuthenticatedUser } from '@codementor/platform';
+import type { AuthenticatedUser } from '@codementor/platform';
 import {
   EXERCISE_REPOSITORY,
   type ExerciseRepository,
 } from '../domain/port/exercise.repository';
+import { canOpenExercise } from './exercise-access';
 
 @Injectable()
 export class GetExerciseReferencesUseCase {
@@ -19,7 +20,7 @@ export class GetExerciseReferencesUseCase {
     const exercise = await this.exercises.findById(id);
     if (exercise === null) throw new NotFound('Bài tập', id);
 
-    if (!canViewExercise(user, { author_id: exercise.authorId, visibility: exercise.visibility, status: exercise.isPublic ? 'published' : exercise.status })) {
+    if (!(await canOpenExercise(this.exercises, user, exercise))) {
       throw new NotFound('Bài tập', id);
     }
 

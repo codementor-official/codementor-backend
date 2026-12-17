@@ -15,7 +15,7 @@ describe('CourseUseCases.moderate — bài code đi kèm', () => {
     id: `l-${exerciseId}`, title: `Bài ${exerciseId}`, type: 'exercise', exerciseId, exerciseStatus, exerciseAuthorId,
   });
 
-  const build = (approve = jest.fn(), over: { submit?: jest.Mock; check?: jest.Mock; takedown?: jest.Mock; learners?: number } = {}) => {
+  const build = (approve = jest.fn(), over: { submit?: jest.Mock; check?: jest.Mock; takedown?: jest.Mock; learners?: number; price?: object } = {}) => {
     const save = jest.fn();
     const course = { id: 'c1', createdBy: 'gv', updatedAt: new Date(), moderate: () => ({ isFail: false }), submit: over.submit, tagIds: [] };
     const useCases = new CourseUseCases(
@@ -34,7 +34,7 @@ describe('CourseUseCases.moderate — bài code đi kèm', () => {
       { publish: jest.fn() } as never,
       { find: jest.fn().mockResolvedValue(null) } as never,
       {} as never,
-      {} as never,
+      { offer: jest.fn().mockResolvedValue({ listPriceVnd: 0, pendingPriceVnd: null, ...over.price }) } as never,
       { approve, check: over.check, takedown: over.takedown } as never,
     );
     return { useCases, approve, save };
@@ -43,8 +43,19 @@ describe('CourseUseCases.moderate — bài code đi kèm', () => {
   it('duyệt khoá thì duyệt bài chưa công khai của tác giả, mỗi bài một lần', async () => {
     const { useCases, approve, save } = build();
     await useCases.moderate(admin, 'c1', 'approve', null, 'Bearer t').catch(() => undefined);
-    expect(approve.mock.calls).toEqual([['nhap', 'Bearer t'], ['cho', 'Bearer t']]);
+    expect(approve.mock.calls).toEqual([['nhap', 'Bearer t', false], ['cho', 'Bearer t', false]]);
     expect(save).toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ listPriceVnd: 100000 }, true],
+    // Giá đề xuất được duyệt cùng khoá, nên nó mới là giá sau lượt này.
+    [{ listPriceVnd: 0, pendingPriceVnd: 100000 }, true],
+    [{ listPriceVnd: 100000, pendingPriceVnd: 0 }, false],
+  ])('khoá có giá thì bài code chỉ mở trong khoá: %j', async (price, courseOnly) => {
+    const { useCases, approve } = build(jest.fn(), { price });
+    await useCases.moderate(admin, 'c1', 'approve', null, 'Bearer t').catch(() => undefined);
+    expect(approve.mock.calls.map((call) => call[2])).toEqual([courseOnly, courseOnly]);
   });
 
   it('một bài không duyệt được thì khoá không được duyệt, lỗi nêu tên bài', async () => {

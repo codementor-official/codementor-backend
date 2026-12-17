@@ -61,8 +61,9 @@ export class ModerateExerciseUseCase {
    * Admin duyệt một khóa học thì bài code đi kèm được duyệt luôn (learning-service gọi sang).
    * Khác `approve` thường ở chỗ bài chưa từng gửi duyệt cũng công khai được, nên phải kiểm
    * lại điều kiện gửi duyệt ở đây. Gọi lại trên bài đã công khai là không làm gì.
+   * `courseOnly`: khoá có giá, bài chỉ mở cho người học được khoá — xem `Exercise.restrictToCourse`.
    */
-  async approveWithCourse(user: AuthenticatedUser, id: string): Promise<ExerciseView> {
+  async approveWithCourse(user: AuthenticatedUser, id: string, courseOnly = false): Promise<ExerciseView> {
     if (user.role !== 'admin') throw new NotAuthorized('kiểm duyệt nội dung');
 
     const exercise = await this.exercises.findById(id);
@@ -70,6 +71,7 @@ export class ModerateExerciseUseCase {
     if (exercise.status === 'published') return toExerciseView(exercise);
     const blocker = await this.courseBlocker(exercise);
     if (blocker) throw blocker;
+    if (courseOnly) exercise.restrictToCourse();
     if (exercise.status !== 'pending_review') {
       const submitted = exercise.submit();
       if (submitted.isFail) throw submitted.error;

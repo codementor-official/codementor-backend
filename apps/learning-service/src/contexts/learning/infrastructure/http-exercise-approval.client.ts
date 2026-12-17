@@ -11,8 +11,8 @@ export class HttpExerciseApprovalClient implements ExerciseApprovalPort {
     this.baseUrl = config.get<string>('EXERCISE_SERVICE_URL', 'http://localhost:3003');
   }
 
-  async approve(exerciseId: string, authorization: string): Promise<void> {
-    await this.call('POST', exerciseId, 'approve-with-course', authorization);
+  async approve(exerciseId: string, authorization: string, courseOnly: boolean): Promise<void> {
+    await this.call('POST', exerciseId, 'approve-with-course', authorization, { courseOnly });
   }
 
   async takedown(exerciseId: string, decision: 'archive' | 'revert', reason: string | null, authorization: string): Promise<void> {

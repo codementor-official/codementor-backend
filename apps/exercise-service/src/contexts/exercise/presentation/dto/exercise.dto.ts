@@ -62,6 +62,13 @@ export class CreateExerciseDto {
   slug?: string;
 }
 
+export class ApproveWithCourseDto {
+  @ApiPropertyOptional({ description: 'Khóa học có giá: bài chỉ mở cho người học được khóa, không vào kho chung' })
+  @IsOptional()
+  @IsBoolean()
+  courseOnly?: boolean;
+}
+
 /** Vắng mặt = giữ nguyên. Không có `status` ở đây: trạng thái đổi qua submit/withdraw. */
 export class UpdateExerciseDto {
   @ApiPropertyOptional({ description: 'Chỉ đổi được khi chưa công khai' })

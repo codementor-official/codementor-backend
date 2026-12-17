@@ -809,7 +809,7 @@ export class CourseUseCases {
 
     // Trước khi ghi khóa học: một bài code không duyệt được thì khóa học vẫn chờ duyệt, chứ
     // không lên sóng kèm một bài học viên mở ra không thấy.
-    if (decision === 'approve') await this.approveExercises(entity, authorization);
+    if (decision === 'approve') await this.approveExercises(entity, user, authorization);
     // Hoàn tác bản sửa của khoá đang công khai thì khoá vẫn sống: không đụng bài code.
     if (withExercises && (decision === 'archive' || decision === 'revert') && !entity.isPublic) {
       await this.takedownExercises(id, decision, reason, authorization);
@@ -845,15 +845,19 @@ export class CourseUseCases {
   }
 
   /** Chỉ bài của chính tác giả khóa học — bài của người khác không đi qua lượt duyệt này. */
-  private async approveExercises(course: Course, authorization: string): Promise<void> {
+  private async approveExercises(course: Course, admin: AuthenticatedUser, authorization: string): Promise<void> {
     // Bản sắp lên sóng — kể cả bài code chỉ có trong bản chờ duyệt.
     const lessons = (await this.curriculumOf(course)).flatMap((chapter) => chapter.lessons);
     const pending = this.unpublishedOwnExercises(course, lessons);
+    if (pending.size === 0) return;
+    // Giá sau lượt duyệt này, không phải giá đang bán: đề xuất giá được duyệt cùng khoá.
+    const offer = await this.access.offer(requireHumanId(admin), course.id, true);
+    const courseOnly = (offer.pendingPriceVnd ?? offer.listPriceVnd) > 0;
     // ponytail: tuần tự, không hoàn tác — bài đã duyệt trước bài lỗi vẫn công khai, bấm duyệt
     // lại thì bỏ qua chúng.
     for (const [exerciseId, title] of pending) {
       try {
-        await this.exerciseApproval.approve(exerciseId, authorization);
+        await this.exerciseApproval.approve(exerciseId, authorization, courseOnly);
       } catch (error) {
         throw new BusinessRuleViolation(
           `Không duyệt được bài code ở bài học "${title}": ${(error as Error).message}`,
