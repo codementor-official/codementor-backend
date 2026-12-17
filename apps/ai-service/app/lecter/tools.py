@@ -77,6 +77,18 @@ def _check_run_mode(test_cases: list[dict], signature: dict | None) -> str | Non
     )
 
 
+def _actual_value(actual: Any, signature: dict | None) -> Any:
+    """Bộ chấm trả `actual` dạng CHUỖI. Đưa nguyên cho model là nó chép `"[1, 2]"` làm đáp án, và
+    bài đó chấm ai cũng trượt. Hàm trả về chuỗi thì chuỗi chính là giá trị, giữ nguyên."""
+    kind = ((signature or {}).get("returnType") or {}).get("kind")
+    if kind not in validate.NON_STRING_KINDS or not isinstance(actual, str):
+        return actual
+    try:
+        return json.loads(actual)
+    except ValueError:
+        return actual
+
+
 def _unsupported_language_error(unknown: list[str]) -> str:
     """Chặn tại chỗ thay vì để bộ chấm trả lỗi 5xx — model đọc câu này rồi sửa ngay trong lượt."""
     return (
@@ -209,6 +221,8 @@ async def run_solution(
     Chỉ có chế độ hàm, nên `signature` BẮT BUỘC: mỗi test case là {"order": 1,
     "args": [[1,2,3], 5], "expected": [0,1]}. `args` phải đúng thứ tự và đúng số lượng tham số
     của signature. `order` bắt đầu từ 1. Lời giải mẫu chỉ viết hàm, không đọc stdin.
+    Tên hàm: chữ ký `two_sum` thì Python, C, C++ viết `two_sum`, còn Go, JavaScript, TypeScript,
+    Java, PHP viết `twoSum`. Một chữ ký dùng chung cho mọi ngôn ngữ, đừng đổi nó theo từng ngôn ngữ.
 
     Chưa biết `expected` thì cứ để null: kết quả trả về có `actual` của từng case, dùng chính nó
     làm `expected` — đó là cách sinh đáp án đúng theo định nghĩa, vì nó chạy lời giải mẫu thật.
@@ -220,9 +234,10 @@ async def run_solution(
     mode_error = _check_run_mode(test_cases, signature)
     if mode_error:
         return mode_error
+    source_error = validate.check_solution(language_id, source_code, signature)
+    if source_error:
+        return f"CHƯA CHẠY: {source_error}."
 
-    Tên hàm: chữ ký `two_sum` thì Python, C, C++ viết `two_sum`, còn Go, JavaScript, TypeScript,
-    Java, PHP viết `twoSum`. Một chữ ký dùng chung cho mọi ngôn ngữ, đừng đổi nó theo từng ngôn ngữ.
     body: dict[str, Any] = {
         "language": language_id,
         "sourceCode": source_code,
@@ -234,9 +249,6 @@ async def run_solution(
         body["spec"] = signature
 
     try:
-    source_error = validate.check_solution(language_id, source_code, signature)
-    if source_error:
-        return f"CHƯA CHẠY: {source_error}."
         result = await http.judge("POST", "/api/v1/judge/run", config, json_body=body)
     except ToolCallError as exc:
         # Bộ chấm hỏng KHÔNG được làm chết cả lượt. Trả về câu mô tả để model biết mà nói lại với
@@ -282,7 +294,7 @@ async def run_solution(
         lines.append("Kết quả `actual` dùng làm `expected` được.")
         lines.append(
             "actual theo thứ tự case: "
-            + clip([case.get("actual") for case in cases], 2000)
+            + clip([_actual_value(case.get("actual"), signature) for case in cases], 2000)
         )
         # Chỗ đứt duy nhất của cả quy trình: đoạn code vừa chạy qua ĐANG nằm trong tay model,
         # nhưng không gì nối nó với `content.languages`, nên nó soạn payload thiếu hẳn trường đó
@@ -326,6 +338,7 @@ async def validate_exercise_content(
     errors = (
         validate.check_shape(content)
         + validate.check_reference_solutions(content)
+        + validate.check_judgeable(content)
         + validate.check_requested_languages(content, requested_languages)
     )
     if errors:
@@ -338,7 +351,6 @@ async def validate_exercise_content(
         return (
             f"HỢP LỆ. Gọi `{write_tool}` NGAY BÂY GIỜ với đúng object này.\n"
             "Rồi nói thêm cho người soạn biết — những thứ sau chỉ là thiếu sót, không chặn:\n"
-        + validate.check_judgeable(content)
             + "\n".join(f"- {line}" for line in warnings)
         )
     return f"HỢP LỆ. Gọi `{write_tool}` NGAY BÂY GIỜ với đúng object này."
