@@ -94,7 +94,7 @@ describe('RoadmapUseCases.get — khoá đã gỡ không hiện với người c
   it('người học nhận danh sách đã lọc theo quyền của chính họ, giá chỉ tính khoá công khai', async () => {
     const { useCases, repo } = build();
     const view = await useCases.get(learner, 'r1');
-    expect(repo.listVisibleCourses).toHaveBeenCalledWith('r1', learner.id);
+    expect(repo.listVisibleCourses).toHaveBeenCalledWith('r1');
     expect(repo.listCourses).not.toHaveBeenCalled();
     expect(repo.courseIdsByRoadmap).toHaveBeenCalledWith(['r1'], { publishedOnly: true });
     expect(view.courses).toEqual([{ courseId: 'visible' }]);

@@ -105,7 +105,7 @@ export interface RoadmapRepository {
    * thu hồi). `position` đánh lại 1..n theo thứ tự còn lại; khóa không công khai mang `archived`.
    * `userId: null` (khách) chỉ thấy khóa đang công khai.
    */
-  listVisibleCourses(roadmapId: string, userId: string | null): Promise<RoadmapCourseItem[]>;
+  listVisibleCourses(roadmapId: string): Promise<RoadmapCourseItem[]>;
   /**
    * Id khóa học của nhiều lộ trình trong một truy vấn — để tính giá cho cả trang danh mục.
    * `publishedOnly`: bỏ khóa không còn công khai, vì người mua không mua được khóa đó.

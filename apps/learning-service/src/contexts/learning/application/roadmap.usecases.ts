@@ -182,12 +182,12 @@ export class RoadmapUseCases {
     ) {
       throw new NotFound('Lộ trình', id);
     }
-    // Người học chỉ thấy khóa còn học được: khóa bị gỡ/trả về sửa sau khi lộ trình công khai vẫn
-    // nằm trong `roadmap_courses`, nhưng người chưa có quyền bấm vào chỉ gặp 404.
+    // Người học chỉ thấy khóa đang công khai: khóa bị gỡ/trả về sửa sau khi lộ trình công khai vẫn
+    // nằm trong `roadmap_courses` (chủ lộ trình và admin vẫn thấy), nhưng ẩn với mọi người học.
     const [courses, pricing] = await Promise.all([
       manager
         ? this.courses(roadmap)
-        : this.roadmaps.listVisibleCourses(id, user.actorType === 'human' ? (user.id ?? null) : null),
+        : this.roadmaps.listVisibleCourses(id),
       this.pricing([id], !manager),
     ]);
     const view = toRoadmapView(roadmap, courses);

@@ -245,24 +245,18 @@ export class PrismaRoadmapRepository implements RoadmapRepository {
       ORDER BY rc.position`;
   }
 
-  async listVisibleCourses(roadmapId: string, userId: string | null): Promise<RoadmapCourseItem[]> {
-    // `c.status = 'published'` cũng gồm khóa đang công khai chờ duyệt bản sửa (lưu là published +
-    // review_requested_at). Cùng điều kiện "còn quyền học" với fn_refresh_roadmap_progress (0062).
+  async listVisibleCourses(roadmapId: string): Promise<RoadmapCourseItem[]> {
+    // Người học chỉ thấy khóa đang công khai (`published` gồm cả khóa công khai chờ duyệt bản
+    // sửa). Khóa đã gỡ ẩn khỏi lộ trình với MỌI người học, kể cả người đang học khóa đó — họ
+    // vẫn vào được từ "Khóa học của tôi". Cùng luật fn_course_visible_to (migration 0065).
     return this.prisma.$queryRaw<RoadmapCourseItem[]>`
       SELECT rc.course_id AS "courseId",
              (row_number() OVER (ORDER BY rc.position))::int AS position,
              rc.is_optional AS "isOptional", c.title, c.slug::text AS slug,
-             (CASE WHEN c.status = 'published' THEN 'published' ELSE 'archived' END) AS status,
-             c.duration_hours AS "durationHours"
+             c.status::text AS status, c.duration_hours AS "durationHours"
       FROM roadmap_courses rc
       JOIN courses c ON c.id = rc.course_id
-      WHERE rc.roadmap_id = ${roadmapId}::uuid
-        AND (c.status = 'published' OR EXISTS (
-              SELECT 1 FROM course_enrollments ce
-               WHERE ce.course_id = c.id AND ce.user_id = ${userId}::uuid AND ce.status <> 'dropped')
-            OR EXISTS (
-              SELECT 1 FROM course_access_grants g
-               WHERE g.course_id = c.id AND g.user_id = ${userId}::uuid AND g.revoked_at IS NULL))
+      WHERE rc.roadmap_id = ${roadmapId}::uuid AND c.status = 'published'
       ORDER BY rc.position`;
   }
 

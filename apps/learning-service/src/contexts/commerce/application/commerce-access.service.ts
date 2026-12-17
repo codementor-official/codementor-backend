@@ -890,6 +890,9 @@ export class CommerceAccessService {
     if (!lesson) throw new NotFoundException('Bài học không thuộc khóa học này');
     if (user.role === 'admin' || lesson.created_by === requireHumanId(user) || lesson.is_preview)
       return;
-    await this.requireCourse(requireHumanId(user), courseId);
+    // Mọi bài khác cần quyền học (grant), kể cả khoá miễn phí: đăng ký học là thứ sinh grant
+    // `free`, nên chưa đăng ký thì chỉ đọc được bài "cho học trước".
+    if (!(await this.hasAccess(requireHumanId(user), courseId)))
+      throw new ForbiddenException('Đăng ký hoặc mua khóa học để xem bài này.');
   }
 }
