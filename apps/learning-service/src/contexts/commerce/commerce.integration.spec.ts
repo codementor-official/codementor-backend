@@ -949,6 +949,42 @@ integration('Commerce transactions (real PostgreSQL)', () => {
     expect(await access.priceReview(c)).not.toBeNull();
     await expect(decide(c, 'approve')).rejects.toThrow('khóa học');
   });
+  it('a promotion on an unpublished course waits for the course and is applied by its approval', async () => {
+    const c = await course();
+    await db.$executeRaw`UPDATE courses SET status='draft',published_at=NULL WHERE id=${c}::uuid`;
+    const queued = async () => (await access.priceReviews()).items.map((item) => item.id);
+    await access.setPromotion(actor(instructor), c, campaign());
+    // Khoá chưa gửi duyệt: chưa phải việc của Admin.
+    expect(await access.priceReview(c)).toBeNull();
+    expect(await queued()).not.toContain(c);
+    await db.$executeRaw`UPDATE courses SET status='pending_review' WHERE id=${c}::uuid`;
+    // Đã gửi: thấy ở màn duyệt khoá, không thành mục thứ hai, không đổi hay duyệt tách ra được.
+    expect(await access.priceReview(c)).toMatchObject({ proposed: { promotion: { salePriceVnd: 150000 } } });
+    expect(await queued()).not.toContain(c);
+    await expect(decide(c, 'approve')).rejects.toThrow('khóa học');
+    await expect(access.setPromotion(actor(instructor), c, campaign(10000))).rejects.toThrow('chờ duyệt');
+    await expect(access.removePromotion(actor(instructor), c)).rejects.toThrow('chờ duyệt');
+    await expect(access.requestPromotionsBatch(actor(instructor), { ...campaign(), courseIds: [c], discountPercent: 90 })).rejects.toThrow('chờ duyệt');
+    const repository = new PrismaCourseRepository(db, access);
+    const entity = (await repository.findById(c))!;
+    const expectedUpdatedAt = entity.updatedAt;
+    expect(entity.moderate('approve', null).isFail).toBe(false);
+    await repository.save(entity, { approve: true, actorId: admin, reason: 'Đã duyệt', expectedUpdatedAt });
+    expect(await access.offer(await user(), c)).toMatchObject({ listPriceVnd: 200000, priceVnd: 150000 });
+    expect(await access.priceReview(c)).toBeNull();
+  });
+  it('rejecting a course keeps its promotion waiting for the next submission', async () => {
+    const c = await course();
+    await access.setPromotion(actor(instructor), c, campaign());
+    await db.$executeRaw`UPDATE courses SET status='pending_review',published_at=NULL WHERE id=${c}::uuid`;
+    const repository = new PrismaCourseRepository(db, access);
+    const entity = (await repository.findById(c))!;
+    const expectedUpdatedAt = entity.updatedAt;
+    entity.moderate('reject', 'Thiếu nội dung');
+    await repository.save(entity, { approve: false, actorId: admin, reason: 'Thiếu nội dung', expectedUpdatedAt });
+    expect(await access.offer(instructor, c)).toMatchObject({ priceVnd: 200000, promotionRequest: { status: 'pending', salePriceVnd: 150000 } });
+    expect((await access.priceReviews()).items.map((item) => item.id)).not.toContain(c);
+  });
   it('duplicate references and conflicting query results are audited, never credit another order', async () => {
     const buyer = await user(); const c = await course(); const first = await orders.create(buyer, c, 'mock');
     const evidence = { paymentId: first.payment.id, amount: first.amount, reference: 'shared-'+randomUUID(), result: 'success' as const, fingerprint: randomUUID() };

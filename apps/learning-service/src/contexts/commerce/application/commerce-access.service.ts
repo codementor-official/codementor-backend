@@ -8,7 +8,7 @@ import {
 import { Prisma } from '@prisma/client';
 import { AuthenticatedUser, requireHumanId } from '@codementor/platform';
 import { CommerceStore, lock, audit, type Tx } from '../infrastructure/commerce.store';
-import { notifyAdmins, notifyCommerce } from '../infrastructure/commerce-notification';
+import { notifyCommerce } from '../infrastructure/commerce-notification';
 import { discountedPrice, listPriceViolation, salePriceViolation, scaledSalePrice, type PromotionPriceMode } from '../domain/money';
 
 const REVIEW_QUEUE_URL = '/moderation?kind=pricing';
@@ -232,7 +232,6 @@ export class CommerceAccessService {
         // Mức giảm gõ tay là một đề xuất mới: vẫn phải qua Admin.
         if (choice!.mode === 'custom') await tx.$executeRaw`DELETE FROM course_promotions WHERE course_id=${courseId}::uuid`;
         await this.insertRequest(tx, courseId, actorId, carried!, sale, price, saved.version, null);
-        await notifyAdmins(tx, courseId, 'Có đề xuất khuyến mãi mới', 'Giảng viên đã gửi khuyến mãi cần duyệt.', REVIEW_QUEUE_URL);
       } else if (sale !== null) {
         await tx.$executeRaw`UPDATE course_promotions SET sale_price_vnd=${sale},updated_at=now() WHERE course_id=${courseId}::uuid`;
       } else if (removal) {
@@ -320,13 +319,16 @@ export class CommerceAccessService {
       LEFT JOIN course_promotions pr ON pr.course_id=c.id
       LEFT JOIN course_promotion_requests req ON req.course_id=c.id AND req.status='pending'
       LEFT JOIN users u ON u.id=c.created_by
-      -- Giá nháp (chưa gửi) và khuyến mãi gắn với nó chưa phải việc của Admin — trừ khi khoá
-      -- đang chờ duyệt nội dung: "Gửi duyệt" khoá là gửi luôn giá, admin xem nó ở màn duyệt khoá.
-      WHERE ((p.pending_price_vnd IS NOT NULL AND (p.pending_price_requested_at IS NOT NULL OR ${COURSE_STATUS}='pending_review'))
-          OR (req.id IS NOT NULL AND (req.price_config_id IS NULL OR p.pending_price_requested_at IS NOT NULL OR ${COURSE_STATUS}='pending_review')))
-        AND (${courseId}::uuid IS NULL OR c.id=${courseId}::uuid)
-        -- Giá của khóa đang chờ duyệt nội dung đi cùng lượt duyệt khóa, không đếm hai lần.
-        AND (${courseId}::uuid IS NOT NULL OR p.pending_price_vnd IS NULL OR ${COURSE_STATUS}<>'pending_review')
+      WHERE (${courseId}::uuid IS NULL OR c.id=${courseId}::uuid)
+        AND (p.pending_price_vnd IS NOT NULL OR req.id IS NOT NULL)
+        AND CASE ${COURSE_STATUS}
+          -- "Gửi duyệt" khoá là gửi luôn giá và khuyến mãi: admin xem và duyệt chúng ở màn duyệt
+          -- khoá, hàng chờ giá không liệt kê thêm lần nữa.
+          WHEN 'pending_review' THEN ${courseId}::uuid IS NOT NULL
+          -- Giá nháp (chưa gửi) và khuyến mãi gắn với nó chưa phải việc của Admin.
+          WHEN 'published' THEN p.pending_price_requested_at IS NOT NULL OR (req.id IS NOT NULL AND req.price_config_id IS NULL)
+          -- Khoá chưa công khai: chờ giảng viên gửi duyệt khoá.
+          ELSE false END
       ORDER BY review_updated_at,c.id
       LIMIT 500`;
     return rows;
@@ -391,9 +393,9 @@ export class CommerceAccessService {
       if (!row) throw new ConflictException('Đề xuất này đã được xử lý.');
       if (input.expectedUpdatedAt && new Date(input.expectedUpdatedAt).getTime() !== row.review_updated_at.getTime())
         throw new ConflictException('Đề xuất đã thay đổi sau khi bạn mở. Vui lòng tải lại.');
+      if (row.course_status === 'pending_review')
+        throw new ConflictException('Giá và khuyến mãi này được duyệt cùng nội dung khóa học đang chờ duyệt.');
       if (row.pending_price !== null) {
-        if (row.course_status === 'pending_review')
-          throw new ConflictException('Giá này được duyệt cùng nội dung khóa học đang chờ duyệt.');
         await this.reviewPrice(tx, courseId, adminId, approve, reason);
         await notifyCommerce(tx, row.created_by, courseId,
           approve ? 'Giá khóa học đã được duyệt' : 'Đề xuất giá chưa được duyệt',
@@ -409,6 +411,14 @@ export class CommerceAccessService {
       await lock(tx, `course:${courseId}`);
       return this.reviewPrice(tx, courseId, adminId, true, 'Đã duyệt cấu hình giá');
     });
+  }
+
+  /** Duyệt khoá là duyệt luôn giá và khuyến mãi đang chờ. Gọi trong CÙNG transaction duyệt khoá. */
+  async approveWithCourse(tx: Tx, courseId: string, adminId: string, reason: string) {
+    if ((await this.reviewPrice(tx, courseId, adminId, true, reason)).applied) return;
+    const [request] = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM course_promotion_requests WHERE course_id=${courseId}::uuid AND status='pending'`;
+    if (request) await this.decideRequest(tx, adminId, request.id, true, reason);
   }
 
   /** Called inside the SAME transaction as course moderation. */
@@ -456,7 +466,7 @@ export class CommerceAccessService {
         author_name: string | null;
       })[]
     >`
-      SELECT c.id AS course_id,c.title,c.cover_image_url,c.status::text,
+      SELECT c.id AS course_id,c.title,c.cover_image_url,${COURSE_STATUS} AS status,
         u.display_name AS author_name,p.price_vnd AS list_price,p.pending_price_vnd AS pending_price,
         pr.sale_price_vnd AS sale_price,pr.label AS promotion_label,
         pr.starts_at AS promotion_starts_at,pr.ends_at AS promotion_ends_at,
@@ -516,8 +526,9 @@ export class CommerceAccessService {
       if (!course) throw new NotFoundException('Khóa học chưa có giá bán');
       if (course.created_by !== requireHumanId(user) && user.role !== 'admin')
         throw new ForbiddenException();
-      if (course.status === 'pending_review' && course.pending_config_id)
-        throw new ConflictException('Cấu hình giá đang chờ duyệt; hủy gửi duyệt trước khi sửa khuyến mãi.');
+      // Duyệt khoá áp dụng luôn khuyến mãi đang chờ: đổi giữa chừng là admin duyệt thứ chưa xem.
+      if (course.status === 'pending_review' && (course.pending_config_id || user.role !== 'admin'))
+        throw new ConflictException('Khóa học đang chờ duyệt; hủy gửi duyệt trước khi sửa khuyến mãi.');
       const basePrice = course.pending_price_vnd ?? course.price_vnd;
       if (course.pending_config_id)
         await tx.$executeRaw`UPDATE courses SET updated_at=now() WHERE id=${courseId}::uuid`;
@@ -553,7 +564,8 @@ export class CommerceAccessService {
         RETURNING id`;
       await this.markPriceSubmitted(tx, courseId);
       await audit(tx, 'course.promotion.requested', request.id, actorId, { courseId, ...input });
-      const admins = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM users WHERE role='admin'::platform_role`;
+      // Khoá chưa công khai thì khuyến mãi đi cùng lượt "Gửi duyệt" khoá; admin được báo lúc đó.
+      const admins = course.status !== 'published' ? [] : await tx.$queryRaw<{ id: string }[]>`SELECT id FROM users WHERE role='admin'::platform_role`;
       for (const admin of admins) {
         await notifyCommerce(
           tx,
@@ -577,8 +589,8 @@ export class CommerceAccessService {
       if (course.created_by !== requireHumanId(user) && user.role !== 'admin')
         throw new ForbiddenException();
       const actorId = requireHumanId(user);
-      if (course.status === 'pending_review' && course.pending_config_id)
-        throw new ConflictException('Cấu hình đang chờ duyệt; hủy gửi duyệt trước khi gỡ khuyến mãi.');
+      if (course.status === 'pending_review' && (course.pending_config_id || user.role !== 'admin'))
+        throw new ConflictException('Khóa học đang chờ duyệt; hủy gửi duyệt trước khi gỡ khuyến mãi.');
       if (user.role === 'admin' && !course.pending_config_id) {
         await tx.$executeRaw`DELETE FROM course_promotions WHERE course_id=${courseId}::uuid`;
         await tx.$executeRaw`UPDATE course_promotion_requests
@@ -607,7 +619,7 @@ export class CommerceAccessService {
         RETURNING id`;
       await this.markPriceSubmitted(tx, courseId);
       await audit(tx, 'course.promotion.removal.requested', request.id, actorId, { courseId });
-      const admins = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM users WHERE role='admin'::platform_role`;
+      const admins = course.status !== 'published' ? [] : await tx.$queryRaw<{ id: string }[]>`SELECT id FROM users WHERE role='admin'::platform_role`;
       for (const admin of admins) {
         await notifyCommerce(
           tx,
@@ -700,14 +712,16 @@ export class CommerceAccessService {
     const actorId = requireHumanId(user);
     return this.store.transaction(async (tx) => {
       for (const id of [...courseIds].sort()) await lock(tx, `course:${id}`);
-      const courses = await tx.$queryRaw<{ id: string; price_vnd: number; pending_price_vnd: number | null; version: number }[]>(Prisma.sql`
-        SELECT c.id,p.price_vnd,p.pending_price_vnd,p.version FROM courses c
+      const courses = await tx.$queryRaw<{ id: string; status: string; price_vnd: number; pending_price_vnd: number | null; version: number }[]>(Prisma.sql`
+        SELECT c.id,${COURSE_STATUS} AS status,p.price_vnd,p.pending_price_vnd,p.version FROM courses c
         JOIN course_prices p ON p.course_id=c.id
         WHERE c.created_by=${actorId}::uuid
           AND c.id IN (${Prisma.join(courseIds.map((id) => Prisma.sql`${id}::uuid`))})
         ORDER BY c.id FOR UPDATE`);
       if (courses.length !== courseIds.length)
         throw new ForbiddenException('Chỉ có thể tạo khuyến mãi cho khóa học do bạn sở hữu.');
+      if (courses.some((course) => course.status === 'pending_review'))
+        throw new ConflictException('Có khóa học đang chờ duyệt. Hủy gửi duyệt trước khi sửa khuyến mãi.');
       if (courses.some((course) => course.pending_price_vnd !== null))
         throw new ConflictException('Có khóa học đang đề xuất đổi giá. Thiết lập khuyến mãi riêng để duyệt cùng giá mới.');
       const requests: string[] = [];
@@ -741,14 +755,16 @@ export class CommerceAccessService {
         endsAt: input.endsAt,
         isActive: input.isActive,
       });
-      const admins = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM users WHERE role='admin'::platform_role`;
+      // Khoá chưa công khai: khuyến mãi đi cùng lượt "Gửi duyệt" khoá.
+      const waiting = courses.filter((course) => course.status === 'published').length;
+      const admins = waiting === 0 ? [] : await tx.$queryRaw<{ id: string }[]>`SELECT id FROM users WHERE role='admin'::platform_role`;
       for (const admin of admins) {
         await notifyCommerce(
           tx,
           admin.id,
           requests[0],
           'Có chương trình khuyến mãi mới',
-          `Giảng viên đã gửi ${courses.length} khóa học trong một chương trình cần duyệt.`,
+          `Giảng viên đã gửi ${waiting} khóa học trong một chương trình cần duyệt.`,
           REVIEW_QUEUE_URL,
         );
       }
