@@ -350,7 +350,7 @@ async def validate_exercise_content(
     if warnings:
         return (
             f"HỢP LỆ. Gọi `{write_tool}` NGAY BÂY GIỜ với đúng object này.\n"
-            "Rồi nói thêm cho người soạn biết — những thứ sau chỉ là thiếu sót, không chặn:\n"
+            "Rồi nói thêm cho người soạn biết — lưu được, nhưng bài CHƯA đủ điều kiện gửi duyệt vì:\n"
             + "\n".join(f"- {line}" for line in warnings)
         )
     return f"HỢP LỆ. Gọi `{write_tool}` NGAY BÂY GIỜ với đúng object này."

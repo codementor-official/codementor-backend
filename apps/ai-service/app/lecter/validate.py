@@ -20,6 +20,7 @@ test đi kèm; backend đổi mà quên đây thì `tests/test_lecter_validate.p
 luôn để backend là nơi từ chối cuối cùng.
 """
 
+import json
 import re
 from typing import Any
 
@@ -364,6 +365,8 @@ def check_judgeable(content: dict) -> list[str]:
             if problem:
                 errors.append(problem)
 
+    errors.extend(check_ascii_constraint(content))
+
     return_type = signature.get("returnType")
     kind = return_type.get("kind") if isinstance(return_type, dict) else None
     cases = content.get("testCases")
@@ -378,6 +381,25 @@ def check_judgeable(content: dict) -> list[str]:
             "giá trị JSON thật, ví dụ [1, 2] chứ không phải \"[1, 2]\""
         )
     return errors
+
+
+def check_ascii_constraint(content: dict) -> list[str]:
+    """Test case có ký tự ngoài ASCII trong khi đề/ràng buộc nói chỉ ASCII — lời giải đúng cũng trượt."""
+    text = " ".join([str(content.get("statement") or ""), *map(str, content.get("constraints") or [])])
+    if "ascii" not in text.lower():
+        return []
+    cases = content.get("testCases")
+    bad = [
+        str(c.get("order"))
+        for c in (cases if isinstance(cases, list) else [])
+        if isinstance(c, dict) and not json.dumps(c.get("args"), ensure_ascii=False).isascii()
+    ]
+    if not bad:
+        return []
+    return [
+        f"test case {', '.join(bad)} có ký tự ngoài ASCII, trái ràng buộc ASCII của đề. Đổi test case "
+        "cho khớp ràng buộc, hoặc (chỉ khi người soạn yêu cầu) sửa ràng buộc và chạy lại lời giải ở mọi ngôn ngữ"
+    ]
 
 
 def check_requested_languages(content: dict, requested: list[str] | None) -> list[str]:
@@ -412,15 +434,15 @@ def check_submission(content: dict) -> list[str]:
     """Thiếu sót chặn GỬI DUYỆT nhưng không chặn lưu. Trả về dạng cảnh báo."""
     missing: list[str] = []
     if not (content.get("statement") or "").strip():
-        missing.append("đề bài")
+        missing.append("thiếu đề bài")
 
     missing.extend(check_reference_solutions(content))
 
     cases = content.get("testCases") or []
     if len(cases) < MIN_TEST_CASES:
-        missing.append(f"tối thiểu {MIN_TEST_CASES} test case (đang có {len(cases)})")
+        missing.append(f"cần tối thiểu {MIN_TEST_CASES} test case (đang có {len(cases)})")
     if not any(isinstance(c, dict) and c.get("visibility") == "public" for c in cases):
-        missing.append("ít nhất một test case công khai")
+        missing.append("cần ít nhất một test case công khai")
 
     if content.get("ioMode") != "function":
         missing.append(STDIO_RETIRED)
@@ -430,18 +452,18 @@ def check_submission(content: dict) -> list[str]:
         name = str(signature.get("functionName") or "").strip()
         parameters = signature.get("parameters") or []
         if not name:
-            missing.append("chữ ký hàm")
+            missing.append("thiếu chữ ký hàm")
         elif not FUNCTION_NAME.match(name):
             missing.append(f'tên hàm "{name}" phải là snake_case hoặc camelCase')
         elif name in RESERVED:
             missing.append(f'tên hàm "{name}" trùng từ khoá của Python/JavaScript/Java')
         if not parameters:
-            missing.append("ít nhất một tham số")
+            missing.append("cần ít nhất một tham số")
         names = [p.get("name") for p in parameters if isinstance(p, dict)]
         if len(set(names)) != len(names):
             missing.append("tên tham số bị trùng nhau")
         if not (signature.get("returnType") or {}).get("kind"):
-            missing.append("kiểu trả về")
+            missing.append("thiếu kiểu trả về")
 
         arity = len(parameters)
         mismatched = [
@@ -458,7 +480,7 @@ def check_submission(content: dict) -> list[str]:
             c.get("order") for c in cases if isinstance(c, dict) and "expected" not in c
         ]
         if without_expected:
-            missing.append(f"đáp án cho test case {', '.join(map(str, without_expected))}")
+            missing.append(f"thiếu đáp án cho test case {', '.join(map(str, without_expected))}")
 
     return missing
 
