@@ -319,6 +319,34 @@ def check_submission(content: dict) -> list[str]:
     """Thiếu sót chặn GỬI DUYỆT nhưng không chặn lưu. Trả về dạng cảnh báo."""
     missing: list[str] = []
     if not (content.get("statement") or "").strip():
+def check_requested_languages(content: dict, requested: list[str] | None) -> list[str]:
+    """Ngôn ngữ người soạn yêu cầu mà payload không có.
+
+    Chuyện đã xảy ra: nhờ "bằng C++ và Go", payload chỉ có C++, kiểm vẫn "HỢP LỆ", rồi Lecter báo
+    đã có đủ hai. Tool không đọc được tin nhắn nên model phải tự khai danh sách.
+    """
+    if requested is None:
+        return [
+            "thiếu `requested_languages`: gửi id của MỌI ngôn ngữ người soạn yêu cầu, "
+            'ví dụ ["cpp", "go"]'
+        ]
+    languages = content.get("languages")
+    present = {
+        normalize_language(lang.get("id"))
+        for lang in (languages if isinstance(languages, list) else [])
+        if isinstance(lang, dict)
+    }
+    missing = [
+        lang for lang in dict.fromkeys(map(normalize_language, requested)) if lang not in present
+    ]
+    if not missing:
+        return []
+    return [
+        f"người soạn yêu cầu {', '.join(missing)} nhưng `content.languages` chưa có. Viết lời giải, "
+        "chạy `run_solution` cho từng ngôn ngữ đó rồi thêm vào `content.languages`"
+    ]
+
+
         missing.append("đề bài")
 
     missing.extend(check_reference_solutions(content))

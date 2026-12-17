@@ -119,7 +119,7 @@ async def test_validate_names_the_write_tool_of_this_surface():
         "languages": [{"id": "python", "label": "Python", "referenceSolution": "def identity(n):\n    return n"}],
     }
     out = await tools.validate_exercise_content.ainvoke(
-        {"content": content},
+        {"content": content, "requested_languages": ["python"]},
         config={"configurable": {"write_tool": "apply_exercise_draft"}},
     )
     assert "HỢP LỆ" in out and "apply_exercise_draft" in out
@@ -127,6 +127,17 @@ async def test_validate_names_the_write_tool_of_this_surface():
 
     # Không khai gì thì vẫn là bề mặt giảng viên — mặc định không được đổi lặng lẽ.
     out = await tools.validate_exercise_content.ainvoke(
-        {"content": content}, config={"configurable": {}}
+        {"content": content, "requested_languages": ["python"]}, config={"configurable": {}}
     )
     assert "save_exercise_content" in out
+
+    # Nhờ C++ và Go mà chỉ gửi một ngôn ngữ thì không được nói "HỢP LỆ". Đã xảy ra thật.
+    out = await tools.validate_exercise_content.ainvoke(
+        {"content": content, "requested_languages": ["Python", "golang"]},
+        config={"configurable": {}},
+    )
+    assert out.startswith("CHƯA LƯU ĐƯỢC") and "yêu cầu go " in out
+    out = await tools.validate_exercise_content.ainvoke(
+        {"content": content}, config={"configurable": {}}
+    )
+    assert "requested_languages" in out
