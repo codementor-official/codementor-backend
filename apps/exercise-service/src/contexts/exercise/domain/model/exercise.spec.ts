@@ -360,6 +360,35 @@ describe('validateForSubmission', () => {
       expect(validateForSubmission('code', fn).isOk).toBe(true);
     });
 
+    describe('kiểm kiểu giá trị test theo chữ ký', () => {
+      const withCase = (testCase: Record<string, unknown>) => ({
+        ...fn,
+        testCases: [fn.testCases[0], fn.testCases[1], { order: 3, visibility: 'hidden' as const, ...testCase }],
+      });
+      const message = (content: typeof fn, options?: { checkTypes?: boolean }) => {
+        const result = validateForSubmission('code', content, options);
+        return result.isFail ? result.error.message : '';
+      };
+
+      it('chặn đáp án sai kiểu và chỉ rõ test case', () => {
+        expect(message(withCase({ args: [1, 5], expected: 'abc' }) as never)).toContain('test case 3, đáp án (list<float>)');
+      });
+      it('chặn tham số sai kiểu và nêu tên tham số', () => {
+        expect(message(withCase({ args: ['x', 5], expected: [] }) as never)).toContain('tham số "a" (float)');
+      });
+      it('chặn số nguyên vượt 2^53 (đã mất chính xác)', () => {
+        const long = {
+          ...fn,
+          signature: { ...fn.signature, parameters: [{ name: 'n', type: { kind: 'long' } }], returnType: { kind: 'long' } },
+          testCases: fn.testCases.map((c, i) => ({ ...c, args: [i === 2 ? 2 ** 60 : 1], expected: 1 })),
+        };
+        expect(message(long as never)).toContain('2^53');
+      });
+      it('có thể tắt kiểm kiểu (duyệt khoá)', () => {
+        expect(validateForSubmission('code', withCase({ args: [1, 5], expected: 'abc' }) as never, { checkTypes: false }).isOk).toBe(true);
+      });
+    });
+
     it('thiếu chữ ký thì chặn', () => {
       const withoutSignature = { ...fn, signature: undefined };
       expect(validateForSubmission('code', withoutSignature).isFail).toBe(true);

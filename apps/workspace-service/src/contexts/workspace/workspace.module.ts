@@ -3,6 +3,7 @@ import { WorkspaceAiService } from './application/workspace-ai.service';
 import { WorkspaceAiClient } from './infrastructure/workspace-ai.client';
 import { WorkspaceAiController } from './presentation/workspace-ai.controller';
 import { WorkspaceService } from './application/workspace.service';
+import { AssignmentCompletionConsumer } from './application/assignment-completion.consumer';
 import { WORKSPACE_REPOSITORY } from './domain/port/workspace.repository';
 import { PrismaWorkspaceRepository } from './infrastructure/prisma-workspace.repository';
 import { WorkspaceController } from './presentation/workspace.controller';
@@ -30,6 +31,7 @@ import { PrismaWorkspaceQuotaRepository } from './infrastructure/prisma-workspac
     WorkspaceAiService,
     WorkspaceAiClient,
     WorkspaceService,
+    AssignmentCompletionConsumer,
     WorkspaceOverviewService,
     WorkspaceContentService,
     WorkspaceChatService,
