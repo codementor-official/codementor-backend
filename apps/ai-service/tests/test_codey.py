@@ -210,3 +210,17 @@ async def test_page_context_reaches_the_model(monkeypatch):
     await chat({"messages": []}, {"configurable": {"page_context": "ĐỀ-BÀI-MARKER"}})
     assert seen["system"].startswith(CODEY.instructions)
     assert "ĐỀ-BÀI-MARKER" in seen["system"]
+
+
+def test_codey_uses_its_own_model_setting():
+    """Model riêng cho Codey: nano nói sai toán và bỏ qua tool đọc code (QA 2026-12-17)."""
+    from app.config import settings
+
+    assert CODEY.model == settings.ai_codey_model != settings.openai_chat_model
+
+
+def test_prompt_reads_code_for_test_questions_and_never_asks_to_paste():
+    from app.codey.prompt import INSTRUCTIONS
+
+    assert "gọi `read_editor_code` VÀ `read_last_run`" in INSTRUCTIONS
+    assert "gửi, dán hay cho xem code" in INSTRUCTIONS

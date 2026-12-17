@@ -46,6 +46,11 @@ class Settings(BaseSettings):
     # `minimal` | `low` | `medium` | `high`. Để biến môi trường đổi được vì đây là đánh đổi
     # giữa độ trễ và chất lượng, và nó phụ thuộc model đang dùng — không phải hằng số của code.
     ai_codey_reasoning_effort: str = "low"
+    # Codey tách model khỏi `openai_chat_model` (dùng chung với các bề mặt hoàn thành nhanh): QA
+    # 2026-12-17 thấy `gpt-5.4-nano` khẳng định sai "ucln(0, b) = 0" và 4/7 câu bảo học viên dán
+    # code dù có tool đọc code. `gpt-5.4-mini` giữ `low` nên độ trễ gần như không đổi. Đặt
+    # `AI_CODEY_MODEL=gpt-5.4-nano` để quay lại.
+    ai_codey_model: str = "gpt-5.4-mini"
     # Việc suy luận (soạn đề, viết lời giải) cần model khác việc mẫu (gợi ý testcase).
     # Mặc định KHÔNG để trống nữa: rơi về `gpt-5-nano` nghĩa là Lecter chạy bằng model không
     # bám nổi một quy trình gọi tool 5 bước — nó gửi lại cùng một payload ba lần rồi bỏ cuộc,
