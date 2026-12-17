@@ -40,6 +40,14 @@ def test_constraints_as_string_is_rejected():
     assert len(errors) == 1 and "MẢNG" in errors[0]
 
 
+def test_integer_float_tolerance_is_rejected_before_mongo_sees_it():
+    """Mongo khai `double`; số nguyên (kể cả 0 điền cho có) làm lệnh ghi trả 500."""
+    for value in (0, 1, "0.1"):
+        errors = validate.check_shape({**VALID, "evaluation": {"floatTolerance": value}})
+        assert len(errors) == 1 and "floatTolerance" in errors[0]
+    assert validate.check_shape({**VALID, "evaluation": {"floatTolerance": 1e-6}}) == []
+
+
 def test_unknown_field_is_rejected_before_mongo_sees_it():
     errors = validate.check_shape({**VALID, "difficulty": "medium"})
     assert errors == ["content: trường 'difficulty' không tồn tại trong ExerciseContent, phải bỏ đi"]

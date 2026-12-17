@@ -253,10 +253,14 @@ def check_shape(content: Any) -> list[str]:
                 evaluation["stopOnFirstFailure"], bool
             ):
                 errors.append("evaluation.stopOnFirstFailure phải là true/false")
-            if "floatTolerance" in evaluation and not isinstance(
-                evaluation["floatTolerance"], (int, float)
-            ):
-                errors.append("evaluation.floatTolerance phải là số")
+            # Số nguyên (kể cả 0 model điền cho có) bị Mongo từ chối: schema khai `double`, còn driver
+            # ghi số nguyên thành int32 — người soạn nhận lỗi 500 lúc lưu.
+            tolerance = evaluation.get("floatTolerance", 0.5)
+            if not isinstance(tolerance, (int, float)) or not 0 < tolerance < 1:
+                errors.append(
+                    "evaluation.floatTolerance phải là số lớn hơn 0 và nhỏ hơn 1, ví dụ 0.000001; "
+                    "không chấm số thực thì bỏ hẳn trường này"
+                )
 
     if "theory" in content:
         theory = content["theory"]
@@ -313,6 +317,34 @@ def check_reference_solutions(content: dict) -> list[str]:
     if without:
         missing.append(f"thiếu `referenceSolution` cho {', '.join(map(str, without))}")
     return missing
+
+
+def check_requested_languages(content: dict, requested: list[str] | None) -> list[str]:
+    """Ngôn ngữ người soạn yêu cầu mà payload không có.
+
+    Chuyện đã xảy ra: nhờ "bằng C++ và Go", payload chỉ có C++, kiểm vẫn "HỢP LỆ", rồi Lecter báo
+    đã có đủ hai. Tool không đọc được tin nhắn nên model phải tự khai danh sách.
+    """
+    if requested is None:
+        return [
+            "thiếu `requested_languages`: gửi id của MỌI ngôn ngữ người soạn yêu cầu, "
+            'ví dụ ["cpp", "go"]'
+        ]
+    languages = content.get("languages")
+    present = {
+        normalize_language(lang.get("id"))
+        for lang in (languages if isinstance(languages, list) else [])
+        if isinstance(lang, dict)
+    }
+    missing = [
+        lang for lang in dict.fromkeys(map(normalize_language, requested)) if lang not in present
+    ]
+    if not missing:
+        return []
+    return [
+        f"người soạn yêu cầu {', '.join(missing)} nhưng `content.languages` chưa có. Viết lời giải, "
+        "chạy `run_solution` cho từng ngôn ngữ đó rồi thêm vào `content.languages`"
+    ]
 
 
 def check_submission(content: dict) -> list[str]:

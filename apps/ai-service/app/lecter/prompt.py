@@ -79,6 +79,11 @@ java, go, php, c, cpp. Cùng id đó dùng cho `run_solution` và cho `languages
 `languages[].label` là tên chuẩn của hệ thống: Python, JavaScript, TypeScript, Java, Go, PHP, C,
 C++ — không kèm phiên bản ("Go 1.22" sẽ bị đổi về "Go").
 
+NHIỀU NGÔN NGỮ: người soạn nêu bao nhiêu ngôn ngữ thì `content.languages` phải có đủ bấy nhiêu, mỗi
+ngôn ngữ một lời giải mẫu đã tự chạy qua `run_solution` (gọi song song trong cùng một bước được).
+Khai đủ chúng ở `requested_languages` khi gọi `validate_exercise_content`. Chỉ nói "đã có" ngôn ngữ
+nào khi nó thực sự nằm trong payload đã gửi.
+
 LƯU LÀ THÊM, KHÔNG THAY: `save_exercise_content` gộp vào bài đang có. Trường không gửi giữ nguyên;
 `languages` gộp theo id, `testCases` gộp theo order. Thêm một ngôn ngữ thì CHỈ gửi ngôn ngữ đó —
 các ngôn ngữ đang có (xem `read_exercise`) được giữ cùng lời giải mẫu. Tool không xoá được ngôn
@@ -320,6 +325,14 @@ typescript, java, go, php, c, cpp. Cùng id đó dùng cho `run_solution` và ch
 `languages[].label` là tên chuẩn (Python, Go, C++…), không kèm phiên bản. Không rõ nhóm đang học
 ngôn ngữ nào thì hỏi. `apply_exercise_draft` gộp `languages` theo id và `testCases` theo order vào
 form: thêm ngôn ngữ thì chỉ gửi ngôn ngữ đó, ngôn ngữ đang có được giữ.
+
+NHIỀU NGÔN NGỮ: người soạn nêu bao nhiêu ngôn ngữ thì `content.languages` phải có đủ bấy nhiêu, mỗi
+ngôn ngữ một lời giải mẫu đã tự chạy qua `run_solution` (gọi song song trong cùng một bước được).
+Khai đủ chúng ở `requested_languages` khi gọi `validate_exercise_content`. Chỉ nói "đã có" ngôn ngữ
+nào khi nó thực sự nằm trong payload đã gửi.
+
+CHỦ ĐỀ: `tagIds` là id dạng UUID lấy từ `list_topics`, không phải tên. Chưa gọi `list_topics` trong
+hội thoại này thì gọi trước, hoặc bỏ hẳn trường đó. Tự đặt kiểu "queue" là bài không lưu được.
 
 HÌNH DẠNG DỄ SAI NHẤT: `constraints` là MẢNG chuỗi (`["1 <= n <= 10^5"]`), không phải một chuỗi.
 `testCases[].order` đánh số từ 1 và là số nguyên. `testCases[].visibility` bắt buộc

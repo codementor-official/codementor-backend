@@ -240,13 +240,29 @@ async def run_solution(
 
     result = result or {}
     cases = result.get("cases") or []
-    failing = [case for case in cases if case.get("verdict") != "accepted"][:MAX_FAILING_CASES]
-
-    lines = [
-        f"verdict={result.get('verdict')} "
-        f"pass={result.get('passedTests')}/{result.get('totalTests')} "
-        f"{result.get('runtimeMs')}ms"
+    # Case chưa có `expected` thì bộ chấm luôn báo wrong_answer. Đưa nguyên văn cho model là nó
+    # tưởng lời giải sai, đổi cả đề bài rồi hết bước trước khi chạy ngôn ngữ thứ hai.
+    unanswered = {case.get("order") for case in test_cases if case.get("expected") is None}
+    pending = [
+        case
+        for case in cases
+        if case.get("verdict") == "wrong_answer" and case.get("order") in unanswered
     ]
+    failing = [
+        case for case in cases if case.get("verdict") != "accepted" and case not in pending
+    ][:MAX_FAILING_CASES]
+
+    if pending and not failing:
+        lines = [
+            f"Chạy được {len(cases)} case, CHƯA CHẤM {len(pending)} case vì chưa có `expected` — "
+            "không phải lời giải sai."
+        ]
+    else:
+        lines = [
+            f"verdict={result.get('verdict')} "
+            f"pass={result.get('passedTests')}/{result.get('totalTests')} "
+            f"{result.get('runtimeMs')}ms"
+        ]
     if result.get("compileOutput"):
         lines.append(f"Lỗi biên dịch: {clip(result['compileOutput'], 1500)}")
     for case in failing:
@@ -256,7 +272,9 @@ async def run_solution(
             + (f" stderr={clip(case.get('stderr'))}" if case.get("stderr") else "")
         )
     if cases and not failing:
-        lines.append("Tất cả case đều đúng. Kết quả `actual` dùng làm `expected` được.")
+        if not pending:
+            lines.append("Tất cả case đều đúng.")
+        lines.append("Kết quả `actual` dùng làm `expected` được.")
         lines.append(
             "actual theo thứ tự case: "
             + clip([case.get("actual") for case in cases], 2000)
@@ -266,7 +284,8 @@ async def run_solution(
         # rồi kẹt ở bước validate.
         lines.append(
             f'Mang chính `sourceCode` vừa chạy sang content.languages: {{"id": "{language_id}", '
-            f'"label": "…", "referenceSolution": <sourceCode>}}. Thiếu là bài ra chỉ có tiêu đề.'
+            f'"label": "…", "referenceSolution": <sourceCode>}}. Thiếu là bài ra chỉ có tiêu đề. '
+            "Người soạn yêu cầu nhiều ngôn ngữ thì chạy nốt từng ngôn ngữ còn lại trước khi validate."
         )
     return "\n".join(lines)
 
@@ -283,7 +302,9 @@ def _write_tool(config: RunnableConfig) -> str:
 
 
 @tool
-async def validate_exercise_content(content: dict, config: RunnableConfig) -> str:
+async def validate_exercise_content(
+    content: dict, config: RunnableConfig, requested_languages: list[str] | None = None
+) -> str:
     """Kiểm nội dung bài code TRƯỚC khi đưa nó ra ngoài. Bắt buộc gọi trước tool ghi.
 
     Trả về hoặc "HỢP LỆ" kèm cảnh báo, hoặc danh sách lỗi phải sửa. Đề xuất một nội dung còn lỗi
@@ -291,11 +312,17 @@ async def validate_exercise_content(content: dict, config: RunnableConfig) -> st
     bỏ qua.
 
     `content` là đúng object sẽ gửi đi, không phải bản rút gọn.
+    `requested_languages` BẮT BUỘC: id của MỌI ngôn ngữ người soạn yêu cầu trong việc này, đọc lại
+    từ tin nhắn của họ chứ không chép từ `content`. Ví dụ "bằng C++ và Go" → ["cpp", "go"].
     """
     write_tool = _write_tool(config)
     # `check_reference_solutions` là luật của riêng Lecter, không phải của backend — xem
     # docstring của nó. Gộp vào danh sách CHẶN chứ không xếp cùng cảnh báo gửi duyệt.
-    errors = validate.check_shape(content) + validate.check_reference_solutions(content)
+    errors = (
+        validate.check_shape(content)
+        + validate.check_reference_solutions(content)
+        + validate.check_requested_languages(content, requested_languages)
+    )
     if errors:
         return "CHƯA LƯU ĐƯỢC, phải sửa:\n" + "\n".join(f"- {line}" for line in errors)
 

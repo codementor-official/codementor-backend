@@ -124,8 +124,8 @@ NO_SUCH_TOOL = (
 )
 
 SKIPPED_CALL = (
-    "Chưa chạy: lượt dừng ở đây để giảng viên xác nhận đề xuất. Cần kết quả này thì gọi lại ở "
-    "lượt sau."
+    "Chưa chạy vì bị gọi kèm một tool của trình duyệt. Cần kết quả này thì GỌI LẠI NGAY bây giờ, "
+    "đừng bảo người dùng chờ lượt sau."
 )
 
 
