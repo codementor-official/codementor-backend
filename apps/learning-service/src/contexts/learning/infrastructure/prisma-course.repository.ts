@@ -583,7 +583,8 @@ export class PrismaCourseRepository implements CourseRepository {
     return this.prisma.$queryRaw<{ id: string; title: string }[]>`
       SELECT e.id, e.title
       FROM exercises e JOIN courses c ON c.id = ${courseId}::uuid AND e.author_id = c.created_by
-      WHERE e.status = 'published'
+      -- Bài chỉ mở trong khoá (visibility = course) không nằm ở kho chung: gỡ khoá là không ai mới mở được nó.
+      WHERE e.status = 'published' AND e.visibility = 'public'
         AND EXISTS (SELECT 1 FROM lessons l WHERE l.exercise_id = e.id AND l.course_id = c.id)
         AND NOT EXISTS (SELECT 1 FROM lessons l WHERE l.exercise_id = e.id AND l.course_id <> c.id)
         -- Nhóm học hay bộ đề đang giao bài này thì gỡ là mất bài của họ.
