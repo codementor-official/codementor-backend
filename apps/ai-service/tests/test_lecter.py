@@ -425,3 +425,10 @@ async def test_workspace_gate_follows_owner_plan(monkeypatch):
 
     detail["plan"] = {"name": "Plus", "features": ["advanced_assignments"], "restriction": None}
     assert await _workspace_gate("nhom", request) == "g1"
+
+
+def test_prompt_covers_rejected_and_off_topic():
+    from app.lecter.prompt import INSTRUCTIONS
+
+    assert 'outcome: "rejected"' in INSTRUCTIONS and "NGOÀI PHẠM VI" in INSTRUCTIONS
+    assert "KIỂM NGÔN NGỮ TRƯỚC KHI TẠO" in INSTRUCTIONS

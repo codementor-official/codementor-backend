@@ -157,3 +157,15 @@ def test_language_without_reference_solution_blocks_saving():
 def test_complete_content_has_nothing_blocking():
     assert validate.check_reference_solutions(VALID) == []
     assert validate.check_submission(VALID) == []
+
+
+def test_non_ascii_test_case_violates_ascii_constraint():
+    s = {"id": "python", "label": "Python", "referenceSolution": "def two_sum(): pass"}
+    content = {**VALID, "statement": "Chuỗi chỉ gồm ASCII.", "languages": [s]}
+    content["testCases"] = [*VALID["testCases"], {"order": 4, "args": [["🙂"], 1], "expected": [], "visibility": "hidden"}]
+    assert any("ngoài ASCII" in e for e in validate.check_judgeable(content))
+    assert not any("ngoài ASCII" in e for e in validate.check_judgeable({**content, "statement": "x"}))
+
+
+def test_submission_warnings_are_full_phrases():
+    assert "thiếu đề bài" in validate.check_submission({**VALID, "statement": ""})
