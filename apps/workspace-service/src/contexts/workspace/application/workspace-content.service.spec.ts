@@ -61,6 +61,42 @@ describe('WorkspaceContentService permission boundaries', () => {
     };
   }
 
+  describe('exerciseDetail (studio payload)', () => {
+    const stored = {
+      exerciseId: 'ex-1',
+      testCases: [
+        { order: 1, visibility: 'public', expected: '1' },
+        { order: 2, visibility: 'hidden', expected: 'SECRET' },
+      ],
+      languages: [{ id: 'python', referenceSolution: 'SECRET_SOLUTION' }],
+    };
+    function build(granted: WorkspacePermission[], authorId = otherUserId) {
+      const made = createService(granted);
+      made.content.exerciseDetail.mockResolvedValue({
+        id: contentId, exerciseId: 'ex-1', authorId, visibility: 'group',
+        publicationStatus: 'published', assignmentMemberIds: [],
+      });
+      (made.content as Record<string, unknown>).listAssignments = jest.fn().mockResolvedValue({ items: [] });
+      const mongo = { collection: () => ({ findOne: async () => structuredClone(stored) }) };
+      const service = new WorkspaceContentService(
+        made.workspaces as never, made.content as never, {} as never, {} as never, mongo as never, { publish: jest.fn() } as never,
+      );
+      return service;
+    }
+
+    it('does not send reference solutions or hidden tests to a plain member', async () => {
+      const result = await build(['view_exercise']).exerciseDetail(userId, 'workspace', contentId);
+      expect(JSON.stringify(result.content)).not.toContain('SECRET');
+      expect(result.canEdit).toBe(false);
+    });
+
+    it('sends the full content to someone allowed to edit', async () => {
+      const result = await build(['view_exercise', 'edit_exercise']).exerciseDetail(userId, 'workspace', contentId);
+      expect(JSON.stringify(result.content)).toContain('SECRET_SOLUTION');
+      expect(JSON.stringify(result.content)).toContain('SECRET');
+    });
+  });
+
   describe('reading one document (report deep link)', () => {
     const removed = { id: contentId, uploaderId: otherUserId, status: 'published', deletedAt: new Date(), storageKey: null, url: 'https://x.test/doc.pdf' };
 

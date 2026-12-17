@@ -327,3 +327,26 @@ async def test_generated_starter_compiles(language: str):
         [JudgeCase(order=1, args=[[1.5, 9.0]], expected=[9.0, 1.5])],
     )
     assert result.verdict != "compile_error", result.compile_output
+
+
+async def test_cpp_invalid_utf8_result_is_wrong_answer_not_timeout():
+    # Đảo ngược theo byte cắt đôi ký tự UTF-8; trước đây dump() ném và driver chết -> "timeout".
+    spec = JudgeSpec(
+        function_name="rev",
+        parameters=[{"name": "s", "type": {"kind": "string"}}],
+        return_type={"kind": "string"},
+    )
+    source = (
+        "#include <algorithm>\n#include <string>\n"
+        "std::string rev(std::string s) { std::reverse(s.begin(), s.end()); return s; }\n"
+    )
+    result = await _grade(
+        "cpp",
+        source,
+        spec,
+        [
+            JudgeCase(order=1, args=["abc"], expected="cba"),
+            JudgeCase(order=2, args=["héllo世界"], expected="界世olléh"),
+        ],
+    )
+    assert [c.verdict for c in result.cases] == ["accepted", "wrong_answer"], result.cases

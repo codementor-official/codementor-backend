@@ -246,7 +246,18 @@ async def _grade_function_mode(
                 verdict = TIMEOUT
             if verdict == SKIPPED and not blamed:
                 blamed = True
-                verdict = MEMORY_EXCEEDED if outcome.oom_killed else TIMEOUT
+                if outcome.oom_killed:
+                    verdict = MEMORY_EXCEEDED
+                elif outcome.timed_out:
+                    verdict = TIMEOUT
+                else:
+                    # Container tự thoát mà case chưa có bản ghi: driver chết (crash, output
+                    # không ghi được như chuỗi UTF-8 hỏng ở C++), không phải quá giờ.
+                    verdict = RUNTIME_ERROR
+                    detail = (
+                        "Chương trình dừng đột ngột khi chạy test này (có thể do lỗi bộ nhớ "
+                        "hoặc kết quả trả về không phải chuỗi UTF-8 hợp lệ)."
+                    )
 
         outcomes.append(
             CaseOutcome(

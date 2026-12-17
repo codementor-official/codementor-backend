@@ -105,7 +105,10 @@ export class ModerateExerciseUseCase {
         `Bài code “${exercise.title}” đã bị từ chối trước đó. Giảng viên cần sửa và gửi duyệt lại bài, hoặc thay bài khác trong khóa học.`,
       );
     }
-    const valid = validateForSubmission(exercise.kind, (await workingContent(this.contents, exercise)) ?? {});
+    const valid = validateForSubmission(exercise.kind, (await workingContent(this.contents, exercise)) ?? {}, {
+      // Bài cũ trên hệ thống có thể sai kiểu; kiểm kiểu chỉ áp lúc gửi duyệt/lưu, không chặn duyệt khoá.
+      checkTypes: false,
+    });
     return valid.isFail ? valid.error : null;
   }
 
