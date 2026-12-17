@@ -15,8 +15,11 @@ export type ExerciseStatus =
 /** Khớp enum `exercise_kind`. Phase này studio chỉ sinh ra `code`. */
 export type ExerciseKind = 'code' | 'theory' | 'quiz';
 export type ExerciseDifficulty = 'easy' | 'medium' | 'hard';
-/** Khớp `exercise_visibility`: catalog chung vs chỉ trong nhóm học tập. KHÔNG phải trục duyệt. */
-export type ExerciseVisibility = 'public' | 'group';
+/**
+ * Khớp `exercise_visibility`: kho chung, chỉ trong nhóm học tập, hoặc chỉ người học được khoá chứa
+ * bài. KHÔNG phải trục duyệt.
+ */
+export type ExerciseVisibility = 'public' | 'group' | 'course';
 
 interface ExerciseProps {
   slug: Slug;
@@ -160,6 +163,13 @@ export class Exercise extends AggregateRoot<string> {
   }
   get visibility(): ExerciseVisibility {
     return this.props.visibility;
+  }
+  /**
+   * Bài đi kèm khoá trả phí: không vào kho chung. Chỉ áp cho bài CHƯA từng công khai — bài đã ở kho
+   * chung thì có người đang luyện, rút lại là mất bài của họ.
+   */
+  restrictToCourse(): void {
+    if (this.props.publishedAt === null && this.props.visibility === 'public') this.props.visibility = 'course';
   }
   get xpReward(): number {
     return this.props.xpReward;

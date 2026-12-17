@@ -380,6 +380,20 @@ export class PrismaExerciseRepository implements ExerciseRepository {
     `;
   }
 
+  async hasCourseAccess(exerciseId: string, userId: string): Promise<boolean> {
+    // Đọc bảng của learning-service như `findReferencingCourses`. Cùng luật với `requireLesson` bên
+    // đó: quyền học còn hiệu lực, kể cả khi khoá đã bị gỡ; ô "cho học trước" mở cho mọi người.
+    const [row] = await this.prisma.$queryRaw<{ ok: boolean }[]>`
+      SELECT EXISTS (
+        SELECT 1 FROM lessons l JOIN courses c ON c.id = l.course_id
+        WHERE l.exercise_id = ${exerciseId}::uuid
+          AND ((l.is_preview AND c.status = 'published')
+            OR EXISTS (SELECT 1 FROM course_access_grants g
+                       WHERE g.course_id = c.id AND g.user_id = ${userId}::uuid AND g.revoked_at IS NULL))
+      ) AS ok`;
+    return row.ok;
+  }
+
   async findCourseUnderReview(exerciseId: string): Promise<string | null> {
     const rows = await this.prisma.$queryRaw<{ title: string }[]>`
       SELECT c.title FROM courses c

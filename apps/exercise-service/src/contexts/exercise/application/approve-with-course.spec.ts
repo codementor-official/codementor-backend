@@ -34,13 +34,14 @@ describe('ModerateExerciseUseCase.approveWithCourse', () => {
 
   const build = (exercise: Exercise, content: unknown = full) => {
     const save = jest.fn();
+    const publish = jest.fn();
     const useCase = new ModerateExerciseUseCase(
       { findById: jest.fn().mockResolvedValue(exercise), save } as never,
-      { publish: jest.fn() } as never,
+      { publish } as never,
       { find: jest.fn().mockResolvedValue(null) } as never,
       { findByExerciseId: jest.fn().mockResolvedValue(content) } as never,
     );
-    return { useCase, save };
+    return { useCase, save, publish };
   };
 
   it('bài nháp đủ nội dung thì được công khai', async () => {
@@ -49,6 +50,22 @@ describe('ModerateExerciseUseCase.approveWithCourse', () => {
     await useCase.approveWithCourse(admin, 'e1');
     expect(exercise.status).toBe('published');
     expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('khoá trả phí: bài mới chỉ mở trong khoá và không báo "có bài mới"; bài từng ở kho chung thì giữ nguyên', async () => {
+    const exercise = draft();
+    const first = build(exercise);
+    await first.useCase.approveWithCourse(admin, 'e1', true);
+    expect([exercise.status, exercise.visibility]).toEqual(['published', 'course']);
+    expect(first.publish).not.toHaveBeenCalled();
+
+    const known = draft();
+    known.submit();
+    known.moderate('approve', null);
+    known.moderate('archive', 'sửa lại');
+    known.moderate('restore', null);
+    await build(known).useCase.approveWithCourse(admin, 'e1', true);
+    expect([known.status, known.visibility]).toEqual(['published', 'public']);
   });
 
   it('bài admin đã TỪ CHỐI thì không tự công khai theo khoá (B-07)', async () => {

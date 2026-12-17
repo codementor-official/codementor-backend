@@ -1224,4 +1224,5 @@ enum weekday {
 enum exercise_visibility {
   public
   group
+  course
 }

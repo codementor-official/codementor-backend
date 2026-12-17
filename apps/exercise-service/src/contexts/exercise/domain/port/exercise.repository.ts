@@ -120,6 +120,8 @@ export interface ExerciseRepository {
    */
   findBlockers(exerciseId: string): Promise<UsageBlocker[]>;
   /** Tiêu đề một khoá học đang chờ duyệt có dùng bài này, hoặc null. */
+  /** Người này mở được một khoá có bài này (đã mua, đã ghi danh), hoặc bài nằm ở ô "cho học trước". */
+  hasCourseAccess(exerciseId: string, userId: string): Promise<boolean>;
   findCourseUnderReview(exerciseId: string): Promise<string | null>;
 }
 
