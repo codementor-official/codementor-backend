@@ -14,16 +14,21 @@ KHÁC. Bộ chấm chưa bao giờ nhìn thấy đoạn code được ghi xuốn
 trong cơ sở dữ liệu.
 """
 
+import asyncio
 from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 
 from app.lecter import http
 from app.lecter.http import ToolCallError, clip
+from app.lecter.validate import JUDGE_LANGUAGES
 
-# Trần số ngôn ngữ chạy thử một lượt. Gần như mọi bài chỉ khai một; trần này chỉ để một content
-# khai mười ngôn ngữ không biến một lần bấm nút thành mười lần chạy sandbox.
-MAX_LANGUAGES = 3
+# Đủ cho mọi ngôn ngữ bộ chấm nhận. Trần cũ là 3: bài có sẵn ba ngôn ngữ thì ngôn ngữ Lecter vừa
+# thêm không bao giờ được chạy, mà thẻ vẫn trông như đã kiểm hết.
+MAX_LANGUAGES = len(JUDGE_LANGUAGES)
+# Bộ chấm trên máy thật chỉ chạy 2 sandbox một lúc cho cả lớp: gửi một loạt 8 ngôn ngữ là những lượt
+# cuối hết giờ trong hàng đợi, còn bài nộp của người khác phải chờ.
+PARALLEL_RUNS = 2
 MAX_FAILING = 3
 
 
@@ -61,19 +66,19 @@ async def run_reference_solutions(content: dict, config: RunnableConfig) -> list
     if not languages or not (content.get("testCases") or []):
         return []
 
-    results: list[dict] = []
-    for language in languages[:MAX_LANGUAGES]:
+    slots = asyncio.Semaphore(PARALLEL_RUNS)
+
+    async def run(language: dict) -> dict:
         entry: dict[str, Any] = {"language": language.get("id")}
         try:
-            raw = await http.judge(
-                "POST", "/api/v1/judge/run", config, json_body=_judge_body(content, language)
-            ) or {}
+            async with slots:
+                raw = await http.judge(
+                    "POST", "/api/v1/judge/run", config, json_body=_judge_body(content, language)
+                ) or {}
         except ToolCallError as exc:
             entry["unavailable"] = str(exc)
-            results.append(entry)
-            continue
+            return entry
 
-        cases = raw.get("cases") or []
         entry.update(
             verdict=raw.get("verdict"),
             passed=raw.get("passedTests"),
@@ -86,12 +91,13 @@ async def run_reference_solutions(content: dict, config: RunnableConfig) -> list
                     "expected": clip(case.get("expected")),
                     "actual": clip(case.get("actual")),
                 }
-                for case in cases
+                for case in raw.get("cases") or []
                 if case.get("verdict") != "accepted"
             ][:MAX_FAILING],
         )
-        results.append(entry)
-    return results
+        return entry
+
+    return list(await asyncio.gather(*(run(language) for language in languages[:MAX_LANGUAGES])))
 
 
 def summarize(results: list[dict]) -> tuple[list[str], list[str]]:

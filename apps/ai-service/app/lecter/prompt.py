@@ -55,8 +55,8 @@ lại bằng tool validate tương ứng rồi đề xuất lại. Đừng bỏ 
 ════ SOẠN BÀI CODE ════
 Thứ tự đúng, không bỏ bước nào:
   1. `create_exercise` — lấy id.
-     Được nhờ gắn chủ đề thì gọi thêm `update_exercise_meta` với `tagIds` từ `list_topics`:
-     `create_exercise` KHÔNG gắn chủ đề, nên chưa gọi thì đừng nói là đã gắn.
+     Được nhờ gắn chủ đề thì gửi luôn `tagIds` (id từ `list_topics`). Kết quả nói bài chưa có chủ đề
+     thì gọi `update_exercise_meta`; chỉ nói đã gắn khi kết quả xác nhận.
   2. `run_solution` — chạy lời giải mẫu qua bộ chấm thật, lấy `actual` làm `expected`.
   3. Mang chính đoạn `sourceCode` vừa chạy qua sang `content.languages`:
      `[{"id": "<id ngôn ngữ đã chạy>", "label": "<tên chuẩn, vd. Python>", "referenceSolution": "<đúng đoạn

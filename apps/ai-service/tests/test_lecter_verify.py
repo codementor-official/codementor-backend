@@ -4,7 +4,8 @@ Ca gốc: `lecter:085f0cde-…`. Model gửi `print('placeholder')` cho bộ ch�
 chương trình khác hẳn. Bộ chấm chưa bao giờ thấy đoạn code được ghi xuống.
 """
 
-from app.lecter import verify
+from app.lecter import http, verify
+from app.lecter.validate import JUDGE_LANGUAGES
 
 
 def test_failing_run_blocks():
@@ -47,3 +48,23 @@ def test_judge_body_drops_null_expected_and_carries_signature():
     assert "expected" not in body["testCases"][0]
     assert body["spec"] == content["signature"]
     assert body["language"] == "go"
+
+
+async def test_every_language_is_run_in_order(monkeypatch):
+    """Trần cũ là 3: Python thêm vào bài đã có C++, Go, JavaScript thì không được chạy."""
+
+    async def judged(_method, _path, _config, *, json_body):
+        if json_body["language"] == "php":
+            raise http.ToolCallError("bận")
+        return {"verdict": "accepted", "passedTests": 1, "totalTests": 1, "cases": []}
+
+    monkeypatch.setattr(http, "judge", judged)
+    results = await verify.run_reference_solutions(
+        {
+            "testCases": [{"order": 1, "args": [1], "expected": 1}],
+            "languages": [{"id": name, "referenceSolution": "x"} for name in JUDGE_LANGUAGES],
+        },
+        {"configurable": {}},
+    )
+    assert [entry["language"] for entry in results] == list(JUDGE_LANGUAGES)
+    assert [entry["language"] for entry in results if "unavailable" in entry] == ["php"]
